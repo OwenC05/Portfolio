@@ -80,10 +80,22 @@ dialog.lightbox::backdrop { background: var(--lb-ground); }
 dialog.lightbox img { display: block; max-width: 96vw; max-height: 84vh; width: auto; height: auto; border-radius: 4px; }
 .lb-bar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding-top: 0.6rem; color: var(--lb-text); font-family: var(--font-mono); font-size: 0.8rem; letter-spacing: 0.04em; }
 .lb-close { font: inherit; color: var(--lb-text); background: transparent; border: 1px solid currentColor; border-radius: 999px; padding: 0.35rem 0.9rem; cursor: pointer; }
+.label.cyan { color: var(--cyan); }
+.north { display: grid; grid-template-columns: minmax(0, 2.15fr) minmax(0, 1fr); gap: 1.5rem; align-items: start; }
+.decided { list-style: none; margin: 0; padding: 1.1rem 0 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.25rem; border-top: 1px solid var(--line); }
+.decided li { display: grid; gap: 0.3rem; align-content: start; }
+.lanes { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.lanes li { display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: 1.25rem; padding-block: 1.1rem; border-bottom: 1px solid var(--line); }
+.lanes .label { padding-top: 0.2rem; }
+.lanes h3 { margin-bottom: 0.3rem; }
 @media (max-width: 860px) {
   .today, .tracks { grid-template-columns: minmax(0, 1fr); }
+  .decided { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 760px) {
+  .north { grid-template-columns: minmax(0, 1fr); }
+  .north .tall { max-width: 19rem; }
+  .lanes li { grid-template-columns: minmax(0, 1fr); gap: 0.35rem; }
   .pair { grid-template-columns: minmax(0, 1fr); }
   .choices li { grid-template-columns: 2rem minmax(0, 1fr); }
   .choices .rec { grid-column: 2; }
@@ -98,14 +110,42 @@ dialog.lightbox img { display: block; max-width: 96vw; max-height: 84vh; width: 
   <header class="head">
     <p class="eyebrow">Studio refinement · Round 1 · 19 November 2026</p>
     <h1>After-hours studio directions</h1>
-    <p class="lede">Six concept frames made in Higgsfield from a capture of today's preview. They set the target look and motion for the room and the assistant. None of them is a production asset.</p>
+    <p class="lede">Concept frames made in Higgsfield from a capture of today's preview. You chose the night studio with cyan holograms, so frames 07 and 08 combine the two and are now the target the build is matched against. None of them is a production asset.</p>
     <ul class="notes">
-      <li>Made with Nano Banana Pro at 2K: six frames, 12 credits.</li>
+      <li>Made with Nano Banana Pro at 2K: eight frames, 16 credits.</li>
       <li>Text inside the frames comes from the image model. The real screens and panels keep the site's own copy.</li>
       <li>The ceiling truss, second light bar and shelf plant in the assistant frames are the model's additions, not proposals.</li>
       <li>The site's own panels (name, navigation, project list) were blurred out of the capture before upload.</li>
     </ul>
   </header>
+
+  <section aria-labelledby="chosen">
+    <div class="section-head">
+      <p class="label cyan">Chosen · 19 November</p>
+      <h2 id="chosen">Night studio, cyan holograms</h2>
+      <p>The room drops to screen glow and warm strips, and the assistant's projections are cool cyan. The robot itself stays warm.</p>
+    </div>
+    <div class="north">
+      <figure>
+        <button class="zoom" type="button" data-label="07 · North star · Desktop">
+          <img src="07-north-star-night-cyan.jpg" width="2000" height="1116" alt="North-star desktop frame: the studio at night, lit by monitors and warm strips, with a frosted cyan chat window on the left reading 'What have you built with retrieval?' and 'Found 4 matching sources', and four cyan glass cards numbered 01 to 04 floating around the warm cream robot on threads of light from its brass tray.">
+        </button>
+        <figcaption><span class="tag cyan">07 · Desktop</span><strong>Ask, with sources</strong>The chat window sits to the left of the robot. Four cards hang around it on threads of light from its tray.</figcaption>
+      </figure>
+      <figure class="tall">
+        <button class="zoom" type="button" data-label="08 · North star · Phone">
+          <img src="08-north-star-phone-night-cyan.jpg" width="1120" height="2007" alt="North-star phone frame: the robot in the upper half with four cyan cards fanned around it over a blurred night studio, and a frosted cyan chat sheet across the bottom with the question, the result line and an input reading 'Ask another question…'.">
+        </button>
+        <figcaption><span class="tag cyan">08 · Phone</span><strong>Bottom sheet</strong>Cards fan around the robot. The chat sits under your thumb.</figcaption>
+      </figure>
+    </div>
+    <ul class="decided">
+      <li><span class="label cyan">Room</span><p>B, night studio</p></li>
+      <li><span class="label cyan">Holograms</span><p>Cyan; the robot stays warm</p></li>
+      <li><span class="label cyan">Lighting bake</span><p>On the finished Studio v2 room</p></li>
+      <li><span class="label cyan">Scene cap</span><p>Raised to 2.5 MB</p></li>
+    </ul>
+  </section>
 
   <section aria-labelledby="today">
     <div class="today">
@@ -220,45 +260,30 @@ dialog.lightbox img { display: block; max-width: 96vw; max-height: 84vh; width: 
         </ul>
       </div>
       <div class="track">
-        <p class="label brass">Track 2 · depends on which room ships</p>
+        <p class="label brass">Track 2 · the finished Studio v2 room</p>
         <h3>Room look</h3>
         <ul>
-          <li>Bake light and shadow in Blender into lightmaps for the still room, matched to the chosen mood. Merge still meshes per lightmap to cut draw calls.</li>
+          <li>Bake light and shadow in Blender into lightmaps for the finished Studio v2 room, in the night-studio mood. Merge still meshes per lightmap to cut draw calls.</li>
           <li>Renderer: bloom on screens and lamps, filmic tone mapping, a vignette and light grain. Mood B adds emissive LED strips and haze planes.</li>
           <li>Higgsfield from here: a short motion clip from the chosen frame to set timing, plus textures such as wall art, screen backdrops and hologram grain. It can't edit the 3D room itself.</li>
         </ul>
       </div>
     </div>
-    <p class="aside">Design work (look, motion timing, hologram styling, visual review) goes to Claude workers. Engineering (renderer, bake pipeline, HTML layer, tests, performance) goes to Codex workers. Lanes run in parallel through Orca.</p>
+    <p class="aside">Lanes run in parallel through Orca. This week every lane goes to Claude workers, engineering included.</p>
   </section>
 
-  <section aria-labelledby="calls">
+  <section aria-labelledby="now">
     <div class="section-head">
-      <h2 id="calls">Your call</h2>
-      <p>Reply with a pick for each, or say to go with the recommendations.</p>
+      <h2 id="now">Now building</h2>
+      <p>Track 1 runs as four Claude workers at once, each on its own branch from a shared starting point, so their work doesn't collide.</p>
     </div>
-    <ol class="choices">
-      <li>
-        <span class="num">1</span>
-        <div><h3>Room mood</h3><p class="opts">A, polished after hours, or B, night studio.</p></div>
-        <div class="rec"><span class="label brass">Recommended</span><p>B, warmed slightly toward A. A darker room is what makes the holograms glow.</p></div>
-      </li>
-      <li>
-        <span class="num">2</span>
-        <div><h3>Hologram colour</h3><p class="opts">Amber or cyan.</p></div>
-        <div class="rec"><span class="label brass">Recommended</span><p>Cyan, with the robot's brass and eyes staying warm. It's the version that reads as futuristic.</p></div>
-      </li>
-      <li>
-        <span class="num">3</span>
-        <div><h3>Which room gets the bake</h3><p class="opts">The room on the preview today, or Studio v2's full-kit room once it exports.</p></div>
-        <div class="rec"><span class="label brass">Recommended</span><p>Start Track 1 now on today's room, since it carries over unchanged. Bake whichever room will ship.</p></div>
-      </li>
-      <li>
-        <span class="num">4</span>
-        <div><h3>Budgets</h3><p class="opts">Lightmaps likely add 0.6 to 1.2 MB, past the 1.5 MB scene cap. An animated robot also means drawing frames while the assistant is open.</p></div>
-        <div class="rec"><span class="label brass">Recommended</span><p>Raise the scene cap to 2.5 MB and allow animation while the assistant is open, kept cheap by the cached room.</p></div>
-      </li>
+    <ol class="lanes">
+      <li><span class="label cyan">Render</span><div><h3>Cached room, post and camera</h3><p class="opts">Draws the still room once and only the robot each frame. Adds bloom, filmic tone mapping, a vignette and grain, eases the view to the robot and dims the room when you ask, and measures performance.</p></div></li>
+      <li><span class="label cyan">Motion</span><div><h3>A robot that's alive</h3><p class="opts">Hover, sway, blinks, a fluttering ribbon and eyes that follow the pointer, plus beats for summoned, thinking, presenting, shrug and bow. A cyan projector on the tray replaces the cream cards. It holds still with reduced motion on.</p></div></li>
+      <li><span class="label cyan">Holograms</span><div><h3>Glass chat and orbiting sources</h3><p class="opts">The opaque panel becomes cyan glass windows pinned to the robot, with cards launching from the tray on threads of light, a passage view, a phone bottom sheet and a fallback when the robot can't load. Keyboard and screen-reader behaviour stay intact.</p></div></li>
+      <li><span class="label cyan">Night</span><div><h3>Night look for today's room</h3><p class="opts">A darker balance, warm LED strips, screen glow and haze, with nothing new to download. The full Blender bake waits for the finished Studio v2 room.</p></div></li>
     </ol>
+    <p class="aside">When all four report, their branches are merged, the look is tuned against frames 07 and 08, every check runs, and an independent Claude reviewer looks over the result before anything is pushed.</p>
   </section>
 </main>
 

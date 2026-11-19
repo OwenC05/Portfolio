@@ -416,6 +416,35 @@ test('between room renders the live pass and its resolve touch only where live c
   pipeline.dispose();
 });
 
+test('precompile warms programs for the target of the scene passes, restores the target and swallows failures', () => {
+  const { module } = trackedPipeline();
+  const calls = [];
+  const renderer = Object.assign(stubRenderer(), { compile(scene, camera) { calls.push({ target: this.target, scene, camera }); if (this.failCompile) throw new Error('bad'); } });
+  const pipeline = module.createRenderPipeline(renderer);
+  pipeline.setSize(64, 48, 1);
+  const request = frame();
+  pipeline.render(request);
+  const outside = { name: 'outside' };
+  renderer.setRenderTarget(outside);
+  pipeline.precompile(request.scene, request.camera);
+  assert.equal(calls.length, 1);
+  assert.ok(calls[0].target.samples > 0 && calls[0].target.texture.type === THREE.HalfFloatType, 'the multisampled HDR frame target');
+  assert.deepEqual([calls[0].scene, calls[0].camera], [request.scene, request.camera]);
+  assert.equal(renderer.target, outside, 'restored');
+  renderer.failCompile = true;
+  assert.doesNotThrow(() => pipeline.precompile(request.scene, request.camera));
+  assert.equal(renderer.target, outside, 'restored after a failure');
+  pipeline.dispose();
+  pipeline.precompile(request.scene, request.camera);
+  assert.equal(calls.length, 2, 'nothing after dispose');
+
+  const direct = Object.assign(stubRenderer({ extensions: [] }), { compile(scene) { calls.push({ target: this.target, scene }); } });
+  const directPipeline = module.createRenderPipeline(direct);
+  directPipeline.precompile(request.scene, request.camera);
+  assert.equal(calls.at(-1).target, null, 'the canvas on the direct path');
+  assert.doesNotThrow(() => module.createRenderPipeline(stubRenderer()).precompile(request.scene, request.camera), 'renderers without compile');
+});
+
 test('probePostSupport answers like unsupportedReason from a throwaway context it releases; failures answer false', () => {
   const { module } = trackedPipeline();
   const probe = ({ extensions = ['EXT_color_buffer_float'], maxSamples = 4, context = true, throws = false } = {}) => {

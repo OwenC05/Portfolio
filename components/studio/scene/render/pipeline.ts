@@ -36,6 +36,12 @@ export interface RenderPipeline {
    * attachment; failures of post-only passes switch to the direct path within the call.
    */
   render(frame: PipelineFrame): void;
+  /**
+   * Issues shader compiles for every material in `scene`, for this path's scene target, without
+   * waiting for them. Three otherwise compiles a program on first sight, which on ANGLE can
+   * block a frame for 100-200 ms when the camera eases onto an object not yet drawn.
+   */
+  precompile(scene: THREE.Object3D, camera: THREE.Camera): void;
   dispose(): void;
 }
 
@@ -681,6 +687,20 @@ export function createRenderPipeline(renderer: THREE.WebGLRenderer): RenderPipel
         }
       }
       renderDirect(frame);
+    },
+    precompile(scene, camera) {
+      if (disposed || typeof renderer.compile !== 'function') return;
+      const previous = renderer.getRenderTarget();
+      try {
+        // Programs depend on the target (tone mapping and output colour space are applied only
+        // on the canvas), so warm them for the target this path's scene passes draw into.
+        renderer.setRenderTarget(path === 'post' && post ? post.frameTarget : null);
+        renderer.compile(scene, camera);
+      } catch {
+        // Optional: a material that fails here fails again at first use, where errors are handled.
+      } finally {
+        renderer.setRenderTarget(previous);
+      }
     },
     dispose() {
       if (disposed) return;

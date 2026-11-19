@@ -194,7 +194,14 @@ function harness(options = {}) {
       if (options.rendererFailure) throw new Error('Injected constructor failure');
       renderers.push(this);
     }
+    compiles = [];
     setClearColor() {}
+    compile(scene, camera) {
+      const materials = new Set();
+      scene.traverse((object) => { if (object.material) materials.add(object.material); });
+      this.compiles.push({ target: this.target, scene, camera, materials, renderCount: this.renderCount });
+      return materials;
+    }
     setPixelRatio(value) { this.dpr = value; }
     setSize(width, height) { this.size = [width, height]; }
     setRenderTarget(target) { this.target = target; }
@@ -1914,6 +1921,31 @@ test('R1 the room renders into the cache only when invalidated; robot frames dra
   state.moving = false; await h.flush(5300);
   assert.equal(h.frames.size, 0); assert.equal(h.canvas.dataset.studioLoopMode, 'on-demand');
   controller.dispose(); h.assertReleased();
+});
+
+test('R2 programs are warmed after the first frame of the room and of the robot, for the scene target, never per frame', async () => {
+  for (const options of [{}, { noHalfFloat: true }]) {
+    const label = options.noHalfFloat ? 'direct' : 'post';
+    const { h, controller, state } = await movingRobot(robotTest.input({ panelOpen: false }), options);
+    const renderer = h.renderers[0];
+    assert.equal(renderer.compiles.length, 2, `${label}: once for the room, once for the robot`);
+    const [room, withRobot] = renderer.compiles;
+    assert.equal(room.renderCount, 1, `${label}: after the first frame is on screen`);
+    for (const pass of [room, withRobot]) {
+      assert.equal(pass.scene, h.model.scene);
+      assert.equal(pass.camera, renderer.camera);
+      if (label === 'post') assert.ok(pass.target && pass.target.samples > 0 && pass.target.texture.type === THREE.HalfFloatType, 'the multisampled HDR target');
+      else assert.equal(pass.target, null, 'the canvas');
+    }
+    let robotMaterial = null;
+    state.presentation.asset.root.traverse((object) => { robotMaterial ??= object.material ?? null; });
+    assert.ok(robotMaterial && withRobot.materials.has(robotMaterial) && !room.materials.has(robotMaterial), `${label}: the robot's materials`);
+    assert.equal(renderer.target, null, 'the render target is restored');
+    state.moving = true; await update(h, controller, { assistant: robotTest.input({ panelOpen: false }) });
+    for (let now = 6000; now < 6100; now += 16) await h.flush(now);
+    assert.equal(renderer.compiles.length, 2, `${label}: not per frame`);
+    controller.dispose(); h.assertReleased();
+  }
 });
 
 test('R2 the canvas multisamples only when post cannot run; the capability probe context is released at once', async () => {

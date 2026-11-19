@@ -51,6 +51,8 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
   let robotGeneration = 0;
   let robotReady = false;
   let robotPendingFrame = false;
+  /** The attachment (null: the room alone) whose materials were last warmed; undefined: none yet. */
+  let warmedFor: RobotPresentation | null | undefined;
   let assistantHovered = false;
   const loadAbort = new AbortController();
   let generation = 0;
@@ -455,6 +457,9 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
       canvas.dataset.studioAssistantView = viewMix.toFixed(3);
       robotPendingFrame = false;
       try { publishAnchors(); } catch { robotFailed(); }
+      // After the first frame of the room, and of each robot, warm every material's program, so
+      // objects the camera has not reached yet do not compile mid-transition.
+      if (warmedFor !== robot) { warmedFor = robot; pipeline.precompile(model.scene, camera); }
       if (robot) {
         canvas.dataset.assistantRunId = assistant?.snapshot.run.runId ?? '';
         canvas.dataset.assistantRevision = String(assistant?.snapshot.run.revision ?? 0);

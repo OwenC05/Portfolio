@@ -6,13 +6,13 @@ import test from 'node:test';
 import * as THREE from 'three';
 import {
   profile, realAsset, input, loadTs, cardsModule, springModule, noiseModule, beatsModule, rigModule,
-  presentationModule, presentationModules, recordingPresentation,
+  presentationModule, presentationModules, recordingPresentation, limitModule, poseSet,
 } from './test-support.mjs';
 
 const { Spring, Vec3Spring, RotationSpring } = springModule;
 const { createBlinkClock, createSaccadeClock, blinkCurve, BLINK, SACCADE } = noiseModule;
 const { readMotionState, beatsBetween } = beatsModule;
-const { MOTION } = rigModule;
+const { MOTION, ENVELOPE } = rigModule;
 const deg = THREE.MathUtils.degToRad;
 const toDeg = THREE.MathUtils.radToDeg;
 const FRAME = 1000 / 60;
@@ -233,14 +233,14 @@ test('idle with the panel closed: bob ±0.03 near 3.5 s, sway ±2.5° roll and �
   assert.ok(MOTION.swayRollPeriod >= 6 && MOTION.swayRollPeriod <= 7 && MOTION.swayYawPeriod >= 6 && MOTION.swayYawPeriod <= 7);
   // The tray trails: a rising body leaves it below its pose, a falling one above.
   const [trayLow, trayHigh] = span(trays);
-  assert.ok(trayHigh - trayLow > 1e-4 && Math.max(-trayLow, trayHigh) <= MOTION.trayLagClamp);
+  assert.ok(trayHigh - trayLow > 1e-4 && trayLow >= -MOTION.trayLagDown - 1e-9 && trayHigh <= MOTION.trayLagUp + 1e-9);
   let agree = 0, counted = 0;
   for (let i = 0; i < trays.length; i++) if (Math.abs(velocities[i]) > 1e-4) { counted++; if (Math.sign(trays[i]) === -Math.sign(velocities[i])) agree++; }
   assert.ok(agree / counted > 0.8, `tray lags the bob (${agree}/${counted})`);
   const [mittenLow, mittenHigh] = span(mittens);
   assert.ok(mittenHigh > deg(1) && mittenHigh - mittenLow > deg(1) && mittenHigh < deg(8), 'mittens drift');
   const [ribbonLow, ribbonHigh] = span(ribbons);
-  assert.ok(ribbonHigh > deg(2) && ribbonHigh - ribbonLow > deg(2) && ribbonHigh <= MOTION.ribbonClamp * Math.SQRT2, 'ribbon flutters');
+  assert.ok(ribbonHigh > deg(2) && ribbonHigh - ribbonLow > deg(2) && ribbonHigh < ENVELOPE.rotation.APA_bookmark_ribbon, 'ribbon flutters');
   assert.ok(blinks >= 2 && blinks <= 6, `${blinks} blinks in 14 s`);
   const px = pupils.map((v) => v.x), py = pupils.map((v) => v.y);
   assert.ok(Math.max(...px) - Math.min(...px) > 0.004, 'idle saccades move the pupils');
@@ -352,7 +352,7 @@ test('settle() snaps every spring with no residual motion, mid-beat and mid-gaze
 async function twinRigs(pose, states) {
   const make = async (state) => {
     const asset = await realAsset(), owner = cardsModule.createCards(asset.bindings.get('APA_tray'));
-    const rig = rigModule.createRig(asset, owner, MOVING);
+    const rig = rigModule.createRig(asset, owner, MOVING, poseSet);
     rig.setPose(MOVING.map((name) => posed(name, pose))); rig.setState(state); rig.settle();
     for (let i = 0; i < 180; i++) rig.advance(1 / 60);
     return { asset, owner, rig };
@@ -541,6 +541,119 @@ test('dispose releases the projector and shard geometries and materials once and
 
 // ---------------------------------------------------------------- allocation and budget
 
+// ---------------------------------------------------------------- envelope
+
+test('soft limits: identity below the knee, smooth through it, never past the limit', () => {
+  const { softCap, softRange, KNEE } = limitModule;
+  for (const limit of [deg(8.5), 0.004, 1.28]) {
+    const knee = KNEE * limit, h = limit * 1e-6;
+    for (const v of [0, 0.3 * limit, knee]) assert.equal(softCap(v, limit), v, 'identity up to the knee');
+    // Value, slope and curvature match at the knee: no visible corner where easing starts.
+    const slope = (softCap(knee + h, limit) - knee) / h;
+    assert.ok(Math.abs(slope - 1) < 1e-4, `slope ${slope} at the knee`);
+    const curvature = (softCap(knee + 2 * h, limit) - 2 * softCap(knee + h, limit) + knee) / (h * h);
+    assert.ok(Math.abs(curvature) * limit < 1e-2, `curvature ${curvature} at the knee`);
+    let previous = -Infinity;
+    for (let i = 0; i <= 4000; i++) {
+      const v = (i / 400) * limit, out = softCap(v, limit);
+      assert.ok(out >= previous && out <= limit, `monotone and capped at ${v}`);
+      previous = out;
+    }
+    for (const v of [1e3 * limit, 1e12, Infinity]) assert.ok(softCap(v, limit) <= limit);
+    assert.ok(softCap(knee + 0.5 * (limit - knee), limit) < knee + 0.5 * (limit - knee), 'eases before the limit, not at it');
+  }
+  assert.equal(softCap(NaN, 1), 0); assert.equal(softCap(5, 0), 0); assert.equal(softCap(-1, 0), 0);
+  const [lo, kneeLo, kneeHi, hi] = [-0.01, -0.008, 0.02, 0.025];
+  for (const v of [kneeLo, 0, kneeHi]) assert.equal(softRange(v, lo, kneeLo, kneeHi, hi), v);
+  let previous = -Infinity;
+  for (let i = -4000; i <= 4000; i++) {
+    const out = softRange(i * 1e-5, lo, kneeLo, kneeHi, hi);
+    assert.ok(out >= previous && out >= lo && out <= hi);
+    previous = out;
+  }
+  for (const v of [-1e12, -Infinity]) assert.ok(softRange(v, lo, kneeLo, kneeHi, hi) >= lo);
+  for (const v of [1e12, Infinity]) assert.ok(softRange(v, lo, kneeLo, kneeHi, hi) <= hi);
+  assert.equal(softRange(NaN, lo, kneeLo, kneeHi, hi), kneeLo);
+  for (const v of [-1, 0.3, 0.3000001, 7]) assert.equal(softRange(v, 0.3, 0.3, 0.3, 0.3), 0.3, 'a fixed axis stays exactly fixed');
+});
+
+/** Drives a rig at wild targets, every beat at once and live blinks; counts envelope breaches. */
+async function wildRun(rigs) {
+  const asset = await realAsset(), owner = cardsModule.createCards(asset.bindings.get('APA_tray'));
+  const rig = rigs.createRig(asset, owner, MOVING, poseSet);
+  const limits = rigModule.envelopeLimits(MOVING, poseSet), identity = new THREE.Quaternion();
+  const axis = new THREE.Vector3(1, 0.4, -0.3).normalize();
+  const wild = MOVING.map((name, i) => ({
+    position: posed(name, 'neutral').position.clone().addScalar(i % 2 ? 0.05 : -0.05),
+    rotation: new THREE.Quaternion().setFromAxisAngle(axis, deg(i % 2 ? 80 : -80)),
+  }));
+  rig.setState(readMotionState(input({ phase: 'requesting' })));
+  rig.setPointer(1, -1, true);
+  const eye = asset.bindings.get('APA_eye_L'), lid = asset.bindings.get('APA_lid_lower_L');
+  const lidCap = ENVELOPE.rotation.APA_lid_lower_L, out = { breaches: 0, open: 0, blink: 0, beyondOpen: 0, deepest: 0 };
+  for (let i = 0; i < 60 * 20; i++) {
+    if (i % 90 === 0) {
+      rig.setPose(i % 180 ? poseSet[(i / 90) % poseSet.length] : wild);
+      for (const beat of ['summoned', 'goodbye', 'no-match', 'presenting', 'selection', 'thinking']) rig.trigger(beat, 9);
+    }
+    rig.advance(1 / 60);
+    MOVING.forEach((name, b) => {
+      const node = asset.bindings.get(name), angle = node.quaternion.angleTo(identity);
+      if (angle > limits.rotation[b] + 1e-9) out.breaches++;
+      if (limits.rotation[b] > 0) out.deepest = Math.max(out.deepest, angle / limits.rotation[b]);
+      for (let k = 0; k < 3; k++) {
+        const v = node.position.getComponent(k), j = 3 * b + k;
+        if (!(v >= limits.lo[j] - 1e-12 && v <= limits.hi[j] + 1e-12)) out.breaches++;
+      }
+    });
+    const blink = (1 - eye.scale.y) / MOTION.blinkSquash, angle = lid.quaternion.angleTo(identity);
+    // The eye rule: outside a blink the lower lid stays within lidOpen; only a live blink widens it.
+    if (angle > ENVELOPE.lidOpen + (lidCap - ENVELOPE.lidOpen) * blink + 1e-9) out.breaches++;
+    if (blink > 0) { out.blink++; if (angle > ENVELOPE.lidOpen) out.beyondOpen++; } else out.open++;
+  }
+  rig.dispose(); owner.dispose(); asset.dispose();
+  return out;
+}
+
+test('the rig holds every binding inside its envelope whatever targets, beats and blinks ask; only blinks lift lids past lidOpen', async () => {
+  const run = await wildRun(rigModule);
+  assert.equal(run.breaches, 0);
+  assert.ok(run.deepest > limitModule.KNEE && run.deepest <= 1 + 1e-9, `wild targets reach into the soft zone (${run.deepest})`);
+  assert.ok(run.open > 0 && run.blink > 0 && run.beyondOpen > 0, `blinks cross the open-lid cap (${run.beyondOpen}/${run.blink} blink frames)`);
+  // Sensitivity: the same drive without the envelope pass breaches.
+  const unclamped = loadTs('./motion/rig.ts', { three: THREE, './beats': beatsModule, './limit': limitModule, './noise': noiseModule, './spring': springModule }, {},
+    (source) => source.replace('    enforce(blink);\n', ''));
+  assert.ok((await wildRun(unclamped)).breaches > 0, 'the drive is strong enough to need the envelope');
+  // Authored poses sit in the linear zone, so settled poses stay exact; a pose past the knee is refused.
+  assert.throws(() => rigModule.envelopeLimits(MOVING, [...poseSet, MOVING.map((name) => ({ position: posed(name, 'neutral').position, rotation: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), deg(40)) }))]),
+    /outside its envelope/);
+});
+
+test('projector curtain and shard flight stay inside explicit bounds; shard timing and colour are unchanged', () => {
+  const { PROJECTOR, SHARD_BOUNDS, CARD_LAYOUT, HOLO_CORE } = cardsModule;
+  const owned = cardsModule.createCards(new THREE.Group());
+  for (const beam of [-5, 0, 0.02, 0.5, 1, 1.25, 3, 1e9, Infinity, NaN]) {
+    owned.writeProjector(1, beam, 0);
+    assert.ok(owned.projector.scale.y >= PROJECTOR.minBeam && owned.projector.scale.y <= PROJECTOR.maxBeam, `beam ${beam}`);
+  }
+  for (const beam of [0.12, 0.4, 1]) { owned.writeProjector(1, beam, 0); assert.ok(Math.abs(owned.projector.scale.y - beam) < 1e-12, 'unchanged below the knee'); }
+  assert.equal(owned.cards.length, 4);
+  owned.cards.forEach((card, i) => {
+    const bounds = SHARD_BOUNDS[i];
+    for (let age = -0.2; age < 2; age += 0.005) for (const selection of [-1, 0, 0.5, 1, 2, NaN]) {
+      owned.writeShard(i, age, selection);
+      const radius = Math.hypot(card.position.x, card.position.z);
+      assert.ok(radius >= bounds.radius[0] - 1e-12 && radius <= bounds.radius[1] + 1e-12);
+      assert.ok(Math.abs(Math.atan2(card.position.x, card.position.z) - bounds.angle) < 1e-12);
+      assert.ok(card.position.y >= bounds.y[0] - 1e-12 && card.position.y <= bounds.y[1] + 1e-12);
+      assert.ok(card.scale.x >= bounds.scale[0] - 1e-12 && card.scale.x <= bounds.scale[1] + 1e-12);
+    }
+  });
+  // The UI lane hands off 180 ms after hits arrive, matched to these values.
+  assert.deepEqual([CARD_LAYOUT.rise.duration, CARD_LAYOUT.rise.stagger, CARD_LAYOUT.rise.fadeIn, HOLO_CORE], [0.9, 0.07, 0.12, '#7FF3FF']);
+  owned.dispose();
+});
+
 test('advance(), setPointer() and readAnchors() create no Three objects in any state', async () => {
   const created = { count: 0 };
   const three = { ...THREE };
@@ -549,8 +662,8 @@ test('advance(), setPointer() and readAnchors() create no Three objects in any s
     three[name] = class extends Base { constructor(...args) { super(...args); created.count++; } };
   }
   const spring = loadTs('./motion/spring.ts', { three });
-  const rig = loadTs('./motion/rig.ts', { three, './beats': beatsModule, './noise': noiseModule, './spring': spring });
-  const cards = loadTs('./cards.ts', { three });
+  const rig = loadTs('./motion/rig.ts', { three, './beats': beatsModule, './limit': limitModule, './noise': noiseModule, './spring': spring });
+  const cards = loadTs('./cards.ts', { three, './motion/limit': limitModule });
   const counted = loadTs('./presentation.ts', { ...presentationModules, three, './cards': cards, './motion/rig': rig });
   const asset = await realAsset(), p = counted.createPresentation(asset);
   const head = new THREE.Vector3(), tray = new THREE.Vector3(), ndc = { x: 0, y: 0 };

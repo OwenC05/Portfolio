@@ -1,78 +1,204 @@
-// Continuous positional enclosure plus explicitly discrete interruption probes.
+// Continuous positional enclosure plus explicitly discrete trajectory observations.
+// Every cap comes from the rig: motion/rig.ts eases each summed transform into
+// ENVELOPE (motion/limit.ts) just before it is written, so the enclosure holds by
+// construction whatever springs, beats and retargets do; the trajectory samples
+// check that the implementation keeps that promise.
 // Does not certify room clearance, collision freedom or browser appearance.
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import * as THREE from 'three';
-import { profile, realAsset, input, presentationModule, cardsModule, loadTs } from './test-support.mjs';
+import { profile, realAsset, input, presentationModule, cardsModule, rigModule, limitModule, poseSet, loadTs } from './test-support.mjs';
 
+const { ENVELOPE, MOTION, RIBBON_PIVOT, envelopeLimits } = rigModule;
+const { CARD_LAYOUT, PROJECTOR, SHARD_BOUNDS } = cardsModule;
 const asset = await realAsset();
 const p = presentationModule.createPresentation(asset);
 const names = Object.keys(profile.poses);
 const bindings = new Map(profile.bindings.map((b) => [b.name, b]));
+const moving = profile.bindings.filter((b) => b.moving).map((b) => b.name);
+const limits = envelopeLimits(moving, poseSet);
+const projector = p.cards[0].parent.getObjectByName('AssistantTrayProjector');
 const serializeBox = (box) => ({ min: box.min.toArray(), max: box.max.toArray() });
-const maxAngles = {};
+const identity = new THREE.Quaternion();
+const ribbonPivot = new THREE.Vector3(...RIBBON_PIVOT);
+// Written by the rig besides the moving bindings: eye scales (blinks) and the ribbon (flutter).
+const EYES = ['APA_eye_L', 'APA_eye_R'], RIBBON = 'APA_bookmark_ribbon';
+const eyeScale = { min: new THREE.Vector3(1, 1 - MOTION.blinkSquash, 1), max: new THREE.Vector3(1.05, 1, 1) };
+const lidCap = ENVELOPE.rotation.APA_lid_lower_L;
+/** The proved world box and P2 margins at 8a8b7d1, before the rig envelope (spring-free slerp model). */
+const OLD_PROVED = new THREE.Box3(new THREE.Vector3(0.3756824067261831, 2.319820511151667, -0.6183889351451409), new THREE.Vector3(1.2183757618372915, 3.470641877494001, 0.21951369788148173));
+const OLD_MARGINS = { typeforge: -1.97, wallLights: -3.42, speaker: -0.72 };
+const caps = {};
 
-// A quaternion ball about identity of SO(3) radius < pi/2 is geodesically
-// convex. Each current-to-target shortest slerp stays in that same ball,
-// inductively under arbitrarily many interruptions. Translations stay in
-// their endpoint coordinate intervals; scales remain exactly one.
-function bound(name) {
+// For every vector v in a box and every rotation R at most theta from identity,
+// |Rv-v| <= 2 sin(theta/2)|v|. Expanding each axis by that radius loses correlation
+// but is continuous, not an empirical padding around samples. A ball about identity
+// of radius < pi/2 is the set the rig's limitRotation eases every quaternion into.
+// This is the enclosure method used before the rig envelope (8a8b7d1).
+function padRotation(box, theta) {
+  assert.ok(theta >= 0 && theta < Math.PI / 2);
+  const radius = new THREE.Vector3(Math.max(Math.abs(box.min.x), Math.abs(box.max.x)), Math.max(Math.abs(box.min.y), Math.abs(box.max.y)), Math.max(Math.abs(box.min.z), Math.abs(box.max.z))).length();
+  return box.expandByScalar(2 * Math.sin(theta / 2) * radius + 1e-7);
+}
+/**
+ * The same enclosure, exact per level: R^T e ranges over the spherical cap of angle
+ * theta about e, so the extreme of e.Rv over the box is the largest
+ * |v| cos(max(0, angle(v, e) - theta)) over its corners (e.v is linear in v).
+ */
+function exactRotation(box, theta) {
+  assert.ok(theta >= 0 && theta < Math.PI / 2);
+  const corners = [];
+  for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) corners.push(new THREE.Vector3(x, y, z));
+  const reach = (axis, sign) => Math.max(...corners.map((v) => {
+    const length = v.length();
+    return length === 0 ? 0 : length * Math.cos(Math.max(0, Math.acos(THREE.MathUtils.clamp(sign * v.getComponent(axis) / length, -1, 1)) - theta));
+  }));
+  for (let axis = 0; axis < 3; axis++) { box.min.setComponent(axis, -reach(axis, -1) - 1e-7); box.max.setComponent(axis, reach(axis, 1) + 1e-7); }
+  return box;
+}
+/** Per-axis scale in [lo, hi] (positive): coordinates scale linearly, so the end scales bound every one between. */
+function scaleBox(box, lo, hi) {
+  return box.setFromPoints([box.min.clone().multiply(lo), box.max.clone().multiply(lo), box.min.clone().multiply(hi), box.max.clone().multiply(hi)]);
+}
+/** Tray-local enclosure of the projector (any spin, any curtain height the rig can write) and every shard frame. */
+function trayLights() {
+  const box = new THREE.Box3();
+  const shape = projector.geometry.getAttribute('position');
+  let reach = 0, low = Infinity, high = -Infinity;
+  for (let i = 0; i < shape.count; i++) { reach = Math.max(reach, Math.hypot(shape.getX(i), shape.getZ(i))); low = Math.min(low, shape.getY(i)); high = Math.max(high, shape.getY(i)); }
+  const curtain = scaleBox(new THREE.Box3(new THREE.Vector3(-reach, low, -reach), new THREE.Vector3(reach, high, reach)), new THREE.Vector3(1, PROJECTOR.minBeam, 1), new THREE.Vector3(1, PROJECTOR.maxBeam, 1));
+  box.union(curtain.translate(new THREE.Vector3(0, PROJECTOR.y, 0)));
+  // Shard extrema are separable and linear in radius, height and scale: the 8 corner frames bound every frame.
+  p.cards.forEach((card, i) => {
+    const { angle, radius, y, scale } = SHARD_BOUNDS[i];
+    card.geometry.computeBoundingBox();
+    for (const r of radius) for (const h of y) for (const s of scale) {
+      box.union(card.geometry.boundingBox.clone().applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(r * Math.sin(angle), h, r * Math.cos(angle)), identity, new THREE.Vector3().setScalar(s))));
+    }
+  });
+  return box;
+}
+function bound(name, rotateBox) {
   const binding = bindings.get(name), node = asset.bindings.get(name);
   const box = new THREE.Box3();
   if (node instanceof THREE.Mesh) { node.geometry.computeBoundingBox(); box.copy(node.geometry.boundingBox); }
-  for (const child of profile.bindings.filter((child) => child.parent === name)) box.union(bound(child.name));
-  if (name === 'APA_tray') {
-    for (const card of p.cards) {
-      card.geometry.computeBoundingBox();
-      // x/z and y extrema are affine in positive scale and lift; all four
-      // combinations conservatively include even independent selection clocks.
-      for (const scale of [1, cardsModule.CARD_LAYOUT.selectedScale]) for (const lift of [0, cardsModule.CARD_LAYOUT.lift]) {
-        const matrix = new THREE.Matrix4().compose(card.position.clone().setY(cardsModule.CARD_LAYOUT.baseY + lift), card.quaternion, new THREE.Vector3().setScalar(scale));
-        box.union(card.geometry.boundingBox.clone().applyMatrix4(matrix));
-      }
-    }
+  for (const child of profile.bindings.filter((child) => child.parent === name)) box.union(bound(child.name, rotateBox));
+  if (name === 'APA_tray') box.union(trayLights());
+  assert.ok(binding.neutral.scale.every((v) => v === 1));
+  if (EYES.includes(name)) scaleBox(box, eyeScale.min, eyeScale.max);
+  if (binding.moving) {
+    // Rig caps: rotation ball about identity and per-axis translation limits (pose interval plus room).
+    caps[name] = ENVELOPE.rotation[name];
+    rotateBox(box, caps[name]);
+    const i = moving.indexOf(name);
+    box.min.add(new THREE.Vector3(limits.lo[3 * i], limits.lo[3 * i + 1], limits.lo[3 * i + 2]));
+    box.max.add(new THREE.Vector3(limits.hi[3 * i], limits.hi[3 * i + 1], limits.hi[3 * i + 2]));
+    return box;
   }
-  const values = binding.moving ? names.map((pose) => profile.poses[pose][name]) : [binding.neutral];
-  const translations = new THREE.Box3().setFromPoints(values.map((trs) => new THREE.Vector3().fromArray(trs.translation)));
-  const theta = Math.max(...values.map((trs) => new THREE.Quaternion().fromArray(trs.rotationXyzw).normalize().angleTo(new THREE.Quaternion())));
-  assert.ok(theta < Math.PI / 2); assert.ok(values.every((trs) => trs.scale.every((v) => v === 1)));
-  maxAngles[name] = theta;
-  // For every vector in this child enclosure, |Rv-v| <= 2 sin(theta/2)|v|.
-  // Expanding each axis by that radius loses correlation but is continuous,
-  // not an empirical padding around samples.
-  const radius = new THREE.Vector3(Math.max(Math.abs(box.min.x), Math.abs(box.max.x)), Math.max(Math.abs(box.min.y), Math.abs(box.max.y)), Math.max(Math.abs(box.min.z), Math.abs(box.max.z))).length();
-  box.expandByScalar(2 * Math.sin(theta / 2) * radius + 1e-7);
-  box.min.add(translations.min); box.max.add(translations.max);
-  return box;
+  const rotation = new THREE.Quaternion().fromArray(binding.neutral.rotationXyzw).normalize(), translation = new THREE.Vector3().fromArray(binding.neutral.translation);
+  if (name === RIBBON) {
+    // The rig writes R about the pivot (position pivot - R pivot) with R inside the ribbon cap.
+    assert.ok(translation.length() === 0 && rotation.angleTo(identity) === 0);
+    caps[name] = ENVELOPE.rotation[RIBBON];
+    return rotateBox(box.translate(ribbonPivot.clone().negate()), caps[name]).translate(ribbonPivot);
+  }
+  caps[name] = rotation.angleTo(identity);
+  return rotateBox(box, caps[name]).translate(translation);
 }
-const local = bound('APA_root');
+const local = bound('APA_root', padRotation), localExact = bound('APA_root', exactRotation);
 asset.root.updateMatrix();
-const world = local.clone().applyMatrix4(asset.root.matrix);
+const world = local.clone().applyMatrix4(asset.root.matrix), worldExact = localExact.clone().applyMatrix4(asset.root.matrix);
 const view = loadTs('../view-config.ts', {}).STUDIO_VIEW;
 const eye = new THREE.Vector3().fromArray(view.eye);
-const nearestHorizontal = Math.hypot(eye.x - THREE.MathUtils.clamp(eye.x, world.min.x, world.max.x), eye.z - THREE.MathUtils.clamp(eye.z, world.min.z, world.max.z));
-const azimuths = [];
-for (const x of [world.min.x, world.max.x]) for (const z of [world.min.z, world.max.z]) azimuths.push(THREE.MathUtils.radToDeg(Math.atan2(x - eye.x, eye.z - z)));
-const angles = { azimuth: [Math.min(...azimuths), Math.max(...azimuths)], elevation: [THREE.MathUtils.radToDeg(Math.atan2(world.min.y - eye.y, nearestHorizontal)), THREE.MathUtils.radToDeg(Math.atan2(world.max.y - eye.y, nearestHorizontal))] };
-const sampled = new THREE.Box3();
-let samples = 0, maxQuaternionError = 0;
+const angular = (box) => {
+  const azimuth = [];
+  for (const x of [box.min.x, box.max.x]) for (const z of [box.min.z, box.max.z]) azimuth.push(THREE.MathUtils.radToDeg(Math.atan2(x - eye.x, eye.z - z)));
+  const near = Math.hypot(eye.x - THREE.MathUtils.clamp(eye.x, box.min.x, box.max.x), eye.z - THREE.MathUtils.clamp(eye.z, box.min.z, box.max.z));
+  return { azimuth: [Math.min(...azimuth), Math.max(...azimuth)], elevation: [THREE.MathUtils.radToDeg(Math.atan2(box.min.y - eye.y, near)), THREE.MathUtils.radToDeg(Math.atan2(box.max.y - eye.y, near))] };
+};
+const margins = (a) => ({ typeforge: a.azimuth[0] - 16.96, wallLights: 7.88 - a.elevation[1], speaker: a.elevation[0] + 7.42 });
+const angles = angular(world), anglesExact = angular(worldExact);
+
+// The eye rule. Outside a blink the rig holds each lower lid within ENVELOPE.lidOpen
+// of identity, and each pupil at or above its lowest height; over that whole
+// decoupled range at least ENVELOPE.pupilVisible of the pupil's height stays above
+// the lid's highest point. A blink widens the lid cap toward the full lid cap in
+// proportion to the blink, so lids cross the pupil only while a blink is active.
+const eyeParts = {};
+for (const side of ['L', 'R']) {
+  const pupil = asset.bindings.get(`APA_pupil_${side}`), eyeNode = asset.bindings.get(`APA_eye_${side}`), lid = asset.bindings.get(`APA_lid_lower_${side}`);
+  assert.equal(bindings.get(pupil.name).parent, eyeNode.name);
+  assert.equal(bindings.get(lid.name).parent, bindings.get(eyeNode.name).parent);
+  assert.equal(ENVELOPE.rotation[pupil.name], 0);
+  for (const name of names) assert.deepEqual(profile.poses[name][lid.name].translation, bindings.get(lid.name).neutral.translation);
+  assert.deepEqual(bindings.get(eyeNode.name).neutral.rotationXyzw, [0, 0, 0, 1]);
+  pupil.geometry.computeBoundingBox();
+  const shape = lid.geometry.getAttribute('position'), points = [];
+  for (let i = 0; i < shape.count; i++) points.push(new THREE.Vector3().fromBufferAttribute(shape, i));
+  const height = pupil.geometry.boundingBox.max.y - pupil.geometry.boundingBox.min.y;
+  const lowestPupilTop = limits.lo[3 * moving.indexOf(pupil.name) + 1] + eyeNode.position.y + pupil.geometry.boundingBox.max.y;
+  const lidTop = (theta) => Math.max(...points.map((v) => lid.position.y + v.y + 2 * Math.sin(theta / 2) * v.length()));
+  const share = (lowestPupilTop - lidTop(ENVELOPE.lidOpen)) / height;
+  assert.ok(share >= ENVELOPE.pupilVisible, `outside a blink at least ${ENVELOPE.pupilVisible} of pupil ${side} shows (${share})`);
+  eyeParts[side] = { pupil, eye: eyeNode, lid, points, height, continuousVisibleShare: share, fullLidCapShare: (lowestPupilTop - lidTop(lidCap)) / height };
+}
+
+const sampled = new THREE.Box3(), scratch = new THREE.Vector3(), expectedRibbon = new THREE.Vector3();
+const lives = { samples: 0, blinkSamples: 0, blinkSamplesPastLidOpen: 0, maxOpenLidDegrees: 0, minObservedVisibleShare: Infinity, maxQuaternionError: 0 };
+const constant = profile.bindings.filter((b) => !b.moving && !EYES.includes(b.name) && b.name !== RIBBON);
 
 function observe() {
   asset.root.updateMatrixWorld(true);
   const box = new THREE.Box3();
-  for (const mesh of [...asset.occluders, ...p.cards.filter((card) => card.visible)]) {
+  for (const mesh of [...asset.occluders, ...p.cards.filter((card) => card.visible), projector]) {
     mesh.geometry.computeBoundingBox();
     box.union(mesh.geometry.boundingBox.clone().applyMatrix4(mesh.matrixWorld));
   }
-  assert.ok(world.containsBox(box), 'implemented retarget trajectory must remain inside continuous enclosure');
-  for (const binding of profile.bindings.filter((b) => b.moving)) {
-    const node = asset.bindings.get(binding.name);
-    const angle = node.quaternion.angleTo(new THREE.Quaternion());
-    assert.ok(angle <= maxAngles[binding.name] + 1e-6);
-    maxQuaternionError = Math.max(maxQuaternionError, Math.abs(node.quaternion.length() - 1));
+  assert.ok(world.containsBox(box), 'implemented trajectory must remain inside the continuous enclosure');
+  assert.ok(worldExact.containsBox(box), 'implemented trajectory must remain inside the exact-per-level enclosure');
+  assert.ok(OLD_PROVED.containsBox(box), 'sampled motion must remain inside the old proved box');
+  moving.forEach((name, i) => {
+    const node = asset.bindings.get(name);
+    assert.ok(node.quaternion.angleTo(identity) <= caps[name] + 1e-9, `${name} rotation cap`);
+    for (let k = 0; k < 3; k++) {
+      const v = node.position.getComponent(k);
+      assert.ok(v >= limits.lo[3 * i + k] - 1e-12 && v <= limits.hi[3 * i + k] + 1e-12, `${name} translation limit`);
+    }
+    assert.deepEqual(node.scale.toArray(), [1, 1, 1]);
+    lives.maxQuaternionError = Math.max(lives.maxQuaternionError, Math.abs(node.quaternion.length() - 1));
+  });
+  for (const b of constant) {
+    const node = asset.bindings.get(b.name);
+    assert.deepEqual([...node.position.toArray(), ...node.quaternion.toArray(), ...node.scale.toArray()], [...b.neutral.translation, ...b.neutral.rotationXyzw, ...b.neutral.scale], `${b.name} stays at neutral`);
   }
-  sampled.union(box); samples++;
+  const ribbon = asset.bindings.get(RIBBON);
+  assert.ok(ribbon.quaternion.angleTo(identity) <= caps[RIBBON] + 1e-9, 'ribbon cap');
+  expectedRibbon.copy(ribbonPivot).applyQuaternion(ribbon.quaternion).negate().add(ribbonPivot);
+  assert.ok(ribbon.position.distanceTo(expectedRibbon) < 1e-12, 'ribbon turns about its pivot');
+  assert.ok(projector.scale.x === 1 && projector.scale.z === 1 && projector.scale.y >= PROJECTOR.minBeam && projector.scale.y <= PROJECTOR.maxBeam, 'curtain height');
+  assert.deepEqual([projector.position.toArray(), projector.rotation.x, projector.rotation.z], [[0, PROJECTOR.y, 0], 0, 0], 'projector spins about the tray axis only');
+  p.cards.forEach((card, i) => {
+    if (!card.visible) return;
+    const { angle, radius, y, scale } = SHARD_BOUNDS[i], r = Math.hypot(card.position.x, card.position.z);
+    assert.ok(r >= radius[0] - 1e-12 && r <= radius[1] + 1e-12 && Math.abs(Math.atan2(card.position.x, card.position.z) - angle) < 1e-12, 'shard radius');
+    assert.ok(card.position.y >= y[0] - 1e-12 && card.position.y <= y[1] + 1e-12 && card.scale.x >= scale[0] - 1e-12 && card.scale.x <= scale[1] + 1e-12, 'shard height and scale');
+    assert.ok(card.scale.x === card.scale.y && card.scale.y === card.scale.z && card.quaternion.angleTo(identity) === 0);
+  });
+  for (const part of Object.values(eyeParts)) {
+    const s = part.eye.scale, blink = (1 - s.y) / MOTION.blinkSquash, lidAngle = part.lid.quaternion.angleTo(identity);
+    assert.ok(s.x >= eyeScale.min.x && s.x <= eyeScale.max.x && s.y >= eyeScale.min.y - 1e-12 && s.y <= 1 && s.z === 1, 'eye scale');
+    assert.ok(lidAngle <= ENVELOPE.lidOpen + (lidCap - ENVELOPE.lidOpen) * blink + 1e-9, 'lids rise past lidOpen only with a blink');
+    if (s.y < 1) { lives.blinkSamples++; if (lidAngle > ENVELOPE.lidOpen) lives.blinkSamplesPastLidOpen++; continue; }
+    lives.maxOpenLidDegrees = Math.max(lives.maxOpenLidDegrees, THREE.MathUtils.radToDeg(lidAngle));
+    let top = -Infinity;
+    for (const v of part.points) top = Math.max(top, scratch.copy(v).applyQuaternion(part.lid.quaternion).y);
+    const share = (part.eye.position.y + part.pupil.position.y + part.pupil.geometry.boundingBox.max.y - part.lid.position.y - top) / part.height;
+    assert.ok(share >= ENVELOPE.pupilVisible, `open eye shows ${share} of its pupil`);
+    lives.minObservedVisibleShare = Math.min(lives.minObservedVisibleShare, share);
+  }
+  sampled.union(box); lives.samples++;
 }
+
 let epoch = 0, clock = 0;
 const poseInput = (name, selected = 'key-0') => input({ count: 4, pose: name === 'neutral' ? 'idle' : name, selected, epoch: ++epoch });
 // All 125 ordered endpoint -> partial second -> third scenarios. The real
@@ -106,37 +232,21 @@ for (let i = 0; i < 500; i++) {
   p.apply(poseInput(pose, `key-${seed % 4}`), false);
   p.advance(clock); clock += 5 + seed % 160; p.advance(clock); observe();
 }
-
-// Independent all-combinations eye vertical separation: pupil translations
-// are convex combinations; lid local-X angles remain within endpoint range.
-const eyeGaps = {};
-for (const side of ['L', 'R']) {
-  const pupil = asset.bindings.get(`APA_pupil_${side}`), eye = asset.bindings.get(`APA_eye_${side}`), lid = asset.bindings.get(`APA_lid_lower_${side}`);
-  for (const name of names) {
-    assert.deepEqual(profile.poses[name][pupil.name].rotationXyzw, [0, 0, 0, 1]);
-    assert.deepEqual(profile.poses[name][lid.name].translation, bindings.get(lid.name).neutral.translation);
-    assert.equal(profile.poses[name][lid.name].rotationXyzw[1], 0);
-    assert.equal(profile.poses[name][lid.name].rotationXyzw[2], 0);
+// Idle life, blinks and beats: 20 s per state with the pointer held at each corner.
+for (const [pose, count, phase] of [['idle', 0, 'idle'], ['attention', 0, 'requesting'], ['sources', 4, 'retrieved'], ['no-match', 0, 'retrieved']]) {
+  for (const [x, y] of [[-1, 1], [1, -1], [1, 1], [-1, -1]]) {
+    p.apply(input({ count, pose, phase, selected: count ? 'key-3' : null, panelOpen: pose !== 'idle', epoch: ++epoch }), false);
+    p.setPointer({ x, y });
+    for (let i = 0; i < 1200; i++) { clock += 1000 / 60; p.advance(clock); if (i % 3 === 0) observe(); }
   }
-  pupil.geometry.computeBoundingBox();
-  const minPupil = Math.min(...names.map((name) => profile.poses[name][pupil.name].translation[1])) + eye.position.y + pupil.geometry.boundingBox.min.y;
-  const angles = names.map((name) => { const q = profile.poses[name][lid.name].rotationXyzw; return 2 * Math.atan2(q[0], q[3]); });
-  const lo = Math.min(...angles), hi = Math.max(...angles);
-  const vertices = lid.geometry.getAttribute('position'); let maxLid = -Infinity;
-  for (let i = 0; i < vertices.count; i++) {
-    const y = vertices.getY(i), z = vertices.getZ(i), candidates = [lo, hi];
-    const stationary = Math.atan2(-z, y);
-    for (let k = -2; k <= 2; k++) if (stationary + k * Math.PI >= lo && stationary + k * Math.PI <= hi) candidates.push(stationary + k * Math.PI);
-    for (const angle of candidates) maxLid = Math.max(maxLid, lid.position.y + y * Math.cos(angle) - z * Math.sin(angle));
-  }
-  eyeGaps[side] = minPupil - maxLid;
-  assert.ok(eyeGaps[side] > 0, 'even decoupled pupil/lid extremes retain a vertical gap');
 }
+p.setPointer(null);
+assert.ok(lives.blinkSamples > 0 && lives.blinkSamplesPastLidOpen > 0, 'the drive includes blinks that cross the open-lid cap');
 
 const visibleCards = cardsModule.createCards(new THREE.Group());
 const cardTriangles = visibleCards.cards.reduce((sum, card) => sum + (card.geometry.index?.count ?? card.geometry.getAttribute('position').count) / 3, 0);
 let cardSupportRadius = 0;
-for (const card of visibleCards.cards) for (const scale of [1, cardsModule.CARD_LAYOUT.selectedScale]) {
+for (const card of visibleCards.cards) for (const scale of [1, CARD_LAYOUT.selectedScale]) {
   card.scale.setScalar(scale); card.updateMatrix();
   const vertices = card.geometry.getAttribute('position');
   for (let i = 0; i < vertices.count; i++) {
@@ -145,14 +255,32 @@ for (const card of visibleCards.cards) for (const scale of [1, cardsModule.CARD_
   }
 }
 assert.ok(cardSupportRadius < 0.11755819618701935);
-const report = { candidate: profile.sha256, method: 'identity-centered geodesically-convex quaternion caps plus translation intervals and recursive rotational displacement bounds',
-  assumptions: ['all imported scales exactly one', 'normalized shortest slerp with common nonovershooting smoothstep parameter', 'arbitrary finite retarget count', 'card layout/lift/scale exactly cards.ts', 'wrapper applied once'],
-  localMetres: serializeBox(local), placedWorldUnits: serializeBox(world), maxAnglesRadians: maxAngles,
+const round = (value, digits = 4) => +value.toFixed(digits);
+const degrees = (value) => round(THREE.MathUtils.radToDeg(value), 2);
+const report = { candidate: profile.sha256,
+  method: 'rig-enforced identity-centred rotation caps (< pi/2) and per-axis translation limits, eye-scale, curtain and shard bounds, recursive rotational displacement bounds (placedWorldUnits: the 8a8b7d1 padding; exactPerLevelWorldUnits: exact rotated-box extremes per level)',
+  assumptions: ['imported scales exactly one; eye scale and curtain height only as the rig writes them', 'the rig eases every summed transform into ENVELOPE before it is written (motion/limit.ts)',
+    'arbitrary finite retarget count, beats and spring states', 'card layout, shard bounds and projector exactly cards.ts', 'wrapper applied once'],
+  envelope: { knee: limitModule.KNEE, rotationCapsDegrees: Object.fromEntries(Object.entries(caps).filter(([, v]) => v > 0).map(([k, v]) => [k, degrees(v)])),
+    lidOpenDegrees: degrees(ENVELOPE.lidOpen), pupilVisible: ENVELOPE.pupilVisible, beamScale: [PROJECTOR.minBeam, PROJECTOR.maxBeam] },
+  localMetres: serializeBox(local), placedWorldUnits: serializeBox(world), maxAnglesRadians: caps,
+  exactPerLevelWorldUnits: serializeBox(worldExact),
+  oldProvedWorldUnits: serializeBox(OLD_PROVED),
+  growthWorldUnits: { min: OLD_PROVED.min.clone().sub(world.min).toArray().map((v) => round(v)), max: world.max.clone().sub(OLD_PROVED.max).toArray().map((v) => round(v)) },
+  exactPerLevelGrowthWorldUnits: { min: OLD_PROVED.min.clone().sub(worldExact.min).toArray().map((v) => round(v)), max: worldExact.max.clone().sub(OLD_PROVED.max).toArray().map((v) => round(v)) },
   approximateP2NeighbourComparison: { method: 'conservative world AABB angular enclosure versus approximate P2 neighbour angles; not silhouette intersection', eye: view.eye, angularDegrees: angles,
-    marginsDegrees: { typeforge: angles.azimuth[0] - 16.96, wallLights: 7.88 - angles.elevation[1], speaker: angles.elevation[0] + 7.42 } },
-  discreteSamples: samples, sampledWorldMeshAabbUnion: serializeBox(sampled), maxQuaternionLengthError: maxQuaternionError,
-  continuousIndependentPupilLidGapMetres: eyeGaps,
-  cards: { maxVisible: 4, geometries: 2, materials: 1, trianglesAtFour: cardTriangles, maxPrimaryDraws: 4,
+    marginsDegrees: margins(angles), exactPerLevelMarginsDegrees: margins(anglesExact), oldProvedMarginsDegrees: OLD_MARGINS,
+    sampledMarginsDegrees: Object.fromEntries(Object.entries(margins(angular(sampled))).map(([k, v]) => [k, round(v, 2)])) },
+  discreteSamples: lives.samples, sampledWorldMeshAabbUnion: serializeBox(sampled), sampledInsideOldProved: OLD_PROVED.containsBox(sampled),
+  lowestPointWorldUnits: { sampled: round(sampled.min.y), oldProved: round(OLD_PROVED.min.y), newProved: round(world.min.y), exactPerLevel: round(worldExact.min.y) },
+  maxQuaternionLengthError: lives.maxQuaternionError,
+  eyeRule: { rule: 'outside a blink each lower lid stays within lidOpen, so at least pupilVisible of each pupil shows; a blink widens the lid cap toward the full lid cap in proportion to the blink',
+    continuousVisibleShare: Object.fromEntries(Object.entries(eyeParts).map(([side, part]) => [side, round(part.continuousVisibleShare, 3)])),
+    visibleShareAtFullLidCap: Object.fromEntries(Object.entries(eyeParts).map(([side, part]) => [side, round(part.fullLidCapShare, 3)])),
+    observedMinVisibleShare: round(lives.minObservedVisibleShare, 3), maxOpenLidDegrees: round(lives.maxOpenLidDegrees, 2),
+    blinkSamples: lives.blinkSamples, blinkSamplesPastLidOpen: lives.blinkSamplesPastLidOpen },
+  cards: { maxVisible: visibleCards.cards.length, geometries: new Set([...visibleCards.cards, visibleCards.projector].map((mesh) => mesh.geometry)).size,
+    materials: new Set([...visibleCards.cards, visibleCards.projector].map((mesh) => mesh.material)).size, trianglesAtFour: cardTriangles, maxPrimaryDraws: visibleCards.cards.length + 1,
     supportRadiusMetres: cardSupportRadius, trayInnerRadiusMetres: 0.11755819618701935, radialMarginMetres: 0.11755819618701935 - cardSupportRadius },
   imported: { primaryDraws: 21, triangles: profile.triangles, geometries: 21, materials: 7 },
   doesNotProve: ['continuous mesh nonintersection', 'room or wall-light clearance', 'final placement', 'browser draw counts', 'mobile performance', 'appearance acceptance'] };

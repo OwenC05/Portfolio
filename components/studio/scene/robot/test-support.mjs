@@ -17,13 +17,18 @@ export function loadTs(file, modules, globals = {}, transform = (source) => sour
   return exports;
 }
 export const resources = loadTs('./resources.ts', { three: THREE });
-export const cardsModule = loadTs('./cards.ts', { three: THREE });
+export const limitModule = loadTs('./motion/limit.ts', {});
+export const cardsModule = loadTs('./cards.ts', { three: THREE, './motion/limit': limitModule });
 export const springModule = loadTs('./motion/spring.ts', { three: THREE });
 export const noiseModule = loadTs('./motion/noise.ts', {});
 export const beatsModule = loadTs('./motion/beats.ts', {});
-export const rigModule = loadTs('./motion/rig.ts', { three: THREE, './beats': beatsModule, './noise': noiseModule, './spring': springModule });
+export const rigModule = loadTs('./motion/rig.ts', { three: THREE, './beats': beatsModule, './limit': limitModule, './noise': noiseModule, './spring': springModule });
 export const presentationModules = { three: THREE, './runtime-profile.json': profile, './cards': cardsModule, './motion/beats': beatsModule, './motion/rig': rigModule };
 export const presentationModule = loadTs('./presentation.ts', presentationModules);
+/** Every authored pose as the presentation hands it to the rig: one transform per moving binding. */
+export const poseSet = Object.values(profile.poses).map((nodes) => profile.bindings.filter((binding) => binding.moving).map((binding) => ({
+  position: new THREE.Vector3().fromArray(nodes[binding.name].translation), rotation: new THREE.Quaternion().fromArray(nodes[binding.name].rotationXyzw).normalize(),
+})));
 /**
  * The real presentation over a recording rig: which pose it targets, which beats it fires and
  * when it settles, read exactly, with no spring maths in the way. `rig.time` is the rig clock.

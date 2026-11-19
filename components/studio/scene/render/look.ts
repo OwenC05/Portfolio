@@ -9,29 +9,29 @@ export const LOOK = {
   /** Filmic curve for the final image: 'aces' (punchier, warmer highlights) or 'agx' (softer roll-off). */
   toneMapping: 'aces' as 'aces' | 'agx',
   /** Exposure fed to the filmic curve, for both the post chain and the direct fallback. */
-  exposure: 1.1,
+  exposure: 1.15,
   bloom: {
     /** Linear HDR luminance where glow starts: only emissives and practical highlights pass. */
     threshold: 1.0,
     /** Soft knee width above the threshold, so glow fades in rather than switching on. */
     knee: 0.35,
     /** Added glow, as a fraction of the normalised bloom image. */
-    strength: 0.55,
+    strength: 0.4,
     /** 0 keeps glow tight around the source; 1 spreads it across the widest mip. */
-    radius: 0.7,
+    radius: 0.5,
     /** Mip levels below half resolution; each level doubles the reach. */
     levels: 5,
   },
   vignette: {
     /** Darkening at the far corners, 0 to 1. */
-    strength: 0.32,
+    strength: 0.3,
     /** Where darkening starts, as a fraction of the centre-to-corner distance (aspect-independent). */
     radius: 0.45,
     /** Width of the fall-off band, in the same units. */
     softness: 0.65,
   },
-  /** Static film grain amplitude in display space (also dithers dark gradients). Never animates. */
-  grain: 0.018,
+  /** Static film grain, peak to peak in display space (also dithers dark gradients). Never animates. */
+  grain: 0.03,
   /** Brightness of the cached room while the assistant is open; the robot and holograms stay at 1. */
   dim: 0.55,
   transitions: {

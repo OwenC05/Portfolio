@@ -15,5 +15,9 @@ export interface RobotPresentation {
   apply(input: StudioAssistantInput, reducedMotion: boolean, settle?: boolean): void;
   settle(): void;
   advance(now: number): boolean;
+  /** Pointer in normalised device coordinates (-1..1) for the robot's gaze; null returns to idle gaze. */
+  setPointer(ndc: { readonly x: number; readonly y: number } | null): void;
+  /** Writes the current world-space anchors: head (visor) centre and tray centre. */
+  readAnchors(head: THREE.Vector3, tray: THREE.Vector3): void;
   dispose(): void;
 }

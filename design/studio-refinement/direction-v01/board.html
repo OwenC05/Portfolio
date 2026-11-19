@@ -1,0 +1,287 @@
+<title>After-Hours Studio Directions</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+/* Layout: a light table. Frames sit on a dark ground, comparisons run side by side, captions read like contact-sheet notes. */
+:root {
+  --bg: #13120e;
+  --surface: #1c1a15;
+  --fg: #ebe5d6;
+  --muted: #a69e8a;
+  --line: #322e26;
+  --brass: #d6a75c;
+  --cyan: #63d3cf;
+  --focus: #f0c879;
+  --lb-ground: rgb(8 8 6 / 0.9);
+  --lb-text: #e8e2d2;
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --bg: #e8e9e2; --surface: #f4f4ef; --fg: #1b1a16; --muted: #5d5a4f; --line: #cbcabf;
+    --brass: #8c5f17; --cyan: #0f6f6c; --focus: #8c5f17;
+    color-scheme: light;
+  }
+}
+:root[data-theme="light"] {
+  --bg: #e8e9e2; --surface: #f4f4ef; --fg: #1b1a16; --muted: #5d5a4f; --line: #cbcabf;
+  --brass: #8c5f17; --cyan: #0f6f6c; --focus: #8c5f17;
+  color-scheme: light;
+}
+body { background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 1rem; line-height: 1.55; }
+.wrap {
+  max-width: 76rem; margin: 0 auto; display: grid; gap: 4rem;
+  padding-block: 2.75rem 4.5rem;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+h1, h2, h3 { font-family: var(--font-display); font-weight: 600; line-height: 1.15; letter-spacing: -0.01em; text-wrap: balance; margin: 0; }
+h1 { font-size: clamp(2rem, 1.4rem + 2.6vw, 3.25rem); }
+h2 { font-size: clamp(1.35rem, 1.1rem + 1vw, 1.75rem); }
+h3 { font-size: 1.1rem; }
+p { margin: 0; }
+.eyebrow, .tag, .label { font-family: var(--font-mono); font-size: 0.75rem; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.tag.brass, .label.brass { color: var(--brass); }
+.tag.cyan { color: var(--cyan); }
+.head { display: grid; gap: 1rem; }
+.lede { max-width: 60ch; font-size: 1.15rem; }
+.notes { margin: 0; padding-left: 1.1rem; display: grid; gap: 0.35rem; color: var(--muted); max-width: 72ch; font-size: 0.95rem; }
+section { display: grid; gap: 1.4rem; }
+.section-head { display: grid; gap: 0.5rem; max-width: 66ch; }
+.section-head p, .aside { color: var(--muted); }
+.aside { max-width: 72ch; }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; }
+figure { margin: 0; display: grid; gap: 0.65rem; align-content: start; min-width: 0; }
+.zoom { display: block; width: 100%; padding: 0; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--surface); cursor: zoom-in; }
+.zoom img { display: block; width: 100%; height: auto; }
+.zoom:focus-visible, .lb-close:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+figcaption { display: grid; gap: 0.3rem; color: var(--muted); font-size: 0.95rem; max-width: 62ch; }
+figcaption strong { color: var(--fg); font-family: var(--font-display); font-weight: 600; font-size: 1.05rem; }
+.today { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr); gap: 1.75rem; align-items: start; }
+.phone { display: grid; grid-template-columns: minmax(0, 19rem) minmax(0, 1fr); gap: 2rem; align-items: center; }
+.phone .section-head { gap: 0.75rem; }
+.tracks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.75rem; }
+.track { border-top: 2px solid var(--brass); padding-top: 1rem; display: grid; gap: 0.8rem; align-content: start; min-width: 0; }
+.track ul { margin: 0; padding-left: 1.1rem; display: grid; gap: 0.6rem; }
+.track li::marker { color: var(--brass); }
+.choices { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.choices li { display: grid; grid-template-columns: 2.5rem minmax(0, 1fr) minmax(0, 1.15fr); gap: 1.25rem; padding-block: 1.15rem; border-bottom: 1px solid var(--line); }
+.choices .num { font-family: var(--font-mono); color: var(--brass); padding-top: 0.1rem; }
+.choices h3 { margin-bottom: 0.3rem; }
+.opts { color: var(--muted); }
+.rec { display: grid; gap: 0.25rem; }
+dialog.lightbox { padding: 0; border: 0; background: transparent; max-width: 96vw; max-height: 94vh; overflow: visible; }
+dialog.lightbox::backdrop { background: var(--lb-ground); }
+dialog.lightbox img { display: block; max-width: 96vw; max-height: 84vh; width: auto; height: auto; border-radius: 4px; }
+.lb-bar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding-top: 0.6rem; color: var(--lb-text); font-family: var(--font-mono); font-size: 0.8rem; letter-spacing: 0.04em; }
+.lb-close { font: inherit; color: var(--lb-text); background: transparent; border: 1px solid currentColor; border-radius: 999px; padding: 0.35rem 0.9rem; cursor: pointer; }
+@media (max-width: 860px) {
+  .today, .tracks { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 760px) {
+  .pair { grid-template-columns: minmax(0, 1fr); }
+  .choices li { grid-template-columns: 2rem minmax(0, 1fr); }
+  .choices .rec { grid-column: 2; }
+}
+@media (max-width: 700px) {
+  .phone { grid-template-columns: minmax(0, 1fr); }
+  .phone figure { max-width: 19rem; }
+}
+</style>
+
+<main class="wrap">
+  <header class="head">
+    <p class="eyebrow">Studio refinement · Round 1 · 19 November 2026</p>
+    <h1>After-hours studio directions</h1>
+    <p class="lede">Six concept frames made in Higgsfield from a capture of today's preview. They set the target look and motion for the room and the assistant. None of them is a production asset.</p>
+    <ul class="notes">
+      <li>Made with Nano Banana Pro at 2K: six frames, 12 credits.</li>
+      <li>Text inside the frames comes from the image model. The real screens and panels keep the site's own copy.</li>
+      <li>The ceiling truss, second light bar and shelf plant in the assistant frames are the model's additions, not proposals.</li>
+      <li>The site's own panels (name, navigation, project list) were blurred out of the capture before upload.</li>
+    </ul>
+  </header>
+
+  <section aria-labelledby="today">
+    <div class="today">
+      <div class="section-head">
+        <h2 id="today">Today</h2>
+        <p>The room is evenly lit and reads flat. The robot is small and holds still between poses. Asking opens an opaque paper panel that covers the room.</p>
+      </div>
+      <figure>
+        <button class="zoom" type="button" data-label="00 · Today's preview, 1440 × 900">
+          <img src="00-current-preview.jpg" width="1920" height="1200" alt="Today's studio preview: a desk with four dark monitors, a pastel keyboard, a speaker and a drum kit under even olive and amber light, with the small cream robot floating at the right.">
+        </button>
+        <figcaption><span class="tag">00 · Today's preview, 1440 × 900</span></figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section aria-labelledby="mood">
+    <div class="section-head">
+      <h2 id="mood">Room mood</h2>
+      <p>Two ways to make the room itself feel finished. Both keep its layout and objects.</p>
+    </div>
+    <div class="pair">
+      <figure>
+        <button class="zoom" type="button" data-label="01 · A · Polished after hours">
+          <img src="01-room-a-polished-after-hours.jpg" width="2000" height="1116" alt="Concept A: the same room with soft bounced light, contact shadows, warm light pooling from the lamp bar and triangular wall lights, and screen glow on the desk.">
+        </button>
+        <figcaption><span class="tag brass">01 · A</span><strong>Polished after hours</strong>Same palette, now with soft bounced light, contact shadows, warm pools under the lamp bar and wall lights, screen glow on the desk and gentle bloom.</figcaption>
+      </figure>
+      <figure>
+        <button class="zoom" type="button" data-label="02 · B · Night studio">
+          <img src="02-room-b-night-studio.jpg" width="2000" height="1116" alt="Concept B: the room at night, darker, lit by the monitors and warm strips under the shelf and behind the desk, with haze and glowing wall lights; the robot's eyes glow amber.">
+        </button>
+        <figcaption><span class="tag brass">02 · B</span><strong>Night studio</strong>Darker and more cinematic. Screens and warm practicals do the lighting, with LED strips under the shelf and behind the desk, light haze and a softer background. Holograms glow best against this.</figcaption>
+      </figure>
+    </div>
+    <p class="aside">Either look comes mainly from baking the room's lighting in Blender, then adding bloom, filmic tone mapping and a vignette in the renderer. B also needs emissive strips and a few cheap haze planes.</p>
+  </section>
+
+  <section aria-labelledby="beats">
+    <div class="section-head">
+      <h2 id="beats">The assistant in two beats</h2>
+      <p>The chat moves out of the paper panel and into glass windows beside the robot. Results arrive as cards around it.</p>
+    </div>
+    <div class="pair">
+      <figure>
+        <button class="zoom" type="button" data-label="03 · Beat 1 · Searching">
+          <img src="03-assistant-searching-amber.jpg" width="2000" height="1116" alt="Searching beat: a frosted glass chat window floats left of the robot showing the question and a progress bar, while the robot looks up at a ring of light particles above its tray.">
+        </button>
+        <figcaption><span class="tag brass">Beat 1 · Searching</span><strong>The question goes up</strong>The question sits in a glass chat window next to the robot, with the input below it. The robot looks up at a ring of light turning above its tray while the search runs.</figcaption>
+      </figure>
+      <figure>
+        <button class="zoom" type="button" data-label="04 · Beat 2 · Sources">
+          <img src="04-assistant-sources-amber.jpg" width="2000" height="1116" alt="Sources beat: four amber glass cards numbered 01 to 04 float around the robot, tied to its tray by glowing threads; card 01 is larger and nearer, and the chat window reads Found 4 matching sources.">
+        </button>
+        <figcaption><span class="tag brass">Beat 2 · Sources</span><strong>Sources pop out and orbit</strong>Each match pops out of the tray as a glass card, settles into a slow orbit and stays tied to the robot by a thread of light. Choosing a card brings it forward and opens its passage.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section aria-labelledby="colour">
+    <div class="section-head">
+      <h2 id="colour">Hologram colour</h2>
+      <p>The same moment in two palettes. The robot keeps its warm brass and eyes in both.</p>
+    </div>
+    <div class="pair">
+      <figure>
+        <button class="zoom" type="button" data-label="04 · Amber holograms">
+          <img src="04-assistant-sources-amber.jpg" width="2000" height="1116" alt="Amber version: warm glass cards and chat window that match the brass on the robot and the warm room.">
+        </button>
+        <figcaption><span class="tag brass">Amber</span><strong>Matches the room</strong>Calm and of a piece with the brass. Cards can blend into the warm screens and walls behind them.</figcaption>
+      </figure>
+      <figure>
+        <button class="zoom" type="button" data-label="05 · Cyan holograms">
+          <img src="05-assistant-sources-cyan.jpg" width="2000" height="1116" alt="Cyan version: the same cards and chat window in cool cyan glass, contrasting with the warm room and the robot's warm eyes.">
+        </button>
+        <figcaption><span class="tag cyan">Cyan</span><strong>Contrasts with the room</strong>Reads as the robot's projection, separate from the room. Closest to the reference image you sent.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section aria-labelledby="phone">
+    <div class="phone">
+      <figure>
+        <button class="zoom" type="button" data-label="06 · Phone layout">
+          <img src="06-assistant-phone-amber.jpg" width="1120" height="2007" alt="Phone layout: the robot in the upper third with cards fanned around it, and a frosted glass chat sheet across the bottom with the question, the result line and an input.">
+        </button>
+        <figcaption><span class="tag brass">06 · Phone</span></figcaption>
+      </figure>
+      <div class="section-head">
+        <h2 id="phone">On a phone</h2>
+        <p>The robot floats in the upper third and the cards fan around it. The chat becomes a glass sheet along the bottom, with the input under your thumb.</p>
+        <p>With reduced motion turned on, the layout stays the same and the orbit and launch animations are skipped.</p>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="build">
+    <div class="section-head">
+      <h2 id="build">How it gets built</h2>
+      <p>Two tracks. The first doesn't depend on which room ships, so it can start straight away.</p>
+    </div>
+    <div class="tracks">
+      <div class="track">
+        <p class="label brass">Track 1 · works in either room</p>
+        <h3>Assistant and motion</h3>
+        <ul>
+          <li>Robot idle: a slow hover, slight sway, blinks, a fluttering ribbon and a head that turns toward the pointer. Spring motion replaces the fixed 250 ms blends.</li>
+          <li>New beats: it rises and turns to you when called, looks up while searching, opens its arms as the cards launch, shrugs when nothing matches and bows on close.</li>
+          <li>Holograms are real HTML over the 3D canvas, pinned to the robot's position on screen every frame, with frosted glass, glowing edges and SVG light threads. Text stays sharp, selectable and readable by screen readers, and keyboard order stays the same.</li>
+          <li>Camera: asking eases the view toward the robot and dims the room, and closing eases back. The opaque panel goes away.</li>
+          <li>Performance comes first. The still room is drawn once into a cached image, and each frame redraws only the robot and holograms. Desktop scheduling already misses its 33 ms target in one of two runs (p95 41.6 ms), so this lands before any animation. Everything pauses when the tab or canvas is hidden.</li>
+        </ul>
+      </div>
+      <div class="track">
+        <p class="label brass">Track 2 · depends on which room ships</p>
+        <h3>Room look</h3>
+        <ul>
+          <li>Bake light and shadow in Blender into lightmaps for the still room, matched to the chosen mood. Merge still meshes per lightmap to cut draw calls.</li>
+          <li>Renderer: bloom on screens and lamps, filmic tone mapping, a vignette and light grain. Mood B adds emissive LED strips and haze planes.</li>
+          <li>Higgsfield from here: a short motion clip from the chosen frame to set timing, plus textures such as wall art, screen backdrops and hologram grain. It can't edit the 3D room itself.</li>
+        </ul>
+      </div>
+    </div>
+    <p class="aside">Design work (look, motion timing, hologram styling, visual review) goes to Claude workers. Engineering (renderer, bake pipeline, HTML layer, tests, performance) goes to Codex workers. Lanes run in parallel through Orca.</p>
+  </section>
+
+  <section aria-labelledby="calls">
+    <div class="section-head">
+      <h2 id="calls">Your call</h2>
+      <p>Reply with a pick for each, or say to go with the recommendations.</p>
+    </div>
+    <ol class="choices">
+      <li>
+        <span class="num">1</span>
+        <div><h3>Room mood</h3><p class="opts">A, polished after hours, or B, night studio.</p></div>
+        <div class="rec"><span class="label brass">Recommended</span><p>B, warmed slightly toward A. A darker room is what makes the holograms glow.</p></div>
+      </li>
+      <li>
+        <span class="num">2</span>
+        <div><h3>Hologram colour</h3><p class="opts">Amber or cyan.</p></div>
+        <div class="rec"><span class="label brass">Recommended</span><p>Cyan, with the robot's brass and eyes staying warm. It's the version that reads as futuristic.</p></div>
+      </li>
+      <li>
+        <span class="num">3</span>
+        <div><h3>Which room gets the bake</h3><p class="opts">The room on the preview today, or Studio v2's full-kit room once it exports.</p></div>
+        <div class="rec"><span class="label brass">Recommended</span><p>Start Track 1 now on today's room, since it carries over unchanged. Bake whichever room will ship.</p></div>
+      </li>
+      <li>
+        <span class="num">4</span>
+        <div><h3>Budgets</h3><p class="opts">Lightmaps likely add 0.6 to 1.2 MB, past the 1.5 MB scene cap. An animated robot also means drawing frames while the assistant is open.</p></div>
+        <div class="rec"><span class="label brass">Recommended</span><p>Raise the scene cap to 2.5 MB and allow animation while the assistant is open, kept cheap by the cached room.</p></div>
+      </li>
+    </ol>
+  </section>
+</main>
+
+<dialog class="lightbox" id="lightbox" aria-label="Enlarged frame">
+  <img id="lightbox-img" src="" alt="">
+  <div class="lb-bar"><span id="lightbox-cap"></span><button class="lb-close" id="lightbox-close" type="button">Close</button></div>
+</dialog>
+
+<script>
+(() => {
+  const dlg = document.getElementById('lightbox');
+  const big = document.getElementById('lightbox-img');
+  const cap = document.getElementById('lightbox-cap');
+  document.querySelectorAll('button.zoom').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const thumb = btn.querySelector('img');
+      big.src = thumb.getAttribute('src');
+      big.alt = thumb.alt;
+      cap.textContent = btn.dataset.label || '';
+      if (typeof dlg.showModal === 'function') dlg.showModal();
+    });
+  });
+  dlg.addEventListener('click', (event) => { if (event.target === dlg) dlg.close(); });
+  document.getElementById('lightbox-close').addEventListener('click', () => dlg.close());
+})();
+</script>

@@ -1,4 +1,5 @@
 import type { PresentationSnapshot } from './assistant/run-state';
+import type { AnchorChannel } from './studio-anchors';
 
 export const PROJECT_IDS = ['dissertation', 'copilot', 'typeforge'] as const;
 
@@ -28,6 +29,8 @@ export interface StudioSceneProps {
   onActivateAssistant?: () => void;
   onAssistantHoverChange?: (hovered: boolean) => void;
   onRobotStatusChange?: (status: SceneStatus) => void;
+  /** Stable channel the scene publishes robot screen anchors to, for the hologram layer. */
+  assistantAnchors?: AnchorChannel;
 }
 
 export interface StudioProject {

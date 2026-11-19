@@ -69,6 +69,12 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
   };
   let gesture: Gesture | null = null;
   let activation: { pointerId: number; pointerType: string; x: number; y: number; target: SceneActivation; mouseDown: boolean } | null = null;
+  // Hologram layer contract (lib/studio-anchors.ts): one stable channel per mount.
+  const anchorChannel = props.assistantAnchors ?? null;
+  const anchorHead = new THREE.Vector3();
+  const anchorTray = new THREE.Vector3();
+  const anchorProbe = new THREE.Vector3();
+  let anchorsLive = false;
 
   canvas.setAttribute('aria-hidden', 'true');
   canvas.tabIndex = -1;
@@ -116,7 +122,54 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
     try { props.onStatusChange('unavailable'); } finally { dispose(); }
   }
 
+  function withdrawAnchors() {
+    if (!anchorsLive) return;
+    anchorsLive = false;
+    anchorChannel?.publish(null);
+  }
+
+  function toScreen(world: THREE.Vector3) {
+    anchorProbe.copy(world).project(camera);
+    const inFront = anchorProbe.z > -1 && anchorProbe.z < 1;
+    return { x: ((anchorProbe.x + 1) / 2) * width, y: ((1 - anchorProbe.y) / 2) * height, inFront };
+  }
+
+  /** Projects the robot's head and tray into host CSS pixels after each rendered frame. */
+  function publishAnchors() {
+    if (!anchorChannel) return;
+    if (!robot || width <= 0 || height <= 0) { withdrawAnchors(); return; }
+    robot.readAnchors(anchorHead, anchorTray);
+    const head = toScreen(anchorHead);
+    const tray = toScreen(anchorTray);
+    anchorProbe.copy(anchorHead).applyMatrix4(camera.matrixWorldInverse);
+    const depth = -anchorProbe.z;
+    const pxPerUnit = depth > camera.near ? height / (2 * depth * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)) : 0;
+    const inside = (point: { x: number; y: number }) => point.x >= 0 && point.x <= width && point.y >= 0 && point.y <= height;
+    anchorsLive = true;
+    anchorChannel.publish({
+      visible: head.inFront && tray.inFront && pxPerUnit > 0 && inside(head) && inside(tray),
+      head: { x: head.x, y: head.y },
+      tray: { x: tray.x, y: tray.y },
+      pxPerUnit,
+      hostWidth: width,
+      hostHeight: height,
+    });
+  }
+
+  function trackPointer(event: PointerEvent) {
+    if (!robot || disposed) return;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    // Values exceed +/-1 outside the canvas; the presentation clamps.
+    robot.setPointer({ x: ((event.clientX - rect.left) / rect.width) * 2 - 1, y: 1 - ((event.clientY - rect.top) / rect.height) * 2 });
+  }
+
+  function pointerExit(event: PointerEvent) {
+    if (event.relatedTarget === null) robot?.setPointer(null);
+  }
+
   function releaseRobot() {
+    withdrawAnchors();
     robotGeneration++;
     robotAbort?.abort();
     robotAbort = null;
@@ -227,6 +280,7 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
       canvas.dataset.studioGeometries = String(renderer.info.memory.geometries);
       canvas.dataset.studioTextures = String(renderer.info.memory.textures);
       robotPendingFrame = false;
+      try { publishAnchors(); } catch { robotFailed(); }
       if (robot) {
         canvas.dataset.assistantRunId = assistant?.snapshot.run.runId ?? '';
         canvas.dataset.assistantRevision = String(assistant?.snapshot.run.revision ?? 0);
@@ -512,6 +566,8 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
     listen(document, 'pointercancel', endPointer as EventListener);
     listen(document, 'click', outsideActivation);
     listen(document, 'visibilitychange', visibilityChange);
+    listen(window, 'pointermove', trackPointer as EventListener);
+    listen(document, 'pointerout', pointerExit as EventListener);
     listen(window, 'resize', () => invalidate(true));
     listen(window, 'scroll', cancelPointer);
     listen(window, 'blur', blur);

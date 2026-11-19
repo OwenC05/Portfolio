@@ -33,6 +33,8 @@ export function createPresentation(asset: RobotAsset): RobotPresentation {
   let selectionStarted: number | null = null;
   let selectionTarget = [0, 0, 0, 0];
   let selection = [0, 0, 0, 0];
+  const head = asset.bindings.get('APA_head')!;
+  const tray = asset.bindings.get('APA_tray')!;
 
   function writePose(values: Transform[]) {
     nodes.forEach((node, i) => { node.position.copy(values[i].position); node.quaternion.copy(values[i].rotation); });
@@ -123,6 +125,13 @@ export function createPresentation(asset: RobotAsset): RobotPresentation {
         if (t === 1) { selectionFrom = null; selectionStarted = null; }
       }
       return Boolean(from || selectionFrom);
+    },
+    setPointer(ndc) {
+      void ndc; // Contract stub: the robot-motion lane turns the pointer into gaze.
+    },
+    readAnchors(headOut, trayOut) {
+      head.getWorldPosition(headOut);
+      tray.getWorldPosition(trayOut);
     },
     dispose() { if (disposed) return; disposed = true; from = null; selectionFrom = null; owned.dispose(); },
   };

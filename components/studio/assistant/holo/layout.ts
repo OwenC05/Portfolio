@@ -390,10 +390,25 @@ export function cardRegion(
   return { x: m, y: m, w: Math.max(0, right - m), h: bottom - m }
 }
 
-/** Width and height cap of the expanded (selected) card. */
+/** Narrowest expanded card on desktop. */
+const MIN_FOCUS_W = 280
+
+/** Free width beside the robot, on its roomier side, within `region`. */
+function roomBesideRobot(region: Box, robot: RobotPoints): number {
+  const body = robotBox(robot)
+  const left = body.x - CHAT_GAP - region.x
+  const right = region.x + region.w - (body.x + body.w + CHAT_GAP)
+  return Math.floor(Math.max(left, right))
+}
+
+/**
+ * Width and height cap of the expanded (selected) card. In orbit it narrows
+ * to fit beside the robot rather than cover it, down to `MIN_FOCUS_W`.
+ */
 export function focusSize(
   view: Viewport,
-  region: Box
+  region: Box,
+  robot: RobotPoints | null = null
 ): { w: number; maxH: number } {
   if (view.compact) {
     const m = edgeMargin(view)
@@ -402,8 +417,13 @@ export function focusSize(
       maxH: Math.round(view.h * PHONE_SHEET_RATIO),
     }
   }
+  let cap = Math.min(440, region.w)
+  if (robot) {
+    const room = roomBesideRobot(region, robot)
+    if (room >= MIN_FOCUS_W) cap = Math.min(cap, room)
+  }
   return {
-    w: Math.round(clamp(region.w * 0.9, 280, Math.min(440, region.w))),
+    w: Math.floor(clamp(region.w * 0.9, MIN_FOCUS_W, cap)),
     maxH: Math.round(Math.max(200, region.h)),
   }
 }
@@ -502,7 +522,7 @@ export function computeLayout(input: LayoutInput): LayoutResult {
     input.mode === 'orbit' && input.robot !== null ? input.robot : null
   const mode: HoloMode = robot ? 'orbit' : 'fallback'
   const region = cardRegion(view, chat, mode)
-  const focus = focusSize(view, region)
+  const focus = focusSize(view, region, robot)
   // Slots use the collapsed size, so expanding a card does not reshuffle
   // the others; they only move out of the expanded card's way.
   const collapsedSize =

@@ -142,7 +142,7 @@ void main() {
 
 // Bloom, vignette, filmic curve and sRGB output come from the renderer's own chunks, so the
 // tone mapping and colour space match the direct path exactly. Alpha 0 marks display-referred
-// pixels (see markDisplays), which skip the curve as they do on the direct path. Grain is static.
+// pixels (see prepareLayer), which skip the curve as they do on the direct path. Grain is static.
 const GRADE_FRAGMENT = /* glsl */`
 uniform sampler2D tScene;
 uniform sampler2D tBloom;
@@ -169,6 +169,34 @@ void main() {
   #include <colorspace_fragment>
   gl_FragColor.rgb += (hash(gl_FragCoord.xy) - 0.5) * grain;
 }`;
+
+/** Drawing-buffer rectangle [x0, y0, x1, y1] in pixels, GL origin at the bottom left. */
+type PixelRect = [number, number, number, number];
+/** Extra pixels around live content, so multisampled edges and filtering stay inside the update. */
+const LIVE_PAD = 4;
+/** Above this share of the frame a scissored update saves nothing, so the whole frame is drawn. */
+const LIVE_FULL_SHARE = 0.6;
+
+const corner = new THREE.Vector3();
+const worldSphere = new THREE.Sphere();
+const ndcPoint = new THREE.Vector2();
+
+/** Grows an NDC box by a world-space sphere; false when the sphere reaches the near plane. */
+function growBySphere(box: THREE.Box2, camera: THREE.Camera & { near: number }, sphere: THREE.Sphere) {
+  if (sphere.radius < 0) return true; // Empty geometry draws nothing.
+  if (!Number.isFinite(sphere.radius) || !Number.isFinite(sphere.center.x + sphere.center.y + sphere.center.z)) return false;
+  for (let i = 0; i < 8; i++) {
+    corner.set(
+      sphere.center.x + (i & 1 ? sphere.radius : -sphere.radius),
+      sphere.center.y + (i & 2 ? sphere.radius : -sphere.radius),
+      sphere.center.z + (i & 4 ? sphere.radius : -sphere.radius),
+    ).applyMatrix4(camera.matrixWorldInverse);
+    if (-corner.z <= camera.near) return false;
+    corner.applyMatrix4(camera.projectionMatrix);
+    box.expandByPoint(ndcPoint.set(corner.x, corner.y));
+  }
+  return true;
+}
 
 function passMaterial(fragmentShader: string, uniforms: Record<string, THREE.IUniform>, overrides: Partial<THREE.ShaderMaterialParameters> = {}) {
   return new THREE.ShaderMaterial({
@@ -197,11 +225,37 @@ function unsupportedReason(renderer: THREE.WebGLRenderer) {
 }
 
 /**
+ * The same decision as unsupportedReason, made before the canvas has a context, from a
+ * throwaway one that is released at once. When post will run the canvas needs no MSAA of its
+ * own: the grade is one full-screen pass, so a multisampled canvas only adds a resolve.
+ * Any failure answers false, which keeps the canvas antialiased for the direct path.
+ */
+export function probePostSupport(document: Pick<Document, 'createElement'> | undefined) {
+  try {
+    const gl = document?.createElement('canvas').getContext('webgl2') as WebGL2RenderingContext | null | undefined;
+    if (!gl) return false;
+    try {
+      const halfFloat = !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
+      return halfFloat && Math.min(LOOK.samples, Number(gl.getParameter(gl.MAX_SAMPLES)) || 0) >= 2;
+    } finally {
+      gl.getExtension('WEBGL_lose_context')?.loseContext();
+    }
+  } catch {
+    return false;
+  }
+}
+
+/**
  * The room renders into a cached HDR target (MSAA, half float, depth texture) only when it
  * changes. Every frame restores that colour and depth with one full-screen pass, draws the live
  * layer depth-tested against it, then blooms and grades to the canvas. The cache costs one
  * multisampled target: the room is drawn into the frame target and its resolved colour and
  * depth are copied into a plain target, so only one set of multisampled buffers exists.
+ *
+ * Between room renders only the live layer changes, so the restore, the live layer and the
+ * multisample resolve are scissored to where live content is now or was last frame (WebGL 2
+ * blits honour the scissor); the resolved frame keeps every other pixel from earlier frames.
+ * Room renders, dim changes and unbounded live content draw the whole frame.
  */
 export function createRenderPipeline(renderer: THREE.WebGLRenderer): RenderPipeline {
   let path: RenderPath = 'direct';
@@ -214,6 +268,15 @@ export function createRenderPipeline(renderer: THREE.WebGLRenderer): RenderPipel
   let pixelWidth = 1;
   let pixelHeight = 1;
   let post: ReturnType<typeof createPost> | null = null;
+  /** Live content of the last live pass, or 'all' when the next one must draw the whole frame. */
+  let lastLive: PixelRect | null | 'all' = 'all';
+  let lastDim = Number.NaN;
+  /** Where this frame differs from the last one, or null when all of it may. */
+  let frameChanged: PixelRect | null = null;
+  /** The prefilter target holds the previous frame's result, made with this threshold and knee. */
+  let prefilterValid = false;
+  let prefilterCurve = '';
+  const liveBox = new THREE.Box2();
   const previousShaderError = renderer.debug?.onShaderError ?? null;
 
   function createPost() {
@@ -285,15 +348,33 @@ export function createRenderPipeline(renderer: THREE.WebGLRenderer): RenderPipel
    * its visible pixels with alpha 0 for the grade. Transparent ones (decals on room surfaces)
    * stay on the curve, as do instanced and skinned meshes. The proxies join the scene for that
    * pass only, like the composite.
+   *
+   * With `bounds`, the same walk measures the NDC box of everything the pass draws; it returns
+   * false when something cannot be bounded (no bounding sphere, or reaching the near plane).
    */
-  function markDisplays(scene: THREE.Scene, camera: THREE.Camera) {
+  function prepareLayer(scene: THREE.Scene, camera: THREE.PerspectiveCamera, bounds: THREE.Box2 | null) {
     const p = post!;
     const group = p.displayGroup;
     group.clear();
+    let bounded = true;
     scene.traverseVisible((object) => {
+      if (!object.layers.test(camera.layers)) return;
       const mesh = object as THREE.Mesh;
+      if (bounds && bounded) {
+        if (mesh.isMesh) {
+          mesh.updateWorldMatrix(true, false);
+          const own = mesh as THREE.Mesh & { boundingSphere?: THREE.Sphere | null; computeBoundingSphere?: () => void };
+          if ((mesh as THREE.InstancedMesh).isInstancedMesh || (mesh as THREE.SkinnedMesh).isSkinnedMesh) {
+            if (!own.boundingSphere) own.computeBoundingSphere?.();
+            bounded = !!own.boundingSphere && growBySphere(bounds, camera, worldSphere.copy(own.boundingSphere).applyMatrix4(mesh.matrixWorld));
+          } else {
+            if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
+            const sphere = mesh.geometry.boundingSphere;
+            bounded = !!sphere && growBySphere(bounds, camera, worldSphere.copy(sphere).applyMatrix4(mesh.matrixWorld));
+          }
+        } else if ((object as THREE.Points).isPoints || (object as THREE.Line).isLine || (object as THREE.Sprite).isSprite) bounded = false;
+      }
       if (!mesh.isMesh || (mesh as THREE.InstancedMesh).isInstancedMesh || (mesh as THREE.SkinnedMesh).isSkinnedMesh) return;
-      if (!mesh.layers.test(camera.layers)) return;
       const material = mesh.material;
       if (Array.isArray(material) || material.toneMapped || material.transparent || !material.visible || !material.colorWrite
         || material.blending !== THREE.NormalBlending) return;
@@ -315,12 +396,30 @@ export function createRenderPipeline(renderer: THREE.WebGLRenderer): RenderPipel
       group.add(proxy);
     });
     if (group.children.length > 0) scene.add(group);
+    return bounded;
+  }
+
+  /** NDC box to drawing-buffer pixels, padded and clamped; null when empty. */
+  function toPixels(box: THREE.Box2): PixelRect | null {
+    if (box.isEmpty()) return null;
+    const x0 = Math.max(0, Math.floor((box.min.x + 1) * 0.5 * pixelWidth) - LIVE_PAD);
+    const y0 = Math.max(0, Math.floor((box.min.y + 1) * 0.5 * pixelHeight) - LIVE_PAD);
+    const x1 = Math.min(pixelWidth, Math.ceil((box.max.x + 1) * 0.5 * pixelWidth) + LIVE_PAD);
+    const y1 = Math.min(pixelHeight, Math.ceil((box.max.y + 1) * 0.5 * pixelHeight) + LIVE_PAD);
+    return x1 > x0 && y1 > y0 ? [x0, y0, x1, y1] : null;
+  }
+
+  function union(a: PixelRect | null, b: PixelRect | null): PixelRect | null {
+    if (!a || !b) return a ?? b;
+    return [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])];
   }
 
   function releasePost() {
     const owned = post;
     post = null;
     cacheValid = false;
+    lastLive = 'all';
+    prefilterValid = false;
     if (!owned) return;
     const release = (dispose: () => void) => { try { dispose(); } catch { /* Continue independent releases. */ } };
     release(() => owned.composite.removeFromParent());
@@ -365,6 +464,8 @@ export function createRenderPipeline(renderer: THREE.WebGLRenderer): RenderPipel
     post.down.forEach((target, i) => target.setSize(Math.max(1, pixelWidth >> (i + 1)), Math.max(1, pixelHeight >> (i + 1))));
     post.up.forEach((target, i) => target.setSize(post!.down[i].width, post!.down[i].height));
     cacheValid = false;
+    lastLive = 'all';
+    prefilterValid = false;
   }
 
   /** One synchronous completeness check per allocation; incomplete targets would draw nothing. */
@@ -387,8 +488,26 @@ export function createRenderPipeline(renderer: THREE.WebGLRenderer): RenderPipel
     renderer.render(frame.scene, frame.camera);
   }
 
-  function bloom(source: THREE.Texture) {
+  /**
+   * The prefilter is the costliest bloom pass (it reads the full-resolution frame), and each of
+   * its half-resolution pixels reads only the full-resolution pixels within two of it. When the
+   * frame changed only inside `changed`, it updates that rectangle (halved, padded) and keeps
+   * the rest of the previous frame's result; the smaller levels are cheap and always redrawn.
+   */
+  function bloom(source: THREE.Texture, changed: PixelRect | null) {
     const p = post!;
+    const curve = `${LOOK.bloom.threshold}:${LOOK.bloom.knee}`;
+    const first = p.down[0];
+    first.scissorTest = !!changed && prefilterValid && curve === prefilterCurve;
+    if (first.scissorTest && changed) {
+      const x0 = Math.max(0, Math.floor(changed[0] / 2) - 2);
+      const y0 = Math.max(0, Math.floor(changed[1] / 2) - 2);
+      const x1 = Math.min(first.width, Math.ceil(changed[2] / 2) + 2);
+      const y1 = Math.min(first.height, Math.ceil(changed[3] / 2) + 2);
+      first.scissor.set(x0, y0, Math.max(0, x1 - x0), Math.max(0, y1 - y0));
+    }
+    // Cleared first, so a throw part-way leaves the next frame redrawing everything.
+    prefilterValid = false;
     let input = source;
     let inputWidth = pixelWidth;
     let inputHeight = pixelHeight;
@@ -414,23 +533,42 @@ export function createRenderPipeline(renderer: THREE.WebGLRenderer): RenderPipel
       renderer.setRenderTarget(p.up[i]);
       p.quad.render(renderer);
     }
+    prefilterValid = true;
+    prefilterCurve = curve;
     return (p.up[0] ?? p.down[0]).texture;
   }
 
   function renderPost(frame: PipelineFrame) {
+    const autoClear = renderer.autoClear;
+    try {
+      renderScenePasses(frame);
+      if (disposed || !post) return;
+      gradeToCanvas();
+    } finally {
+      renderer.autoClear = autoClear;
+    }
+  }
+
+  function renderScenePasses(frame: PipelineFrame) {
     const p = post!;
     const { scene, camera } = frame;
     validate();
     const mask = camera.layers.mask;
+    frameChanged = null;
+    let whole = lastLive === 'all' || frame.dim !== lastDim;
     try {
       if (frame.roomDirty || !cacheValid) {
         p.frameTarget.resolveDepthBuffer = true;
+        p.frameTarget.scissorTest = false;
         camera.layers.set(ROOM_LAYER);
-        markDisplays(scene, camera);
+        prepareLayer(scene, camera, null);
+        renderer.autoClear = true;
         renderer.setRenderTarget(p.frameTarget);
         renderer.render(scene, camera);
         p.displayGroup.removeFromParent();
         if (disposed || !post) return;
+        // Every later pass covers its whole target, or its scissor, so none of them clears.
+        renderer.autoClear = false;
         try {
           p.copy.uniforms.tColor.value = p.frameTarget.texture;
           p.copy.uniforms.tDepth.value = p.frameTarget.depthTexture;
@@ -440,31 +578,61 @@ export function createRenderPipeline(renderer: THREE.WebGLRenderer): RenderPipel
         } catch { throw new PostFailure('copy'); }
         cacheValid = true;
         roomRenders++;
+        // The resolve just replaced the whole frame with the bare room.
+        whole = true;
       }
+      renderer.autoClear = false;
       p.frameTarget.resolveDepthBuffer = false;
       const uniforms = p.compositeMaterial.uniforms;
       uniforms.dim.value = frame.dim;
       uniforms.viewInverse.value = camera.matrixWorld;
       uniforms.projectionInverse.value = camera.projectionMatrixInverse;
       const contact = frame.contact;
-      if (contact && contact.strength > 0 && contact.radius > 0) {
+      const shaded = !!contact && contact.strength > 0 && contact.radius > 0;
+      if (shaded) {
         (uniforms.contact.value as THREE.Vector4).set(contact.x, contact.y, contact.z, contact.radius);
         (uniforms.contactShape.value as THREE.Vector2).set(contact.strength, LOOK.contactShadow.band);
       } else (uniforms.contactShape.value as THREE.Vector2).set(0, LOOK.contactShadow.band);
       camera.layers.set(LIVE_LAYER);
-      markDisplays(scene, camera);
+      camera.updateMatrixWorld();
+      liveBox.makeEmpty();
+      let bounded = prepareLayer(scene, camera, liveBox);
+      if (bounded && shaded) {
+        worldSphere.center.set(contact.x, contact.y, contact.z);
+        worldSphere.radius = contact.radius;
+        bounded = growBySphere(liveBox, camera, worldSphere);
+      }
+      const live = bounded ? toPixels(liveBox) : null;
+      const update = union(live, lastLive === 'all' ? null : lastLive);
+      const area = update ? (update[2] - update[0]) * (update[3] - update[1]) : 0;
+      const scissored = !whole && bounded && area <= LIVE_FULL_SHARE * pixelWidth * pixelHeight;
+      p.frameTarget.scissorTest = scissored;
+      if (scissored) {
+        const [x0, y0, x1, y1] = update ?? [0, 0, 0, 0];
+        p.frameTarget.scissor.set(x0, y0, x1 - x0, y1 - y0);
+      }
+      frameChanged = scissored ? update ?? [0, 0, 0, 0] : null;
+      lastLive = 'all';
       scene.add(p.composite);
       renderer.setRenderTarget(p.frameTarget);
       renderer.render(scene, camera);
       if (disposed || !post) return;
+      lastLive = bounded ? live : 'all';
+      lastDim = frame.dim;
     } finally {
       p.composite.removeFromParent();
       p.displayGroup.removeFromParent();
       camera.layers.mask = mask;
     }
+  }
+
+  function gradeToCanvas() {
+    const p = post!;
+    renderer.autoClear = false;
     try {
       const strength = LOOK.bloom.strength;
-      const bloomTexture = strength > 0 ? bloom(p.frameTarget.texture) : p.frameTarget.texture;
+      if (!(strength > 0)) prefilterValid = false;
+      const bloomTexture = strength > 0 ? bloom(p.frameTarget.texture, frameChanged) : p.frameTarget.texture;
       let weights = 0;
       for (let i = 0; i < p.down.length; i++) weights += Math.pow(LOOK.bloom.radius, i);
       const grade = p.grade.uniforms;

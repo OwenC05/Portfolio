@@ -75,8 +75,27 @@ function harness(options = {}) {
   const rect = { left: 113, top: 79, width: options.mobile ? 390 : 900, height: 620 };
   const host = { ownerDocument: document, children: [], getBoundingClientRect: () => ({ ...rect }), appendChild(canvas) { this.children.push(canvas); } };
   let canvas;
+  let sceneCanvasPending = false;
+  const probes = [];
   document.createElement = (tag) => {
     assert.equal(tag, 'canvas');
+    if (!sceneCanvasPending) {
+      // The controller's throwaway capability probe, answering from the same options as the renderer shim.
+      const probe = { lost: 0, context: null };
+      probe.getContext = (type) => {
+        assert.equal(type, 'webgl2');
+        if (options.noProbeContext) return null;
+        return probe.context ??= {
+          MAX_SAMPLES: 0x8D57,
+          getExtension: (name) => name === 'WEBGL_lose_context' ? { loseContext: () => { probe.lost++; } }
+            : /^EXT_color_buffer_(half_)?float$/.test(name) && !options.noHalfFloat ? {} : null,
+          getParameter: (value) => value === 0x8D57 ? options.maxSamples ?? 4 : null,
+        };
+      };
+      probes.push(probe);
+      return probe;
+    }
+    sceneCanvasPending = false;
     canvas = new TrackedTarget();
     Object.assign(canvas, {
       style: {}, dataset: {}, attributes: {}, captured: new Set(), captureCalls: [], releaseCalls: [],
@@ -170,7 +189,8 @@ function harness(options = {}) {
     shadowPasses = 0;
     disposeCount = 0;
     lossCount = 0;
-    constructor() {
+    constructor(parameters) {
+      this.parameters = parameters;
       if (options.rendererFailure) throw new Error('Injected constructor failure');
       renderers.push(this);
     }
@@ -263,6 +283,7 @@ function harness(options = {}) {
   const selections = [];
   let controller;
   const mount = () => {
+    sceneCanvasPending = true;
     controller = createStudioController(host, {
       selectedProjectId: null,
       reducedMotion: options.reducedMotion ?? false,
@@ -321,7 +342,7 @@ function harness(options = {}) {
     }
   };
   return {
-    view, loads, attachedPilots, mount, flush, event, pointFor, assertReleased, rect, host, document, window, frames, observers, statuses, selections, renderers,
+    probes, view, loads, attachedPilots, mount, flush, event, pointFor, assertReleased, rect, host, document, window, frames, observers, statuses, selections, renderers,
     robotLoads, robotStatuses, assistantHovers, assistantActivations, get robotImports() { return robotImports; },
     get canvas() { return canvas; }, get model() { return builtModel; }, get buildCount() { return buildCount; },
     get ledger() { return ledger; },
@@ -1893,6 +1914,22 @@ test('R1 the room renders into the cache only when invalidated; robot frames dra
   state.moving = false; await h.flush(5300);
   assert.equal(h.frames.size, 0); assert.equal(h.canvas.dataset.studioLoopMode, 'on-demand');
   controller.dispose(); h.assertReleased();
+});
+
+test('R2 the canvas multisamples only when post cannot run; the capability probe context is released at once', async () => {
+  for (const [options, path, msaa] of [[{}, 'post', false], [{ noHalfFloat: true }, 'direct', true], [{ maxSamples: 1 }, 'direct', true],
+    [{ noProbeContext: true }, 'post', true], [{ postFailure: true }, 'direct', false]]) {
+    const label = JSON.stringify(options);
+    const h = harness(options); const controller = h.mount(); await h.flush();
+    assert.equal(h.probes.length, 1, `${label}: one probe canvas, never the scene canvas`);
+    assert.equal(h.probes[0].lost, options.noProbeContext ? 0 : 1, `${label}: the probe context is lost straight away`);
+    assert.notEqual(h.canvas, h.probes[0]);
+    assert.equal(h.renderers[0].parameters.canvas, h.canvas, label);
+    assert.equal(h.renderers[0].parameters.antialias, msaa, label);
+    assert.equal(h.canvas.dataset.studioCanvasMsaa, String(msaa), label);
+    assert.equal(h.canvas.dataset.studioRenderPath, path, label);
+    controller.dispose(); h.assertReleased();
+  }
 });
 
 test('R2 unsupported or failing post passes fall back to direct rendering in the same frame; the room is never blank', async () => {

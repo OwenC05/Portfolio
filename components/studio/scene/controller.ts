@@ -7,7 +7,7 @@ import type { RobotAsset, RobotPresentation } from './robot/types';
 import { loadStudioPilot } from './load-pilot';
 import { ASSISTANT_VIEW, STUDIO_VIEW } from './view-config';
 import { pickScene } from './picking';
-import { ALL_LAYERS_MASK, LIVE_LAYER, ROOM_LAYER, createRenderPipeline, type ContactShadowState, type RenderPipeline } from './render/pipeline';
+import { ALL_LAYERS_MASK, LIVE_LAYER, ROOM_LAYER, createRenderPipeline, probePostSupport, type ContactShadowState, type RenderPipeline } from './render/pipeline';
 import { LOOK } from './render/look';
 import { easeInOut, forwardFor, solveFraming } from './render/framing';
 
@@ -754,7 +754,10 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
     props.onStatusChange('loading');
     if (!window) throw new Error('No browser window');
     listen(canvas, 'webglcontextlost', fail);
-    renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'high-performance' });
+    // The post chain antialiases in its own targets; the canvas keeps MSAA only for the direct path.
+    const antialias = !probePostSupport(document);
+    renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias, powerPreference: 'high-performance' });
+    canvas.dataset.studioCanvasMsaa = String(antialias);
     renderer.setClearColor(0x000000, 0);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = LOOK.toneMapping === 'agx' ? THREE.AgXToneMapping : THREE.ACESFilmicToneMapping;

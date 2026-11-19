@@ -74,7 +74,8 @@ function stubRenderer(options = {}) {
       const pass = { scene: scene.isScene === true, mask: camera.isPerspectiveCamera ? camera.layers.mask : 0, target: this.target,
         material: scene.isScene ? null : scene.material, composite: scene.isScene ? scene.getObjectByName('StudioRoomComposite') ?? null : null,
         displays: scene.isScene ? [...(scene.getObjectByName('StudioDisplayMask')?.children ?? [])] : null,
-        exposure: this.toneMappingExposure };
+        exposure: this.toneMappingExposure, autoClear: this.autoClear,
+        scissor: this.target?.scissorTest ? this.target.scissor.toArray() : null };
       this.passes.push(pass);
       options.onRender?.(pass, this);
     },
@@ -308,6 +309,138 @@ test('display-referred meshes (opaque, toneMapped: false) keep their authored co
   pipeline.dispose();
   assert.deepEqual(masks.filter((material) => !disposed.has(material)), [], 'mask materials are released with the pipeline');
   assert.equal(request.scene.children.length, 9, 'only the caller\'s meshes remain');
+});
+
+test('between room renders the live pass and its resolve touch only where live content is or was', () => {
+  const { module } = trackedPipeline();
+  const renderer = stubRenderer();
+  renderer.autoClear = true;
+  const pipeline = module.createRenderPipeline(renderer);
+  pipeline.setSize(640, 480, 1);
+  const request = frame();
+  const robot = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 0.4), new THREE.MeshStandardMaterial());
+  robot.layers.set(1);
+  robot.position.set(0, 0, -5);
+  request.scene.add(robot);
+  const livePass = () => renderer.passes.find((pass) => pass.scene && pass.mask === 2);
+  const draw = (overrides = {}) => { renderer.passes.length = 0; pipeline.render({ ...request, roomDirty: false, ...overrides }); return livePass(); };
+  /** Drawing-buffer pixels of a world point, GL origin at the bottom left. */
+  const pixel = (point) => { const ndc = point.clone().project(request.camera); return [(ndc.x + 1) * 320, (ndc.y + 1) * 240]; };
+  const covers = (scissor, mesh) => {
+    const box = new THREE.Box3().setFromObject(mesh);
+    for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) {
+      const [px, py] = pixel(new THREE.Vector3(x, y, z));
+      if (px < scissor[0] || py < scissor[1] || px > scissor[0] + scissor[2] || py > scissor[1] + scissor[3]) return false;
+    }
+    return true;
+  };
+
+  pipeline.render(request);
+  const [room, copy] = renderer.passes;
+  assert.deepEqual([room.autoClear, room.scissor], [true, null], 'the room pass clears and draws everything');
+  assert.equal(copy.autoClear, false, 'full-screen passes overwrite their target without clearing it');
+  assert.equal(livePass().scissor, null, 'a room render is followed by a whole live frame');
+  assert.ok(renderer.passes.slice(3).every((pass) => pass.autoClear === false && pass.scissor === null), 'bloom and grade cover their targets');
+  assert.equal(renderer.autoClear, true, 'the renderer setting is restored');
+
+  const first = draw().scissor;
+  assert.ok(first, 'a clean cache updates only a rectangle');
+  assert.ok(covers(first, robot), 'which covers the live content');
+  assert.ok(first[2] * first[3] < 0.1 * 640 * 480, 'and is small');
+  assert.equal(renderer.autoClear, true);
+  // The bloom prefilter (half resolution) updates the same rectangle, halved and padded; the
+  // smaller levels and the grade always cover their whole targets.
+  const after = () => renderer.passes.slice(renderer.passes.indexOf(livePass()) + 1);
+  const [prefilter, ...rest] = after();
+  assert.equal(prefilter.target.width, 320);
+  const half = prefilter.scissor;
+  assert.ok(half, 'the prefilter is scissored');
+  assert.ok(half[0] <= Math.floor(first[0] / 2) - 2 && half[1] <= Math.floor(first[1] / 2) - 2, 'padded below');
+  assert.ok(half[0] + half[2] >= Math.ceil((first[0] + first[2]) / 2) + 2 && half[1] + half[3] >= Math.ceil((first[1] + first[3]) / 2) + 2, 'padded above');
+  assert.ok(rest.length > 0 && rest.every((pass) => pass.scissor === null), 'other bloom levels and the grade are whole');
+  const threshold = LOOK.bloom.threshold;
+  LOOK.bloom.threshold = threshold + 0.5;
+  try {
+    draw();
+    assert.equal(after()[0].scissor, null, 'a new threshold redraws the whole prefilter');
+    draw();
+    assert.ok(after()[0].scissor, 'then updates rectangles again');
+  } finally { LOOK.bloom.threshold = threshold; }
+  draw();
+  assert.equal(after()[0].scissor, null, 'and again after the threshold is restored');
+  const strength = LOOK.bloom.strength;
+  LOOK.bloom.strength = 0;
+  try { draw(); } finally { LOOK.bloom.strength = strength; }
+  draw();
+  assert.equal(after()[0].scissor, null, 'bloom switched back on redraws the whole prefilter');
+
+  robot.position.x = 1;
+  const moved = draw().scissor;
+  assert.ok(covers(moved, robot), 'covers the new position');
+  assert.ok(moved[0] <= first[0] && moved[0] + moved[2] >= first[0] + first[2], 'and the vacated one, which is restored to the room');
+
+  assert.equal(draw({ dim: 0.55 }).scissor, null, 'a dim change redraws the whole frame');
+  assert.equal(after()[0].scissor, null, 'including the prefilter');
+  const contact = { x: -1.5, y: -1, z: -5, radius: 0.3, strength: 0.5 };
+  const shaded = draw({ dim: 0.55, contact }).scissor;
+  const [cx, cy] = pixel(new THREE.Vector3(contact.x, contact.y, contact.z));
+  assert.ok(cx >= shaded[0] && cy >= shaded[1] && cx <= shaded[0] + shaded[2] && cy <= shaded[1] + shaded[3], 'the contact shadow is live content');
+
+  robot.removeFromParent();
+  draw({ dim: 0.55 });
+  const restored = draw({ dim: 0.55 }).scissor;
+  assert.deepEqual(restored, [0, 0, 0, 0], 'once the vacated area is restored nothing is redrawn');
+
+  const points = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -3], 3)));
+  points.layers.set(1);
+  request.scene.add(points);
+  assert.equal(draw({ dim: 0.55 }).scissor, null, 'content without bounds redraws the whole frame');
+  points.removeFromParent();
+  draw({ dim: 0.55 });
+  const near = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 0.2), new THREE.MeshStandardMaterial());
+  near.layers.set(1);
+  near.position.set(0, 0, -0.12);
+  request.scene.add(near);
+  assert.equal(draw({ dim: 0.55 }).scissor, null, 'content reaching the near plane redraws the whole frame');
+  near.position.set(0, 0, -1.2);
+  near.scale.setScalar(4);
+  draw({ dim: 0.55 });
+  assert.equal(draw({ dim: 0.55 }).scissor, null, 'content covering most of the frame redraws the whole frame');
+  near.removeFromParent();
+  draw({ dim: 0.55 });
+  pipeline.setSize(800, 600, 1);
+  renderer.passes.length = 0;
+  pipeline.render({ ...request, roomDirty: false, dim: 0.55 });
+  assert.equal(livePass().scissor, null, 'a resize redraws the whole frame');
+  assert.equal(after()[0].scissor, null, 'including the prefilter');
+  pipeline.dispose();
+});
+
+test('probePostSupport answers like unsupportedReason from a throwaway context it releases; failures answer false', () => {
+  const { module } = trackedPipeline();
+  const probe = ({ extensions = ['EXT_color_buffer_float'], maxSamples = 4, context = true, throws = false } = {}) => {
+    const record = { lost: 0, types: [] };
+    const gl = {
+      MAX_SAMPLES: 0x8D57,
+      getExtension(name) {
+        if (name === 'WEBGL_lose_context') return { loseContext: () => { record.lost++; } };
+        if (throws) throw new Error('lost');
+        return extensions.includes(name) ? {} : null;
+      },
+      getParameter: (value) => (value === 0x8D57 ? maxSamples : null),
+    };
+    const document = { createElement: (tag) => ({ tag, getContext: (type) => { record.types.push(type); return context ? gl : null; } }) };
+    return { result: module.probePostSupport(document), ...record };
+  };
+  assert.deepEqual(probe(), { result: true, lost: 1, types: ['webgl2'] });
+  assert.equal(probe({ extensions: ['EXT_color_buffer_half_float'] }).result, true);
+  assert.deepEqual(probe({ extensions: [] }), { result: false, lost: 1, types: ['webgl2'] });
+  assert.equal(probe({ maxSamples: 1 }).result, false);
+  assert.equal(probe({ maxSamples: 2 }).result, true);
+  assert.deepEqual(probe({ context: false }), { result: false, lost: 0, types: ['webgl2'] });
+  assert.deepEqual(probe({ throws: true }), { result: false, lost: 1, types: ['webgl2'] }, 'released even when a query throws');
+  assert.equal(module.probePostSupport(undefined), false);
+  assert.equal(module.probePostSupport({ createElement: () => { throw new Error('no DOM'); } }), false);
 });
 
 test('framing: solveFraming places a point exactly at the requested screen position for any eye, FOV and aspect', () => {

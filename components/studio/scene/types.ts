@@ -37,3 +37,22 @@ export interface StudioViewConfiguration {
   near: number;
   far: number;
 }
+
+/** Where the robot's head lands on screen while the assistant is open, for one layout. */
+export interface AssistantFraming {
+  /** Head centre as a fraction of the scene width, from the left. */
+  headX: number;
+  /** Head centre as a fraction of the scene height, from the top. */
+  headY: number;
+  /** Vertical field of view in degrees. */
+  fov: number;
+}
+
+/** Art-owned assistant view: rotation and field of view only, from the fixed STUDIO_VIEW eye. */
+export interface AssistantViewConfiguration {
+  /** World-space point that is framed: the robot's visor centre at rest. */
+  focus: readonly [number, number, number];
+  desktop: AssistantFraming;
+  /** Used when the viewport is 640 px wide or less, or the scene is portrait. */
+  phone: AssistantFraming;
+}

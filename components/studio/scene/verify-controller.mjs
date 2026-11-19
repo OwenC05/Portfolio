@@ -6,6 +6,7 @@ import vm from 'node:vm';
 import ts from 'typescript';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import * as passModule from 'three/addons/postprocessing/Pass.js';
 import * as robotTest from './robot/test-support.mjs';
 
 function loadTs(path, modules, globals = {}) {
@@ -34,6 +35,12 @@ const fixtureView = {
   yawBounds: [-45, 70], pitchBounds: [-20, 15], near: 0.1, far: 40,
 };
 const resourceModule = loadTs('./resources.ts', { three: THREE, 'three/addons/geometries/RoundedBoxGeometry.js': { RoundedBoxGeometry } });
+// The real render pipeline runs against the renderer shim below: render targets, layers and
+// passes are CPU objects, so cache invalidation and pass order are testable without WebGL.
+const lookModule = loadTs('./render/look.ts', {});
+const framingModule = loadTs('./render/framing.ts', { three: THREE });
+const pipelineModule = loadTs('./render/pipeline.ts', { three: THREE, 'three/addons/postprocessing/Pass.js': passModule, './look': lookModule }, { console });
+const assistantView = loadTs('./view-config.ts', {}).ASSISTANT_VIEW;
 
 class TrackedTarget extends EventTarget {
   listeners = new Map();
@@ -146,9 +153,18 @@ function harness(options = {}) {
     return builtModel;
   };
   const renderers = [];
+  // CPU stand-in for WebGLRenderer. It models what the pipeline relies on (render targets,
+  // camera layers, capability queries) and records every pass. `camera` is the last perspective
+  // camera drawn; renderCount and robotFrames count passes that can see the live layer, which is
+  // exactly one per frame on either path.
   class Renderer {
     shadowMap = {};
-    info = { render: { calls: 0, triangles: 0 }, memory: { geometries: 0, textures: 0 } };
+    info = { autoReset: true, render: { calls: 0, triangles: 0 }, memory: { geometries: 0, textures: 0 }, resets: 0, reset() { this.resets++; } };
+    capabilities = { isWebGL2: true, maxSamples: options.maxSamples ?? 4 };
+    extensions = { has: () => !options.noHalfFloat };
+    debug = { checkShaderErrors: true, onShaderError: null };
+    passes = [];
+    target = null;
     renderCount = 0;
     shadowPasses = 0;
     disposeCount = 0;
@@ -160,14 +176,28 @@ function harness(options = {}) {
     setClearColor() {}
     setPixelRatio(value) { this.dpr = value; }
     setSize(width, height) { this.size = [width, height]; }
+    setRenderTarget(target) { this.target = target; }
+    getRenderTarget() { return this.target; }
+    getContext() {
+      return { FRAMEBUFFER: 0x8D40, FRAMEBUFFER_COMPLETE: 0x8CD5, NO_ERROR: 0,
+        checkFramebufferStatus: () => options.incompleteTarget ? 0 : 0x8CD5, getError: () => 0 };
+    }
     render(scene, camera) {
+      const perspective = camera.isPerspectiveCamera === true;
+      const live = perspective && (camera.layers.mask & (1 << 1)) !== 0;
+      this.passes.push({ kind: scene.isScene ? 'scene' : scene.material?.fragmentShader?.includes('gl_FragDepth') ? 'depth-pass' : 'fullscreen',
+        mask: perspective ? camera.layers.mask : 0, target: this.target, toneMappingExposure: this.toneMappingExposure });
       if (options.renderFailure) throw new Error('Injected render failure');
-      if (options.robotRenderFailure && scene.getObjectByName('StudioAssistantPlacement')) throw new Error('Injected optional robot draw failure');
+      if (options.robotRenderFailure && live && scene.getObjectByName('StudioAssistantPlacement')) throw new Error('Injected optional robot draw failure');
+      if (options.postFailure && !perspective) throw new Error('Injected post pass failure');
+      if (!scene.isScene) return;
       this.camera = camera;
-      this.renderCount++;
       scene.updateMatrixWorld(true);
-      this.robotFrames ??= [];
-      this.robotFrames.push(builtModel.assistant?.occluders.filter((mesh) => mesh.visible && mesh.userData.identity).map((mesh) => mesh.userData.identity) ?? []);
+      if (live) {
+        this.renderCount++;
+        this.robotFrames ??= [];
+        this.robotFrames.push(builtModel.assistant?.occluders.filter((mesh) => mesh.visible && mesh.userData.identity).map((mesh) => mesh.userData.identity) ?? []);
+      }
       if (this.shadowMap.needsUpdate) {
         this.shadowPasses++;
         builtModel.light.shadow.map = track(new THREE.WebGLRenderTarget(8, 8));
@@ -210,8 +240,11 @@ function harness(options = {}) {
     '@/lib/studio-contract': contract,
     './build-studio': { createStudio },
     './resources': resourceModule,
-    './view-config': { STUDIO_VIEW: view },
+    './view-config': { STUDIO_VIEW: view, ASSISTANT_VIEW: options.assistantView ?? assistantView },
     './picking': picking,
+    './render/pipeline': pipelineModule,
+    './render/look': lookModule,
+    './render/framing': framingModule,
     './load-pilot': { loadStudioPilot },
     get './robot/runtime'() { robotImports++; return robotRuntime; },
   };
@@ -226,6 +259,7 @@ function harness(options = {}) {
       interactionEnabled: options.interactionEnabled,
       viewCommand: options.viewCommand,
       assistant: options.assistant,
+      assistantAnchors: options.assistantAnchors,
       onRobotStatusChange: (status) => robotStatuses.push(status),
       onAssistantHoverChange: (hovered) => { assistantHovers.push(hovered); options.onAssistantHoverChange?.(hovered); },
       onActivateAssistant: () => assistantActivations.push(true),
@@ -1455,7 +1489,7 @@ test('S-T2 qualified click-negative matrix detects removal of identity or displa
     let selectedPromise;
     try {
       vm.runInNewContext(body, {
-        assert, ts, THREE, RoundedBoxGeometry, robotTest, vm, URL, EventTarget, Event, AbortController, existsSync,
+        assert, ts, THREE, RoundedBoxGeometry, passModule, robotTest, vm, URL, EventTarget, Event, AbortController, existsSync,
         readFileSync(url, encoding) {
           const source = readFileSync(url, encoding);
           if (!url.href.endsWith('/controller.ts')) return source;

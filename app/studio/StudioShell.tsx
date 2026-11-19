@@ -45,8 +45,15 @@ export interface StudioShellProps {
    * closing, history, scroll and focus. Defaults to the project sheet.
    */
   dialogVariant?: StudioDialogVariant
-  /** Rendered in the dialog when `dialogVariant` is 'assistant'. */
+  /**
+   * Rendered in the dialog when `dialogVariant` is 'assistant'. Ask brings its
+   * own glass windows and Close button, so the dialog adds no bar or sheet.
+   */
   assistantContent?: ReactNode
+  /** True while Ask is open: the room's own controls fade back. */
+  assistantOpen?: boolean
+  /** The scene viewport; Ask measures the robot's screen anchors against it. */
+  sceneViewportRef?: RefObject<HTMLDivElement | null>
   /**
    * The Ask entry for the dock, normally `<AssistantEntry />`. Leave it
    * undefined until its open action exists; no entry is rendered without it.
@@ -56,10 +63,7 @@ export interface StudioShellProps {
 
 export type StudioDialogVariant = 'project' | 'assistant'
 
-const DIALOG_LABEL: Record<StudioDialogVariant, string> = {
-  project: 'Selected work',
-  assistant: 'Ask · source search',
-}
+const PROJECT_LABEL = 'Selected work'
 
 type RoomState = 'still' | SceneStatus
 
@@ -127,6 +131,8 @@ export default function StudioShell({
   dialogVariant = 'project',
   assistantContent,
   assistantEntry,
+  assistantOpen = false,
+  sceneViewportRef,
 }: StudioShellProps) {
   const roomState: RoomState = enhanced ? sceneStatus : 'still'
   const lookDisabled = !enhanced || selectedProjectId !== null
@@ -136,6 +142,7 @@ export default function StudioShell({
       className={styles.studioPage}
       data-enhanced={enhanced}
       data-selected-project={selectedProjectId ?? undefined}
+      data-assistant-open={assistantOpen ? 'true' : undefined}
       onClick={onNavigate}
     >
       <a className={styles.skipLink} href="#work">
@@ -165,6 +172,7 @@ export default function StudioShell({
           </header>
 
           <div
+            ref={sceneViewportRef}
             className={styles.sceneViewport}
             data-scene-status={sceneStatus}
             onPointerDown={onScenePointerDown}
@@ -292,29 +300,35 @@ export default function StudioShell({
         onCancel={onDialogCancel}
         onClose={onDialogClose}
       >
-        <div className={styles.panelBar}>
-          <p className={styles.panelLabel} aria-hidden="true">
-            {DIALOG_LABEL[dialogVariant]}
-          </p>
-          <button
-            type="button"
-            className={styles.panelClose}
-            onClick={onRequestClose}
-          >
-            Close
-            <svg
-              className={styles.icon}
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-              focusable="false"
-            >
-              <path d="M6.5 6.5l11 11M17.5 6.5l-11 11" />
-            </svg>
-          </button>
-        </div>
-        <div ref={panelScrollRef} className={styles.panelScroll}>
-          {dialogVariant === 'assistant' ? assistantContent : projectContent}
-        </div>
+        {dialogVariant === 'assistant' ? (
+          assistantContent
+        ) : (
+          <>
+            <div className={styles.panelBar}>
+              <p className={styles.panelLabel} aria-hidden="true">
+                {PROJECT_LABEL}
+              </p>
+              <button
+                type="button"
+                className={styles.panelClose}
+                onClick={onRequestClose}
+              >
+                Close
+                <svg
+                  className={styles.icon}
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <path d="M6.5 6.5l11 11M17.5 6.5l-11 11" />
+                </svg>
+              </button>
+            </div>
+            <div ref={panelScrollRef} className={styles.panelScroll}>
+              {projectContent}
+            </div>
+          </>
+        )}
       </dialog>
     </div>
   )

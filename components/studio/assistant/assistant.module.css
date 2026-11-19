@@ -1,462 +1,902 @@
 /*
- * Studio Ask: entry plate and paper sheet contents.
- * Colours and type come from the custom properties on .studioPage
- * (app/studio/studio.module.css); the fallbacks match those values.
+ * Studio Ask: the entry plate in the room, and the hologram windows that float
+ * beside the robot (chat, source cards, selected passage, light threads).
+ * Palette: design/studio-refinement/plan-v01.md. Glass windows keep text at
+ * 4.5:1 or better over the brightest room pixels: the backdrop is blurred and
+ * darkened before the tinted fill (tests/assistant/holo-layout.test.cjs).
  */
 
 /* ---------- Entry (rests on the room, beside the look controls) ---------- */
 
 .entry {
+  --focus: #7ff3ff;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 0.6rem;
   min-width: 44px;
   min-height: 48px;
   padding: 0 1rem;
   pointer-events: auto;
   color: var(--cream, #f4ead8);
   background: var(--plate, rgba(24, 22, 19, 0.92));
-  border: 1px solid var(--plate-line, rgba(244, 234, 216, 0.16));
+  border: 1px solid rgba(54, 211, 230, 0.32);
   border-radius: 0.8rem;
-  box-shadow: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.28);
+  box-shadow:
+    0 0.5rem 1.5rem rgba(0, 0, 0, 0.28),
+    0 0 1.25rem rgba(64, 226, 255, 0.12);
   font-size: 0.9rem;
   font-weight: 700;
   letter-spacing: 0.01em;
   white-space: nowrap;
 }
 
+/* A small projector light: the Ask entry belongs to the hologram. */
+.entry::before {
+  content: '';
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: #7ff3ff;
+  box-shadow: 0 0 0.6rem rgba(64, 226, 255, 0.85);
+}
+
 .entry:hover {
-  color: var(--amber, #e9b77d);
+  color: #e9fdff;
+  border-color: rgba(127, 243, 255, 0.6);
 }
 
-/* ---------- Sheet ---------- */
-
-.sheet {
-  --rule: #cdbfa8;
-  --label: #705135;
-  --accent: #854819;
-  --field-line: #8a7862;
-  color: var(--ink, #27231f);
+.entry:focus-visible {
+  outline: 3px solid #7ff3ff;
+  outline-offset: 3px;
 }
 
-.sheet :where(ul, ol) {
+/* ---------- Stage: a full-viewport layer; only the glass takes input ---------- */
+
+.stage {
+  --holo-core: #7ff3ff;
+  --holo-edge: #36d3e6;
+  --holo-deep: #0b5e69;
+  --holo-glass: rgba(10, 34, 42, 0.62);
+  --holo-glow: rgba(64, 226, 255, 0.45);
+  --holo-text: #e9fdff;
+  --holo-text-dim: #a6e7ee;
+  --holo-mono:
+    ui-monospace, 'Cascadia Mono', 'SFMono-Regular', Menlo, Consolas,
+    'Liberation Mono', monospace;
+  --card-w: 13.5rem;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  color: var(--holo-text);
+  font-family: system-ui, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  line-height: 1.5;
+  text-align: left;
+}
+
+.stage :where(ul, ol) {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.sheet :where(p, h2, h3) {
+.stage :where(p, h2, h3) {
   margin: 0;
 }
 
-.heading {
-  font-family: var(--serif, Georgia, 'Times New Roman', serif);
-  font-size: 2rem;
-  font-weight: 400;
-  line-height: 1.15;
-  letter-spacing: -0.01em;
-}
-
-/* The heading takes focus when the sheet opens but is not a control, so it
-   gets a short bar in the left gutter, not a ring that reads as a field. */
-.heading:focus {
-  outline: none;
-  box-shadow: -0.7rem 0 0 -0.5rem var(--accent);
-}
-
-.scope {
-  margin-top: 0.75rem;
-  color: #50463c;
-  font-size: 0.9375rem;
-  line-height: 1.5;
-}
-
-.scopeShort {
-  display: none;
-}
-
-.label {
-  display: block;
-  color: var(--label);
-  font-family: var(--mono, 'Courier New', Courier, monospace);
-  font-size: 0.75rem;
-  font-weight: 400;
-  line-height: 1.6;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-}
-
-/* ---------- Question ---------- */
-
-.form {
-  margin-top: 1.25rem;
-}
-
-.question {
-  display: block;
-  width: 100%;
-  box-sizing: border-box;
-  margin-top: 0.35rem;
-  padding: 0.7rem 0.8rem;
-  resize: vertical;
-  color: var(--ink, #27231f);
-  background: #faf5ec;
-  border: 1px solid var(--field-line);
-  border-radius: 0.4rem;
+.stage :where(button) {
   font: inherit;
-  /* 16px keeps iOS from zooming the page when the field takes focus. */
-  font-size: 1rem;
-  line-height: 1.45;
+  color: inherit;
+  cursor: pointer;
 }
 
-.question::placeholder {
-  color: #6f6455;
-}
-
-.question:focus-visible {
-  outline: 3px solid var(--accent);
+.stage :where(a, button, textarea):focus-visible {
+  outline: 3px solid var(--holo-core);
   outline-offset: 2px;
 }
 
-.actions {
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.icon {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ---------- Glass ---------- */
+
+.chat,
+.card {
+  position: absolute;
+  isolation: isolate;
+  box-sizing: border-box;
+  border: 1px solid rgba(54, 211, 230, 0.6);
+  border-radius: 14px;
+  color: var(--holo-text);
+  background:
+    linear-gradient(180deg, rgba(233, 253, 255, 0.11), transparent 34%),
+    var(--holo-glass);
+  -webkit-backdrop-filter: blur(14px) saturate(1.25) brightness(0.55);
+  backdrop-filter: blur(14px) saturate(1.25) brightness(0.55);
+  box-shadow:
+    0 0 1.75rem rgba(64, 226, 255, 0.22),
+    0 1.1rem 2.6rem rgba(0, 0, 0, 0.38),
+    inset 0 1px 0 rgba(233, 253, 255, 0.24),
+    inset 0 0 1.6rem rgba(64, 226, 255, 0.08);
+  pointer-events: auto;
+}
+
+/* Faint scanlines behind the text. */
+.chat::before,
+.card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    180deg,
+    rgba(127, 243, 255, 0.05) 0 1px,
+    transparent 1px 3px
+  );
+}
+
+/* Chromatic shimmer travelling along the border only. */
+.chat::after,
+.card::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  z-index: -1;
+  padding: 1px;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(
+      115deg,
+      transparent 22%,
+      rgba(255, 128, 214, 0.6) 34%,
+      rgba(127, 243, 255, 0.95) 44%,
+      rgba(255, 226, 140, 0.55) 54%,
+      transparent 66%
+    )
+    0 0 / 300% 100%;
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+  opacity: 0.55;
+  animation: holo-shimmer 9s linear infinite;
+}
+
+@keyframes holo-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+/* Without backdrop blur the fill alone must carry the contrast. */
+@supports not (
+  (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))
+) {
+  .chat,
+  .card {
+    background: rgba(7, 24, 30, 0.92);
+  }
+}
+
+/* ---------- Light threads (SVG, behind the windows) ---------- */
+
+.threads {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: none;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.stage[data-holo-live='true'][data-holo-mode='orbit'] .threads {
+  display: block;
+}
+
+.threads g[data-state='off'] {
+  display: none;
+}
+
+.threads g[data-state='dim'] {
+  opacity: 0.28;
+}
+
+.threadGlow,
+.threadCore,
+.threadFlow {
+  fill: none;
+  stroke-linecap: round;
+}
+
+.threadGlow {
+  stroke: rgba(64, 226, 255, 0.28);
+  stroke-width: 6;
+  stroke-dasharray: 1 1;
+}
+
+.threadCore {
+  stroke: var(--holo-core);
+  stroke-width: 1.4;
+  stroke-dasharray: 1 1;
+}
+
+.threads g[data-state='active'] .threadCore {
+  stroke-width: 2.2;
+}
+
+.threadFlow {
+  stroke: #ffffff;
+  stroke-opacity: 0.8;
+  stroke-width: 1.6;
+  stroke-dasharray: 0.018 0.07;
+  animation: holo-flow 1.8s linear infinite;
+}
+
+@keyframes holo-flow {
+  to {
+    stroke-dashoffset: -0.088;
+  }
+}
+
+.spark {
+  fill: #ffffff;
+  opacity: 0;
+  filter: drop-shadow(0 0 4px #7ff3ff);
+}
+
+/* ---------- Chat window ---------- */
+
+.chat {
+  z-index: 3;
+  left: var(--chat-x, 6vw);
+  top: var(--chat-y, 13vh);
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
+  width: var(--chat-w, min(26rem, calc(100% - 2rem)));
+  max-height: var(--chat-max-h, 80vh);
+  transition:
+    left 0.45s cubic-bezier(0.2, 0.8, 0.2, 1),
+    top 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.chatBar {
+  flex: none;
+  display: flex;
   align-items: center;
-  gap: 0.6rem;
-  margin-top: 0.75rem;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.4rem 0.4rem 0.4rem 1.15rem;
+  border-bottom: 1px solid rgba(54, 211, 230, 0.22);
 }
 
-.primary,
-.secondary {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 44px;
-  min-height: 44px;
-  padding: 0 1.1rem;
-  border-radius: 999px;
-  font-size: 0.9rem;
-  font-weight: 700;
-}
-
-.primary {
-  color: var(--paper, #f2eadc);
-  background: var(--ink, #27231f);
-  border: 1px solid var(--ink, #27231f);
-}
-
-.primary:hover:not([aria-disabled='true']) {
-  background: var(--accent);
-  border-color: var(--accent);
-}
-
-.secondary {
-  color: var(--ink, #27231f);
-  background: var(--paper, #f2eadc);
-  border: 1px solid var(--field-line);
-}
-
-.secondary:hover:not([aria-disabled='true']) {
-  color: var(--paper, #f2eadc);
-  background: var(--ink, #27231f);
-  border-color: var(--ink, #27231f);
-}
-
-/* Still focusable and announced as unavailable; the handlers ignore it. */
-.primary[aria-disabled='true'] {
-  background: #6f665b;
-  border-color: #6f665b;
-  cursor: default;
-}
-
-.secondary[aria-disabled='true'] {
-  color: #6f665b;
-  border-color: var(--rule);
-  cursor: default;
-}
-
-.hint {
-  margin-left: auto;
-  color: var(--label);
-  font-family: var(--mono, 'Courier New', Courier, monospace);
+.chatTitle {
+  color: var(--holo-text-dim);
+  font-family: var(--holo-mono);
   font-size: 0.75rem;
-  line-height: 1.6;
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
 }
 
-/* ---------- Status and messages ---------- */
-
-.status {
-  min-height: 1.5rem;
-  margin-top: 1.1rem;
-  padding-top: 0.75rem;
-  border-top: 1px solid var(--rule);
-  font-family: var(--mono, 'Courier New', Courier, monospace);
-  font-size: 0.8125rem;
-  font-weight: 700;
-  line-height: 1.5;
+.chatTitle:focus {
+  outline: none;
 }
 
-.status:empty {
-  min-height: 0;
-}
-
-.error {
-  padding: 0.1rem 0 0.1rem 0.85rem;
-  border-left: 3px solid #96281e;
-}
-
-.errorText {
-  color: #78201a;
-  font-size: 0.9375rem;
-  font-weight: 700;
-  line-height: 1.45;
-}
-
-.errorNote {
-  margin-top: 0.25rem;
-  color: #50463c;
-  font-size: 0.875rem;
-  line-height: 1.45;
-}
-
-.examples {
-  margin-top: 1rem;
-}
-
-.examples ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-top: 0.4rem;
-}
-
-.example {
-  min-height: 44px;
-  padding: 0.35rem 0.95rem;
-  color: var(--ink, #27231f);
-  background: transparent;
-  border: 1px solid var(--field-line);
-  border-radius: 1.4rem;
-  font-size: 0.875rem;
-  line-height: 1.35;
-  text-align: left;
-}
-
-.example:hover {
-  background: var(--paper-deep, #e9dfcd);
-}
-
-.asked {
-  margin-top: 1rem;
-  font-family: var(--serif, Georgia, 'Times New Roman', serif);
-  font-size: 1.125rem;
-  line-height: 1.35;
-  overflow-wrap: anywhere;
-}
-
-.note {
-  margin-top: 1rem;
-  padding: 0.6rem 0.85rem;
-  background: #f6ead6;
-  border-left: 3px solid var(--accent);
-  font-size: 0.875rem;
-  line-height: 1.5;
-}
-
-.contact {
-  margin-top: 1.25rem;
-  font-size: 0.9375rem;
-  line-height: 1.5;
-}
-
-/* ---------- Sources ---------- */
-
-.results {
-  margin-top: 1rem;
-}
-
-.chipRow {
-  display: flex;
-  align-items: center;
-  gap: 0.9rem;
-}
-
-.chips {
-  display: flex;
-  gap: 0.5rem;
-}
-
-.chip {
+.close {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 44px;
   height: 44px;
   padding: 0;
-  color: var(--ink, #27231f);
-  background: var(--paper, #f2eadc);
-  border: 1px solid var(--field-line);
+  border: 1px solid rgba(54, 211, 230, 0.35);
   border-radius: 50%;
-  font-size: 0.95rem;
-  font-weight: 700;
+  background: transparent;
 }
 
-.chip:hover {
-  background: var(--paper-deep, #e9dfcd);
+.close:hover {
+  background: rgba(54, 211, 230, 0.16);
+  border-color: var(--holo-core);
 }
 
-.chip[aria-pressed='true'] {
-  color: var(--paper, #f2eadc);
-  background: var(--ink, #27231f);
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent);
+.chatBody {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  padding: 1rem 1.15rem 0.85rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: rgba(54, 211, 230, 0.45) transparent;
+  scrollbar-width: thin;
 }
 
-.rows {
-  margin-top: 0.75rem;
-}
-
-.row {
-  display: grid;
-  grid-template-columns: 2.1rem minmax(0, 1fr);
-  padding: 0.85rem 0.75rem 0.6rem;
-  margin-inline: -0.75rem;
-  border-top: 1px solid var(--rule);
-  border-left: 3px solid transparent;
-}
-
-.row[data-selected='true'] {
-  background: var(--paper-deep, #e9dfcd);
-  border-left-color: var(--accent);
-}
-
-.rank {
-  padding-top: 0.15rem;
-  color: var(--label);
-  font-family: var(--mono, 'Courier New', Courier, monospace);
-  font-size: 0.8125rem;
-}
-
-.rowBody {
-  min-width: 0;
-}
-
-.sourceLink {
-  font-size: 1rem;
-  font-weight: 700;
-  line-height: 1.35;
-}
-
-.sourceHeading {
-  color: #50463c;
-  font-size: 0.8125rem;
-  line-height: 1.4;
-}
-
-.passage {
-  margin-top: 0.35rem;
+.intro {
+  color: var(--holo-text-dim);
   font-size: 0.9375rem;
   line-height: 1.55;
+}
+
+/* The visitor's question, as a speech bubble with its tail on the right. */
+.bubble {
+  position: relative;
+  margin-bottom: 0.4rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid rgba(127, 243, 255, 0.38);
+  border-radius: 12px;
+  background: linear-gradient(
+    135deg,
+    rgba(26, 110, 122, 0.9),
+    rgba(10, 70, 80, 0.92)
+  );
+  font-size: 1.125rem;
+  line-height: 1.38;
   overflow-wrap: anywhere;
 }
 
-/* Visual preview only: the full passage stays in the document. */
-.passage[data-open='false'] {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
-  overflow: hidden;
+.bubble::after {
+  content: '';
+  position: absolute;
+  right: 1.5rem;
+  bottom: -10px;
+  width: 16px;
+  height: 10px;
+  background: rgba(10, 72, 82, 0.92);
+  clip-path: polygon(0 0, 100% 0, 100% 100%);
 }
 
-.toggle {
+.status {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.statusMain {
+  font-size: 1.25rem;
+  line-height: 1.3;
+}
+
+.statusMeta {
+  color: var(--holo-text-dim);
+  font-family: var(--holo-mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.03em;
+  line-height: 1.5;
+}
+
+/* Indeterminate search progress. */
+.progress {
+  position: relative;
+  display: block;
+  height: 3px;
+  margin-top: -0.35rem;
+  overflow: hidden;
+  border-radius: 3px;
+  background: rgba(54, 211, 230, 0.18);
+}
+
+.progressBeam {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 42%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--holo-core) 55%,
+    transparent
+  );
+  box-shadow: 0 0 10px var(--holo-glow);
+  transform: translateX(-100%);
+  animation: holo-beam 1.4s cubic-bezier(0.45, 0, 0.2, 1) infinite;
+}
+
+@keyframes holo-beam {
+  to {
+    transform: translateX(240%);
+  }
+}
+
+.error {
+  padding: 0.8rem 1rem 0.9rem;
+  border: 1px solid rgba(255, 160, 160, 0.55);
+  border-radius: 10px;
+  background: rgba(58, 12, 20, 0.82);
+}
+
+.errorText {
+  color: #ffe8e8;
+  font-weight: 600;
+}
+
+.errorNote {
+  margin-top: 0.2rem;
+  color: #f7d3d3;
+  font-size: 0.875rem;
+}
+
+.retry,
+.example,
+.cancel,
+.openSource,
+.back {
   display: inline-flex;
   align-items: center;
-  min-width: 44px;
+  gap: 0.45rem;
   min-height: 44px;
-  padding: 0;
-  color: var(--accent);
-  background: none;
-  border: 0;
-  font-family: var(--mono, 'Courier New', Courier, monospace);
-  font-size: 0.75rem;
-  letter-spacing: 0.09em;
+  border: 1px solid rgba(127, 243, 255, 0.45);
+  color: var(--holo-text);
+  background: rgba(3, 20, 25, 0.55);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.retry {
+  margin-top: 0.7rem;
+  padding: 0 1.1rem;
+  border-radius: 999px;
+}
+
+.retry:hover,
+.example:hover,
+.cancel:hover,
+.openSource:hover,
+.back:hover {
+  border-color: var(--holo-core);
+  background: rgba(20, 70, 80, 0.85);
+}
+
+.retry[aria-disabled='true'] {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.note,
+.contact {
+  color: var(--holo-text-dim);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.contact a {
+  display: inline;
+  min-height: 0;
+  color: var(--holo-core);
   text-decoration: underline;
-  text-underline-offset: 0.25em;
+  text-underline-offset: 0.2em;
+}
+
+.label {
+  display: block;
+  color: var(--holo-text-dim);
+  font-family: var(--holo-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.18em;
   text-transform: uppercase;
 }
 
-/* ---------- Narrow and short screens ---------- */
-
-@media (max-width: 47.99rem) {
-  .entry {
-    min-height: 44px;
-  }
-
-  .hint {
-    flex: 1 1 100%;
-    margin-left: 0;
-  }
-
-  .hintKeys {
-    display: none;
-  }
-
-  /* With sources on a narrow screen the passages matter most: the field
-     drops to two lines (longer text scrolls inside it and stays editable). */
-  .sheet[data-assistant-result='sources'] .question {
-    height: 4.4rem;
-  }
-
-  /* Where supported, the field follows its text: one line up to two. */
-  @supports (field-sizing: content) {
-    .sheet[data-assistant-result='sources'] .question {
-      field-sizing: content;
-      height: auto;
-      min-height: 2.95rem;
-      max-height: 4.4rem;
-    }
-  }
-
-  /* The repeat is hidden only while the field still shows that question. */
-  .sheet[data-assistant-result='sources'] .asked[data-repeats-draft='true'] {
-    display: none;
-  }
+.examples ul {
+  display: grid;
+  gap: 0.45rem;
+  margin-top: 0.5rem;
 }
 
-@media (max-width: 22.49rem) {
-  .entry {
-    min-height: 48px;
-  }
-
-  .heading {
-    font-size: 1.6rem;
-  }
+.example {
+  width: 100%;
+  padding: 0.55rem 0.85rem;
+  border-color: rgba(127, 243, 255, 0.28);
+  border-radius: 10px;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  line-height: 1.35;
+  text-align: left;
 }
 
-@media (max-height: 34rem) {
-  .heading {
+.composer {
+  flex: none;
+  padding: 0.65rem 0.75rem 0.7rem;
+  border-top: 1px solid rgba(54, 211, 230, 0.2);
+}
+
+.inputRow {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.4rem;
+  padding: 4px;
+  border: 1px solid rgba(127, 243, 255, 0.38);
+  border-radius: 14px;
+  background: rgba(3, 18, 23, 0.72);
+}
+
+.inputRow:focus-within {
+  border-color: var(--holo-core);
+  box-shadow: 0 0 0 3px rgba(127, 243, 255, 0.4);
+}
+
+.question {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 44px;
+  max-height: 8.5rem;
+  box-sizing: border-box;
+  padding: 0.62rem 0.6rem;
+  resize: none;
+  field-sizing: content;
+  border: 0;
+  color: var(--holo-text);
+  background: transparent;
+  font: inherit;
+  /* 16px keeps iOS from zooming the page when the field takes focus. */
+  font-size: 1rem;
+  line-height: 1.4;
+}
+
+.question::placeholder {
+  color: #93d3db;
+  opacity: 1;
+}
+
+/* The row draws the cyan ring; the field itself stays clean. */
+.stage .question:focus-visible {
+  outline: none;
+}
+
+.cancel {
+  flex: none;
+  padding: 0 0.85rem;
+  border-radius: 10px;
+}
+
+.send {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  color: #02161b;
+  background: linear-gradient(135deg, #7ff3ff, #2bb8c9);
+  box-shadow: 0 0 1rem rgba(64, 226, 255, 0.35);
+}
+
+/* Still focusable and announced as unavailable; the handler ignores it. */
+.send[aria-disabled='true'] {
+  color: #a6e7ee;
+  background: rgba(54, 211, 230, 0.16);
+  box-shadow: none;
+  cursor: default;
+}
+
+.hint {
+  margin-top: 0.45rem;
+  padding-left: 0.25rem;
+  color: var(--holo-text-dim);
+  font-family: var(--holo-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.03em;
+}
+
+/* ---------- Source cards ---------- */
+
+.cards {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.card {
+  top: 0;
+  left: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  width: var(--card-w);
+  transform-origin: 50% 50%;
+  will-change: transform, opacity;
+}
+
+.card[data-expanded='true'] {
+  z-index: 5;
+  width: var(--focus-w, 26rem);
+  max-height: var(--focus-max-h, 80vh);
+  border-color: var(--holo-core);
+  box-shadow:
+    0 0 2.4rem rgba(64, 226, 255, 0.38),
+    0 1.2rem 3rem rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(233, 253, 255, 0.3),
+    inset 0 0 2rem rgba(64, 226, 255, 0.12);
+}
+
+.card:focus-within {
+  z-index: 6;
+}
+
+.card[data-dimmed='true'] {
+  border-color: rgba(54, 211, 230, 0.26);
+  box-shadow: 0 1rem 2.4rem rgba(0, 0, 0, 0.32);
+}
+
+.card[data-dimmed='true']::after {
+  opacity: 0;
+}
+
+.cardFace {
+  display: grid;
+  gap: 0.3rem;
+  width: 100%;
+  min-height: 44px;
+  padding: 0.85rem 0.95rem 1rem;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  text-align: left;
+}
+
+.cardFace:hover .numeral {
+  text-shadow: 0 0 1.2rem rgba(127, 243, 255, 0.9);
+}
+
+.numeral {
+  color: var(--holo-core);
+  font-family: var(--holo-mono);
+  font-size: 2rem;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  text-shadow: 0 0 0.9rem var(--holo-glow);
+}
+
+.card[data-dimmed='true'] .numeral {
+  color: var(--holo-text-dim);
+  text-shadow: none;
+}
+
+.cardTitle {
+  display: -webkit-box;
+  overflow: hidden;
+  font-family: var(--holo-mono);
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.3;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.cardHeading {
+  overflow: hidden;
+  color: var(--holo-text-dim);
+  font-family: var(--holo-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.1em;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.excerpt {
+  display: -webkit-box;
+  margin-top: 0.15rem;
+  overflow: hidden;
+  color: var(--holo-text-dim);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+}
+
+.card[data-expanded='true'] .excerpt {
+  display: none;
+}
+
+.passage {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+  padding: 0 0.95rem 0.95rem;
+}
+
+.passageText {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 0.85rem 0.4rem 0 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-top: 1px solid rgba(54, 211, 230, 0.22);
+  font-size: 0.9375rem;
+  line-height: 1.6;
+  scrollbar-color: rgba(54, 211, 230, 0.45) transparent;
+  scrollbar-width: thin;
+}
+
+.passageActions {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.openSource,
+.back {
+  padding: 0 1rem;
+  border-radius: 999px;
+}
+
+.openSource {
+  background: rgba(20, 90, 102, 0.75);
+  border-color: rgba(127, 243, 255, 0.65);
+}
+
+/* The hologram layer failed: sources stay as a plain, reachable list. */
+.plainSources {
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+  display: grid;
+  gap: 0.3rem;
+  max-width: min(22rem, calc(100% - 2rem));
+  padding: 0.75rem 1rem;
+  border: 1px solid rgba(54, 211, 230, 0.6);
+  border-radius: 12px;
+  background: rgba(7, 24, 30, 0.94);
+  pointer-events: auto;
+}
+
+.plainSources a {
+  color: var(--holo-text);
+}
+
+/* Before the stage controller runs (or if it fails): a static, readable grid. */
+.stage:not([data-holo-live='true']) .cards {
+  inset: auto 1rem auto auto;
+  top: 1rem;
+  display: grid;
+  grid-template-columns: repeat(2, var(--card-w));
+  gap: 0.85rem;
+}
+
+.stage:not([data-holo-live='true']) .card {
+  position: relative;
+}
+
+/* ---------- Phones: chat as a bottom sheet, smaller fanned cards ---------- */
+
+@media (max-width: 640px), (pointer: coarse) {
+  .stage {
+    --card-w: 9.5rem;
+  }
+
+  .chat {
+    top: auto;
+    left: max(10px, env(safe-area-inset-left));
+    right: max(10px, env(safe-area-inset-right));
+    bottom: calc(10px + var(--kb-inset, 0px));
+    width: auto;
+    max-height: min(
+      var(--chat-max-h, 55vh),
+      calc(100dvh - var(--kb-inset, 0px) - 20px)
+    );
+    padding-bottom: env(safe-area-inset-bottom);
+    border-radius: 18px;
+    transition: none;
+  }
+
+  .chatBody {
+    padding: 0.8rem 1rem 0.6rem;
+    gap: 0.7rem;
+  }
+
+  .bubble {
+    font-size: 1.0625rem;
+  }
+
+  .statusMain {
+    font-size: 1.125rem;
+  }
+
+  /* The selected passage takes the sheet's place. */
+  .stage[data-passage-open='true'] .chat {
+    visibility: hidden;
+  }
+
+  .card[data-expanded='true'] {
+    z-index: 7;
+    padding-bottom: env(safe-area-inset-bottom);
+    border-radius: 18px;
+  }
+
+  .cardFace {
+    gap: 0.2rem;
+    padding: 0.65rem 0.75rem 0.75rem;
+  }
+
+  .numeral {
     font-size: 1.5rem;
   }
 
-  .scopeLong {
+  .cardTitle {
+    font-size: 0.875rem;
+  }
+
+  .card:not([data-expanded='true']) .cardHeading {
     display: none;
   }
 
-  .scopeShort {
-    display: inline;
+  .excerpt {
+    font-size: 0.75rem;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
   }
 
-  .scope {
-    margin-top: 0.4rem;
+  .stage:not([data-holo-live='true']) .cards {
+    inset: auto 10px auto 10px;
+  }
+}
+
+/* ---------- Reduced motion: no orbit, float, shimmer or flowing light ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .chat::after,
+  .card::after {
+    animation: none;
   }
 
-  .form {
-    margin-top: 0.75rem;
+  .progressBeam {
+    width: 100%;
+    opacity: 0.55;
+    transform: none;
+    animation: none;
   }
 
-  /* Two lines of question on short screens; it can still be resized. */
-  .question {
-    height: 4.4rem;
+  .threadFlow {
+    display: none;
+    animation: none;
+  }
+
+  .chat {
+    transition: none;
   }
 }

@@ -9,12 +9,12 @@
 import type { AnchorChannel, AssistantAnchors } from '@/lib/studio-anchors'
 import {
   COMPACT_QUERY,
-  LAUNCH_STAGGER_MS,
   anchorsToViewport,
   canOrbit,
   chatPlacement,
   computeLayout,
   cubicPoint,
+  launchDelay,
   nearestEdgePoint,
   threadCurve,
   type Box,
@@ -65,7 +65,11 @@ interface CardMotion {
   scale: number
   vs: number
   opacity: number
-  /** When the card starts moving (launch stagger). */
+  /** Launch order among the cards that arrived together. */
+  order: number
+  /** When hits arrived; the launch delay counts from here. */
+  arrived: number
+  /** When the card starts moving; set at first placement. */
   born: number
   /** When its thread starts drawing on. */
   drawFrom: number
@@ -230,8 +234,10 @@ export function createHoloStage({
         existing.el = el
         continue
       }
-      const born = now + launched++ * LAUNCH_STAGGER_MS
+      const born = now + launchDelay(launched, false)
       cards.set(id, {
+        order: launched++,
+        arrived: now,
         el,
         rank: Number(el.dataset.rank) || 1,
         w: el.offsetWidth,
@@ -357,6 +363,9 @@ export function createHoloStage({
         card.x = origin ? origin.x : tx
         card.y = origin ? origin.y : ty
         card.scale = origin ? 0.2 : motion ? 0.96 : 1
+        // From the tray, hand off from the robot's fading light shard.
+        card.born = card.arrived + launchDelay(card.order, !!origin)
+        card.drawFrom = card.born + 60
       }
       if (now < card.born) {
         busy = true

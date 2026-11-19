@@ -298,7 +298,25 @@ test('threads: from the tray to the nearest card edge, rising first; none from i
   assert.deepEqual(L.cubicPoint(points, 1), end)
   const mid = L.cubicPoint(points, 0.5)
   assert.ok(mid.x < tray.x && mid.x > end.x)
+})
+
+test('launch: cards stagger by 90ms and, from the tray, start just past the shard glow peak', () => {
   assert.equal(L.LAUNCH_STAGGER_MS, 90)
+  assert.deepEqual(
+    [0, 1, 2, 3].map((i) => L.launchDelay(i, false)),
+    [0, 90, 180, 270]
+  )
+  assert.deepEqual(
+    [0, 1, 2, 3].map((i) => L.launchDelay(i, true)),
+    [180, 270, 360, 450]
+  )
+  // Motion-lane shard i rises for 0.9s from i * 70ms; its glow peaks at 12% of
+  // the rise. Each card starts after its shard's peak and before it is gone.
+  for (let i = 0; i < 4; i++) {
+    const shardStart = i * 70
+    const age = L.launchDelay(i, true) - shardStart
+    assert.ok(age > 0.12 * 900 && age < 900, `card ${i} at shard age ${age}`)
+  }
 })
 
 // ---------- Contrast against the brightest room pixels ----------

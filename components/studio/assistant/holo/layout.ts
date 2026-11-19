@@ -46,6 +46,18 @@ export interface RobotPoints {
 /** The same query drives the CSS phone layout and `Viewport.compact`. */
 export const COMPACT_QUERY = '(max-width: 640px), (pointer: coarse)'
 export const LAUNCH_STAGGER_MS = 90
+/**
+ * The robot's tray shards (motion lane, `robot/cards.ts`) rise for 0.9 s from
+ * the moment hits arrive, 70 ms apart, and their glow peaks at about 0.11 s
+ * before fading. A card launched from the tray waits until just past that
+ * peak, so it grows out of a shard that is already fading.
+ */
+export const SHARD_HANDOFF_MS = 180
+
+/** Delay before card `order` (0-based) starts, from the moment hits arrive. */
+export function launchDelay(order: number, fromTray: boolean): number {
+  return (fromTray ? SHARD_HANDOFF_MS : 0) + order * LAUNCH_STAGGER_MS
+}
 /** Smallest on-screen robot (head to tray) that cards can orbit. */
 export const MIN_ROBOT_SPAN = 24
 export const PHONE_SHEET_RATIO = 0.55

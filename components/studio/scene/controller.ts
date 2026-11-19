@@ -735,7 +735,10 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
       if (robot && assistant && (presentationChanged || reducedMotion !== previousReduced)) {
         try {
           robot.apply(assistant, reducedMotion, suspended());
-          if (presentationChanged || reducedMotion) { robotPendingFrame = true; invalidate(); }
+          // Either way round: reduced motion settles the robot now, and turning it off must
+          // restart an idle loop that nothing else would wake.
+          robotPendingFrame = true;
+          invalidate();
         } catch { robotFailed(); }
       }
       consumeCommand(state.viewCommand);

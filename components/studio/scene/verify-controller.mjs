@@ -1698,7 +1698,9 @@ test('G2 finite scheduler, live reduced-motion ON/OFF and all suspension modes r
     const next = robotTest.input({ count: 2, epoch: 4 });
     await update(h, controller, { assistant: next }); await h.flush(1050); assert.equal(h.frames.size, 1);
     await update(h, controller, { assistant: next, reducedMotion: true }); assert.equal(h.frames.size, 0);
-    controller.update({ selectedProjectId: null, reducedMotion: false, assistant: next }); assert.equal(h.frames.size, 0, 'OFF schedules nothing');
+    // Premise changed at the motion lane's request (msg_4a93b90098fb): OFF wakes the loop once so a
+    // continuous idle robot can restart; a finite one still stops, as the next lines require.
+    controller.update({ selectedProjectId: null, reducedMotion: false, assistant: next }); assert.equal(h.frames.size, 1, 'OFF schedules one frame');
     await update(h, controller, { assistant: robotTest.input({ epoch: 5 }) });
     await h.flush(1100); await h.flush(1400); assert.equal(h.frames.size, 0, 'finite animation stops');
     controller.dispose(); h.assertReleased();
@@ -2065,6 +2067,17 @@ test('R6 loop: continuous only while something moves; suspension stops it; optio
   h.event('pointermove', { x: h.rect.left + 20, y: h.rect.top + 20 }, {}, h.window);
   assert.equal(h.frames.size, 1, 'a pointer change gives a settled robot one frame to take its new gaze target');
   await h.flush(now += 16); assert.equal(h.frames.size, 0);
+
+  // Reduced motion parks the idle loop; turning it off, with nothing else changing, restarts it.
+  state.moving = true;
+  controller.update({ assistant: closed, selectedProjectId: 'copilot', reducedMotion: true });
+  state.moving = false; await h.flush(now += 16); await h.flush(now += 16);
+  assert.equal(h.frames.size, 0); assert.equal(h.canvas.dataset.studioLoopMode, 'on-demand');
+  state.moving = true;
+  controller.update({ assistant: closed, selectedProjectId: 'copilot', reducedMotion: false });
+  assert.equal(h.frames.size, 1, 'turning reduced motion off schedules a frame');
+  await h.flush(now += 16);
+  assert.equal(h.canvas.dataset.studioLoopMode, 'continuous', 'and the idle loop runs again');
   controller.dispose(); h.assertReleased();
 });
 

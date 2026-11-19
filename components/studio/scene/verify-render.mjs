@@ -49,9 +49,9 @@ function trackedPipeline() {
     BufferGeometry: tracked(THREE.BufferGeometry),
   };
   const errors = [];
-  const module = loadTs('./render/pipeline.ts', { three, 'three/addons/postprocessing/Pass.js': passModule, './look': { LOOK } },
+  const pipelineModule = loadTs('./render/pipeline.ts', { three, 'three/addons/postprocessing/Pass.js': passModule, './look': { LOOK } },
     { console: { error: (...args) => errors.push(args) } });
-  return { module, created, disposed, errors };
+  return { module: pipelineModule, created, disposed, errors };
 }
 
 function stubRenderer(options = {}) {

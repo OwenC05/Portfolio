@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { bytes, profile, loaderModule, realAsset, input, presentationModule, resources, loadTs, cardsModule } from './test-support.mjs';
+import { bytes, profile, loaderModule, realAsset, input, presentationModule, presentationModules, recordingPresentation, resources, loadTs, cardsModule } from './test-support.mjs';
 
 const definitions = () => JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)));
 const localPose = (asset, name) => profile.bindings.filter((b) => b.moving).forEach((binding) => {
@@ -11,6 +11,10 @@ const localPose = (asset, name) => profile.bindings.filter((b) => b.moving).forE
   assert.ok(node.quaternion.angleTo(new THREE.Quaternion().fromArray(expected.rotationXyzw).normalize()) < 1e-6, binding.name);
 });
 const visible = (presentation) => presentation.cards.filter((card) => card.visible);
+/** Where shard i rests with selection s, from the pure layout function the owner uses. */
+const rest = (i, s) => cardsModule.shardFrame(i, Infinity, s, { x: 0, y: 0, z: 0, scale: 1, glow: 0 });
+const headAngleFrom = (asset, pose) => asset.bindings.get('APA_head').quaternion
+  .angleTo(new THREE.Quaternion().fromArray(profile.poses[pose].APA_head.rotationXyzw).normalize());
 function trackAsset(asset) {
   const counts = new Map();
   for (const mesh of asset.occluders) for (const resource of [mesh.geometry, mesh.material]) if (!counts.has(resource)) {
@@ -121,9 +125,13 @@ test('all 0..4 current hits appear/replace/clear together, preserve order, selec
     assert.ok(visible(p).every((card, i, all) => i === 0 || card.position.x > all[i - 1].position.x), 'rank 1 is viewer-left');
   }
   p.apply(input({ count: 4, selected: 'foreign' }), false); p.settle();
-  assert.ok(p.cards.every((card) => card.scale.x === 1));
-  p.apply(input({ count: 4, selected: 'key-2' }), false); p.advance(0); p.advance(120);
-  assert.equal(p.cards[2].scale.x, 1.15); assert.equal(p.cards[2].position.y, 0.004);
+  assert.ok(p.cards.every((card, i) => card.scale.x === rest(i, 0).scale && card.position.y === rest(i, 0).y), 'a foreign key selects nothing');
+  // Selection springs in: the selected marker lifts and grows; the others stay at rest.
+  p.apply(input({ count: 4, selected: 'key-2' }), false);
+  for (let now = 0; now <= 1500; now += 16) p.advance(now);
+  assert.ok(Math.abs(p.cards[2].scale.x - rest(2, 1).scale) < 1e-6 && Math.abs(p.cards[2].position.y - rest(2, 1).y) < 1e-8);
+  assert.ok(rest(2, 1).scale > rest(2, 0).scale && rest(2, 1).y > rest(2, 0).y);
+  assert.ok(p.cards.every((card, i) => i === 2 || Math.abs(card.scale.x - rest(i, 0).scale) < 1e-9));
   p.apply(input({ count: 1, runId: 'run-b' }), false);
   assert.equal(visible(p).length, 1); assert.equal(visible(p)[0].userData.runId, 'run-b');
   for (const phase of ['requesting', 'cancelled', 'error', 'idle']) {
@@ -151,7 +159,7 @@ test('real G1 immutable reducer snapshots drive markers without copying, text re
   run = g1.reduceAssistantRun(run, { type: 'event', runId: run.runId, event: { type: 'retrieval', hits, durationMs: 2 } });
   apply(); assert.equal(run.hits.length, 4);
   run = g1.reduceAssistantRun(run, { type: 'select', runId: run.runId, key: run.hits[1].key }); apply();
-  assert.equal(p.cards[1].scale.x, 1.15);
+  assert.equal(p.cards[1].scale.x, rest(1, 1).scale); assert.equal(p.cards[0].scale.x, rest(0, 0).scale);
   assert.ok(p.cards.every((card) => Object.keys(card.userData).sort().join(',') === 'identity,key,rank,runId'));
   run = g1.reduceAssistantRun(run, { type: 'submit', runId: 'real:2', question: 'JavaScript' }); apply();
   run = g1.reduceAssistantRun(run, { type: 'select', runId: 'real:1', key: g1.hitKey(hits[1]) }); apply();
@@ -160,20 +168,63 @@ test('real G1 immutable reducer snapshots drive markers without copying, text re
 });
 
 test('late-load settled adoption, semantic-only transitions, interruption, reduced-motion and dismissal epochs', async () => {
+  // Pose targets, beats and settles, read exactly through a recording rig.
+  const { presenter, log } = recordingPresentation();
+  const asset = await realAsset(), p = presenter.createPresentation(asset);
+  let now = 0; const step = (ms) => p.advance(now += ms);
+  p.apply(input({ count: 4 }), false);
+  assert.deepEqual(log.poses, ['sources']); assert.equal(log.settles, 1, 'late load adopts the current snapshot settled');
+  assert.deepEqual(log.beats, [], 'adoption replays nothing');
+  assert.equal(p.advance(now), true, 'idle life runs while motion is allowed');
+  p.apply(input({ count: 4, phase: 'done', revision: 2, epoch: 99 }), false);
+  assert.deepEqual(log.poses, ['sources']); assert.deepEqual(log.beats, [], 'done must not replay even if epoch changed');
+  p.apply(input({ count: 0, runId: 'next', epoch: 2 }), false);
+  assert.deepEqual(log.poses.slice(1), ['attention']); assert.deepEqual(log.beats, ['thinking']);
+  p.apply(input({ pose: 'no-match', runId: 'next', epoch: 3 }), false);
+  assert.deepEqual(log.poses.slice(2), ['no-match']); assert.deepEqual(log.beats.slice(1), ['no-match']);
+  p.apply(input({ count: 3, epoch: 4 }), false);
+  assert.deepEqual(log.poses.slice(3), ['sources']); assert.deepEqual(log.beats.slice(2), ['presenting']);
+  p.apply(input({ count: 3, epoch: 4 }), true); assert.equal(log.settles, 2, 'reduced motion ON settles now');
+  p.apply(input({ count: 3, epoch: 4 }), false);
+  // OFF is inert: it re-adopts the current data settled (idle then eases in from still); nothing replays.
+  assert.equal(log.settles, 3);
+  assert.deepEqual(log.poses, ['sources', 'attention', 'no-match', 'sources']); assert.deepEqual(log.beats, ['thinking', 'no-match', 'presenting']);
+  assert.equal(step(16), true);
+  // Close: bow on dismissal, then neutral once the hold has passed.
+  p.apply(input({ panelOpen: false, epoch: 5 }), false);
+  assert.equal(log.poses.at(-1), 'dismissal'); assert.equal(log.beats.at(-1), 'goodbye');
+  step(100); for (let i = 0; i < 4; i++) step(100);
+  assert.equal(log.poses.at(-1), 'dismissal', 'the bow holds');
+  step(100); step(16); assert.equal(log.poses.at(-1), 'neutral', 'then neutral after the hold');
+  // Interruption: reopening mid-hold retargets at once and cancels the pending neutral.
+  p.apply(input({ panelOpen: false, epoch: 6 }), false); p.apply(input({ count: 0, phase: 'idle', pose: 'idle', runId: 'next', epoch: 6 }), false);
+  const reopened = log.poses.length;
+  assert.equal(log.poses.at(-1), 'attention', 'open with no question is attention');
+  for (let i = 0; i < 10; i++) step(100);
+  assert.equal(log.poses.length, reopened, 'no stale neutral after reopening');
+  // A new epoch while the bow holds supersedes it: the newest data wins without waiting.
+  p.apply(input({ panelOpen: false, epoch: 7 }), false); assert.equal(log.poses.at(-1), 'dismissal');
+  p.apply(input({ panelOpen: false, epoch: 8 }), false); assert.equal(log.poses.at(-1), 'neutral');
+  const settled = log.poses.length; for (let i = 0; i < 10; i++) step(100);
+  assert.equal(log.poses.length, settled, 'superseded hold never fires');
+  p.dispose(); asset.dispose();
+});
+
+test('real rig: settled adoption is exact, retarget starts from the current transform, settle lands exactly', async () => {
   const asset = await realAsset(), p = presentationModule.createPresentation(asset);
-  p.apply(input({ count: 4 }), false); localPose(asset, 'sources'); assert.equal(p.advance(0), false);
-  p.apply(input({ count: 4, phase: 'done', revision: 2, epoch: 99 }), false); assert.equal(p.advance(10), false, 'done must not replay even if epoch changed');
-  p.apply(input({ count: 0, runId: 'next', epoch: 2 }), false); assert.equal(p.advance(20), true); p.advance(110);
+  p.apply(input({ count: 4 }), false); localPose(asset, 'sources');
+  assert.equal(p.advance(0), true); localPose(asset, 'sources', 'the clock-sync frame keeps the settled pose exact');
+  p.apply(input({ count: 0, runId: 'next', epoch: 2 }), false);
+  for (let now = 16; now <= 400; now += 16) p.advance(now);
   const before = asset.bindings.get('APA_head').quaternion.clone();
   p.apply(input({ pose: 'no-match', runId: 'next', epoch: 3 }), false);
-  assert.ok(asset.bindings.get('APA_head').quaternion.angleTo(before) < 1e-6, 'retarget starts from current transform');
-  p.advance(110); p.advance(360); localPose(asset, 'no-match'); assert.equal(p.advance(361), false);
-  p.apply(input({ count: 3, epoch: 4 }), false); p.advance(370); p.advance(410);
-  p.apply(input({ count: 3, epoch: 4 }), true); localPose(asset, 'sources'); assert.equal(p.advance(420), false);
-  p.apply(input({ count: 3, epoch: 4 }), false); assert.equal(p.advance(430), false);
-  p.apply(input({ panelOpen: false, epoch: 5 }), false); p.advance(440); p.advance(690); localPose(asset, 'dismissal');
-  p.apply(input({ count: 2, epoch: 6 }), false); p.advance(700); p.advance(950); localPose(asset, 'sources'); assert.equal(p.advance(1200), false);
-  p.apply(input({ panelOpen: false, epoch: 7 }), false); p.advance(1300); p.advance(1550); p.advance(1800); localPose(asset, 'neutral'); assert.equal(p.advance(1801), false);
+  assert.ok(asset.bindings.get('APA_head').quaternion.angleTo(before) < 1e-12, 'retarget starts from current transform');
+  for (let now = 416; now <= 2400; now += 16) p.advance(now);
+  assert.ok(headAngleFrom(asset, 'no-match') < THREE.MathUtils.degToRad(16), 'converges into the no-match envelope');
+  p.settle(); localPose(asset, 'no-match');
+  p.apply(input({ count: 3, epoch: 4 }), true); localPose(asset, 'sources');
+  assert.equal(p.advance(2500), false, 'reduced motion keeps the robot still');
+  localPose(asset, 'sources');
   p.dispose(); asset.dispose();
 });
 
@@ -181,13 +232,19 @@ test('waiting-zero and validated no-match are distinct; suspension settles newes
   const a = await realAsset(), p = presentationModule.createPresentation(a);
   p.apply(input({ phase: 'retrieved', count: 0 }), false); localPose(a, 'attention');
   p.apply(input({ phase: 'answered', pose: 'no-match', epoch: 2 }), false); p.advance(0); p.advance(80);
-  p.settle(); localPose(a, 'no-match'); assert.equal(p.advance(1000), false);
-  p.apply(input({ count: 4, epoch: 3 }), false, true); localPose(a, 'sources'); assert.equal(visible(p).length, 4); assert.equal(p.advance(2000), false);
+  p.settle(); localPose(a, 'no-match');
+  assert.equal(p.advance(1000), true); localPose(a, 'no-match');
+  // Idle eases back in; a replayed no-match beat would shake the head by 7 degrees and look down 10.
+  for (let now = 1016; now <= 1500; now += 16) {
+    p.advance(now); assert.ok(headAngleFrom(a, 'no-match') < THREE.MathUtils.degToRad(2), `no replay at ${now}`);
+  }
+  p.apply(input({ count: 4, epoch: 3 }), false, true); localPose(a, 'sources'); assert.equal(visible(p).length, 4);
+  assert.equal(p.advance(2000), true); localPose(a, 'sources');
   p.dispose(); a.dispose();
 });
 
 test('marker clearing negative probe is sensitive to removing the immediate visibility clear', async () => {
-  const mutant = loadTs('./presentation.ts', { three: THREE, './runtime-profile.json': profile, './cards': cardsModule }, {},
+  const mutant = loadTs('./presentation.ts', presentationModules, {},
     (source) => source.replace('card.visible = Boolean(hit);', 'if (hit) card.visible = true;'));
   const a = await realAsset(), p = mutant.createPresentation(a);
   p.apply(input({ count: 4 }), false); assert.equal(visible(p).length, 4, 'positive control still works');

@@ -32,31 +32,39 @@ test('G2 cleanup: root detach failure still drains every imported identity once'
   assert.deepEqual(observed, Array(28).fill(1));
 });
 
-for (const fault of ['none', 'card0', 'card1', 'card2', 'card3', 'first', 'remaining', 'material', 'all']) {
+// The owner holds one shared shard geometry, the projector geometry, four shard materials
+// (each shard's brightness is its own) and the projector material, on five meshes.
+const RESOURCE_FAULTS = ['shardGeometry', 'projectorGeometry', 'material0', 'material1', 'material2', 'material3', 'projectorMaterial'];
+for (const fault of ['none', 'card0', 'card1', 'card2', 'card3', 'projector', ...RESOURCE_FAULTS, 'all']) {
   test(`G2 cleanup: card owner completes independent releases once with ${fault} throwing`, () => {
     const tray = new THREE.Group(), owned = cardsModule.createCards(tray);
-    const resources = [owned.cards[0].geometry, owned.cards[1].geometry, owned.cards[0].material];
-    const counts = countsFor(resources), detachCounts = [0, 0, 0, 0];
+    const meshes = [...owned.cards, owned.projector];
+    const resources = [owned.cards[0].geometry, owned.projector.geometry, ...owned.cards.map((card) => card.material), owned.projector.material];
+    assert.equal(new Set(resources).size, RESOURCE_FAULTS.length, 'every owned resource is distinct');
+    assert.ok(owned.cards.every((card) => card.geometry === resources[0]), 'shards share one geometry');
+    const counts = countsFor(resources), detachCounts = meshes.map(() => 0);
     const throwers = [];
-    owned.cards.forEach((card, i) => {
-      const callback = () => { detachCounts[i]++; if (fault === `card${i}` || fault === 'all') throw new Error(`detach ${i}`); };
-      card.addEventListener('removed', callback); throwers.push([card, 'removed', callback]);
+    meshes.forEach((mesh, i) => {
+      const name = i < 4 ? `card${i}` : 'projector';
+      const callback = () => { detachCounts[i]++; if (fault === name || fault === 'all') throw new Error(`detach ${name}`); };
+      mesh.addEventListener('removed', callback); throwers.push([mesh, 'removed', callback]);
     });
     resources.forEach((resource, i) => {
-      if (fault !== ['first', 'remaining', 'material'][i] && fault !== 'all') return;
-      const callback = () => { throw new Error(`dispose ${i}`); };
+      if (fault !== RESOURCE_FAULTS[i] && fault !== 'all') return;
+      const callback = () => { throw new Error(`dispose ${RESOURCE_FAULTS[i]}`); };
       resource.addEventListener('dispose', callback); throwers.push([resource, 'dispose', callback]);
     });
     let error;
     try { owned.dispose(); owned.dispose(); owned.dispose(); } catch (caught) { error = caught; }
-    const observed = [...counts.values()], parents = owned.cards.map((card) => card.parent);
+    const observed = [...counts.values()], parents = meshes.map((mesh) => mesh.parent);
     // Fixture recovery is outside the candidate owner and after observations.
     for (const [target, event, callback] of throwers) target.removeEventListener(event, callback);
-    owned.cards.forEach((card) => card.removeFromParent());
+    meshes.forEach((mesh) => mesh.removeFromParent());
     for (const resource of resources) if (counts.get(resource) === 0) resource.dispose();
     assert.equal(error, undefined);
-    assert.deepEqual(observed, [1, 1, 1]);
-    assert.deepEqual(detachCounts, [1, 1, 1, 1]);
+    assert.deepEqual(observed, RESOURCE_FAULTS.map(() => 1));
+    assert.deepEqual(detachCounts, [1, 1, 1, 1, 1]);
     assert.ok(parents.every((parent) => parent === null));
+    assert.equal(tray.children.length, 0);
   });
 }

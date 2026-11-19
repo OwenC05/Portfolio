@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { CardsOwner } from '../cards';
 import type { RobotAsset } from '../types';
 import { BEATS, CHANNEL, CHANNEL_COUNT, CHANNEL_SPRINGS, type Beat, type BeatStep, type MotionState } from './beats';
+import { KNEE, softCap, softRange } from './limit';
 import { createBlinkClock, createSaccadeClock } from './noise';
 import { RotationSpring, Spring, Vec3Spring } from './spring';
 
@@ -10,7 +11,10 @@ const deg = THREE.MathUtils.degToRad;
 
 /** Every amplitude the motion layer may add on top of the authored poses. */
 export const MOTION = {
-  /** World units; converted with the placement scale. The room is two units per metre. */
+  /**
+   * World units; converted with the placement scale. The room is two units per metre.
+   * The bob swings ±bobWorld about a centre lifted by bobWorld, so its trough is the authored height.
+   */
   bobWorld: 0.03, bobPeriod: 3.5, bobSecondaryShare: 0.12, bobSecondaryPeriod: 1.9,
   swayRoll: deg(2.5), swayRollPeriod: 6.2, swayYaw: deg(4), swayYawPeriod: 6.8,
   gazeYaw: deg(14), gazePitch: deg(9),
@@ -20,10 +24,11 @@ export const MOTION = {
   idleHeadShare: 0.3,
   blinkLid: -0.11, blinkSquash: 0.86,
   mittenSplay: deg(3), mittenSwing: deg(4), mittenFloat: 0.0025,
-  ribbonSwing: deg(5.5), ribbonFlick: 7, ribbonClamp: deg(28),
-  trayLagClamp: 0.012,
+  ribbonSwing: deg(5.5), ribbonFlick: 7,
+  /** How far the trailing tray may sit below / above its pose relative to the root, robot-local units. */
+  trayLagDown: 0.004, trayLagUp: 0.012,
   thinkTilt: deg(8), thinkPitch: deg(4), thinkYaw: deg(3.5),
-  shake: deg(7), bowRoot: deg(9), bowHead: deg(7), bowDip: 0.008, glancePitch: deg(12.5),
+  shake: deg(7), bowRoot: deg(9), bowHead: deg(7), bowDip: 0.004, glancePitch: deg(12.5),
   shrugSplay: deg(22), shrugLift: 0.006, glanceClamp: deg(14),
   /** Projector levels are linear HDR multipliers; > 1 crosses the bloom threshold. */
   projector: { closed: 0.16, open: 0.4, attention: 0.32, thinking: 1, presenting: 2, noMatch: 0.28, pulse: 0.6, pulseHz: 1.5 },
@@ -31,10 +36,75 @@ export const MOTION = {
   spin: { idle: 0.2, thinking: 2.6, presenting: 0.6 },
 } as const;
 
+/**
+ * The envelope the rig enforces after springs, gaze, beats and idle life are summed,
+ * just before transforms are written: a rotation cap per binding (radians from
+ * identity) and per-axis translation room around the authored pose interval. Caps
+ * are the measured design maxima rounded up; values ease into them (./limit), so
+ * the bound holds by construction whatever springs and retargets do.
+ */
+export const ENVELOPE = {
+  rotation: {
+    APA_root: deg(10.5), APA_head: deg(34), APA_body: 0, APA_tray: deg(18),
+    APA_pupil_L: 0, APA_pupil_R: 0, APA_lid_lower_L: deg(19), APA_lid_lower_R: deg(19),
+    APA_mitten_L: deg(47), APA_mitten_R: deg(64), APA_bookmark_ribbon: deg(20),
+  } as Readonly<Record<string, number>>,
+  /** Lower-lid cap while no blink is active; it widens toward the lid cap only during a blink. */
+  lidOpen: deg(8.5),
+  /** Outside a blink, at least this share of each pupil's height stays above its lower lid. */
+  pupilVisible: 0.5,
+  /** Room beyond the authored pose interval, [below xyz, above xyz], robot-local units. */
+  translation: {
+    APA_root: [[0, 0.007, 0], [0, 0.05, 0]],
+    APA_pupil_L: [[0.0095, 0.0065, 0], [0.0095, 0.0095, 0]],
+    APA_pupil_R: [[0.0095, 0.0065, 0], [0.0095, 0.0095, 0]],
+    APA_mitten_L: [[0, 0.003, 0], [0, 0.003, 0]],
+    APA_mitten_R: [[0, 0.003, 0], [0, 0.003, 0]],
+    APA_tray: [[0, 0.0045, 0], [0, 0.0125, 0]],
+  } as Readonly<Record<string, readonly [readonly number[], readonly number[]]>>,
+  /** Further room for spring overshoot between authored poses, as a share of each axis's span. */
+  overshoot: 0.06,
+};
+
+/** The ribbon flutters about the top of its post (APA_bookmark_ribbon local units). */
+export const RIBBON_PIVOT: readonly [number, number, number] = [0.0277, 0.0951, -0.0012];
+
 const POSE_SPRING = [10, 0.78] as const;
 const FACE_SPRING = [16, 0.85] as const;
 
 export interface PoseTransform { position: THREE.Vector3; rotation: THREE.Quaternion }
+
+/** Per binding: rotation cap, and per axis (index 3 * binding + axis) the hard bounds and the knees where easing starts. */
+export interface EnvelopeLimits {
+  readonly rotation: Float64Array;
+  readonly lo: Float64Array; readonly kneeLo: Float64Array; readonly kneeHi: Float64Array; readonly hi: Float64Array;
+}
+
+/**
+ * The limits the rig enforces for `names`, from ENVELOPE and every authored pose.
+ * Throws if an authored pose sits outside the linear (pre-knee) region, so settled poses stay exact.
+ */
+export function envelopeLimits(names: readonly string[], poseSet: readonly (readonly PoseTransform[])[]): EnvelopeLimits {
+  const n = names.length;
+  const limits = { rotation: new Float64Array(n), lo: new Float64Array(3 * n), kneeLo: new Float64Array(3 * n), kneeHi: new Float64Array(3 * n), hi: new Float64Array(3 * n) };
+  if (poseSet.length === 0 || poseSet.some((pose) => pose.length !== n)) throw new Error('Studio robot: pose set differs');
+  const identity = new THREE.Quaternion();
+  names.forEach((name, i) => {
+    const cap = ENVELOPE.rotation[name];
+    if (!(cap >= 0 && cap < Math.PI / 2)) throw new Error(`Studio robot: no motion envelope for ${name}`);
+    if (poseSet.some((pose) => pose[i].rotation.angleTo(identity) > KNEE * cap + 1e-9)) throw new Error(`Studio robot: ${name} pose outside its envelope`);
+    limits.rotation[i] = cap;
+    const room = ENVELOPE.translation[name] ?? [[0, 0, 0], [0, 0, 0]];
+    for (let axis = 0; axis < 3; axis++) {
+      const values = poseSet.map((pose) => pose[i].position.getComponent(axis));
+      const low = Math.min(...values), high = Math.max(...values), spring = ENVELOPE.overshoot * (high - low);
+      const below = room[0][axis] + spring, above = room[1][axis] + spring, j = 3 * i + axis;
+      limits.lo[j] = low - below; limits.kneeLo[j] = low - KNEE * below;
+      limits.kneeHi[j] = high + KNEE * above; limits.hi[j] = high + above;
+    }
+  });
+  return limits;
+}
 
 export interface MotionRig {
   readonly time: number;
@@ -70,7 +140,7 @@ function centreOf(mesh: THREE.Object3D | undefined, out: THREE.Vector3) {
  * pointer gaze and beat channels. All scratch objects are allocated here,
  * once; advance() allocates nothing.
  */
-export function createRig(asset: RobotAsset, owner: CardsOwner, names: readonly string[], seed = 0x5eed): MotionRig {
+export function createRig(asset: RobotAsset, owner: CardsOwner, names: readonly string[], poseSet: readonly (readonly PoseTransform[])[], seed = 0x5eed): MotionRig {
   const node = (name: string) => {
     const value = asset.bindings.get(name);
     if (!value) throw new Error(`Studio robot: missing ${name}`);
@@ -87,7 +157,9 @@ export function createRig(asset: RobotAsset, owner: CardsOwner, names: readonly 
   const visorCentre = centreOf(face, new THREE.Vector3());
   const trayCentre = centreOf(trayMesh, new THREE.Vector3());
   // The ribbon hangs from the top of its post; flutter pivots there.
-  const ribbonPivot = new THREE.Vector3(0.0277, 0.0951, -0.0012);
+  const ribbonPivot = new THREE.Vector3(...RIBBON_PIVOT);
+  const limits = envelopeLimits(names, poseSet);
+  const ribbonCap = ENVELOPE.rotation.APA_bookmark_ribbon;
   const placementScale = asset.root.scale.y > 0 ? asset.root.scale.y : 1;
   const bob = MOTION.bobWorld / placementScale;
 
@@ -134,6 +206,34 @@ export function createRig(asset: RobotAsset, owner: CardsOwner, names: readonly 
     object.quaternion.multiplyQuaternions(base, offset);
   }
 
+  /** Holds q within `cap` radians of identity: unchanged below the knee, eased toward the cap above it. */
+  function limitRotation(q: THREE.Quaternion, cap: number) {
+    const w = Math.abs(q.w);
+    if (w >= Math.cos(0.5 * KNEE * cap)) return;
+    const half = Math.acos(Math.min(w, 1));
+    const angle = softCap(2 * half, cap);
+    if (!(angle > 0) || !(half > 0)) { q.identity(); return; }
+    // Same axis, shorter angle; the sign keeps the short-way representation.
+    const k = (q.w < 0 ? -1 : 1) * Math.sin(0.5 * angle) / Math.sin(half);
+    q.set(q.x * k, q.y * k, q.z * k, Math.cos(0.5 * angle));
+  }
+
+  /**
+   * The envelope pass: every moving binding's summed rotation and translation eased
+   * into its limits. Lower lids use the open-lid cap, widened toward the lid cap
+   * only while a blink is active (blink > 0).
+   */
+  function enforce(blink: number) {
+    const lidCap = ENVELOPE.lidOpen + (limits.rotation[LID_L] - ENVELOPE.lidOpen) * blink;
+    for (let i = 0; i < moving.length; i++) {
+      const object = moving[i], p = object.position, j = 3 * i;
+      limitRotation(object.quaternion, i === LID_L || i === LID_R ? lidCap : limits.rotation[i]);
+      p.x = softRange(p.x, limits.lo[j], limits.kneeLo[j], limits.kneeHi[j], limits.hi[j]);
+      p.y = softRange(p.y, limits.lo[j + 1], limits.kneeLo[j + 1], limits.kneeHi[j + 1], limits.hi[j + 1]);
+      p.z = softRange(p.z, limits.lo[j + 2], limits.kneeLo[j + 2], limits.kneeHi[j + 2], limits.hi[j + 2]);
+    }
+  }
+
   function runTimelines() {
     for (let s = 0; s < slots.length; s++) {
       const slot = slots[s], steps = slot.steps;
@@ -166,7 +266,7 @@ export function createRig(asset: RobotAsset, owner: CardsOwner, names: readonly 
   function write() {
     const L = life.value;
     const t = m.time;
-    const blink = L > 0 ? blinks.sample(t) * Math.min(L * 4, 1) : 0;
+    const blink = L > 0 ? Math.min(Math.max(blinks.sample(t), 0), 1) * Math.min(L * 4, 1) : 0;
     const c = channel;
     const bow = c[CHANNEL.bow].value, shrug = c[CHANNEL.shrug].value;
 
@@ -214,19 +314,21 @@ export function createRig(asset: RobotAsset, owner: CardsOwner, names: readonly 
     // The tray trails the body: its offset is the lagged root motion minus the current one.
     const tray = moving[TRAY];
     tray.position.copy(position[TRAY].value);
-    tray.position.y += clamp(lagY.value - m.rootY, MOTION.trayLagClamp);
+    tray.position.y += softRange(lagY.value - m.rootY, -MOTION.trayLagDown, -KNEE * MOTION.trayLagDown, KNEE * MOTION.trayLagUp, MOTION.trayLagUp);
     rotate(tray, rotation[TRAY].value, c[CHANNEL.trayTilt].value, lagYaw.value - m.swayYaw, lagRoll.value - m.swayRoll, 'XYZ');
 
-    // Ribbon flutter about its top attachment.
-    const flutterZ = clamp(L * MOTION.ribbonSwing * (Math.sin((TAU * t) / 1.25) + 0.45 * Math.sin((TAU * t) / 0.57 + 1.1)) + ribbonSpring.value, MOTION.ribbonClamp);
-    const flutterX = clamp(L * MOTION.ribbonSwing * 0.6 * Math.sin((TAU * t) / 1.6 + 0.5) + 0.4 * ribbonSpring.value, MOTION.ribbonClamp);
+    // Ribbon flutter about its top attachment, eased into its cap before the pivot offset is derived.
+    const flutterZ = L * MOTION.ribbonSwing * (Math.sin((TAU * t) / 1.25) + 0.45 * Math.sin((TAU * t) / 0.57 + 1.1)) + ribbonSpring.value;
+    const flutterX = L * MOTION.ribbonSwing * 0.6 * Math.sin((TAU * t) / 1.6 + 0.5) + 0.4 * ribbonSpring.value;
     euler.set(flutterX, 0, flutterZ, 'XYZ');
     ribbon.quaternion.setFromEuler(euler);
+    limitRotation(ribbon.quaternion, ribbonCap);
     ribbon.position.copy(ribbonPivot).applyQuaternion(ribbon.quaternion).negate().add(ribbonPivot);
 
     const pulseWave = 1 + MOTION.projector.pulse * pulse.value * Math.sin(TAU * MOTION.projector.pulseHz * t);
     owner.writeProjector(level.value * pulseWave, beam.value * (1 + 0.25 * pulse.value * Math.sin(TAU * MOTION.projector.pulseHz * t + 0.8)), m.spin);
     for (let i = 0; i < 4; i++) if (owner.cards[i].visible) owner.writeShard(i, shardAge[i], selection[i].value);
+    enforce(blink);
   }
 
   const rig: MotionRig = {
@@ -299,7 +401,8 @@ export function createRig(asset: RobotAsset, owner: CardsOwner, names: readonly 
 
       // Idle life, scaled by the life weight so it eases in after a settle.
       const L = life.value, liftNow = channel[CHANNEL.lift].value;
-      m.bobY = L * bob * ((1 - MOTION.bobSecondaryShare) * Math.sin((TAU * m.time) / MOTION.bobPeriod)
+      // Lifted bob: ±bob about +bob, so the trough sits at the authored height and never below it.
+      m.bobY = L * bob * (1 + (1 - MOTION.bobSecondaryShare) * Math.sin((TAU * m.time) / MOTION.bobPeriod)
         + MOTION.bobSecondaryShare * Math.sin((TAU * m.time) / MOTION.bobSecondaryPeriod + 1.3));
       m.swayRoll = L * MOTION.swayRoll * Math.sin((TAU * m.time) / MOTION.swayRollPeriod + 0.7);
       m.swayYaw = L * MOTION.swayYaw * Math.sin((TAU * m.time) / MOTION.swayYawPeriod + 2.1);

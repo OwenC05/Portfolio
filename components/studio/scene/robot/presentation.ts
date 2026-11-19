@@ -33,7 +33,7 @@ export interface PresentationOptions {
 export function createPresentation(asset: RobotAsset, options: PresentationOptions = {}): RobotPresentation {
   const owned = createCards(asset.bindings.get('APA_tray')!);
   let rig: ReturnType<typeof createRig>;
-  try { rig = createRig(asset, owned, moving.map((binding) => binding.name), options.seed); } catch (error) { owned.dispose(); throw error; }
+  try { rig = createRig(asset, owned, moving.map((binding) => binding.name), Object.values(poses), options.seed); } catch (error) { owned.dispose(); throw error; }
   let latest: StudioAssistantInput | null = null;
   let state: MotionState | null = null;
   let reduced = false;

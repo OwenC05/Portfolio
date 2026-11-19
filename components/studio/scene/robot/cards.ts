@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { softCap } from './motion/limit';
 
 /** holo-core from the refinement palette. The robot's own materials stay warm. */
 export const HOLO_CORE = '#7FF3FF';
@@ -20,9 +21,31 @@ export const CARD_LAYOUT = {
 export const PROJECTOR = {
   y: 0.012, radius: 0.088, band: 0.0045, halo: 0.012, dashRadius: 0.07, dashWidth: 0.0028,
   beamHeight: 0.09, segments: 48, dashes: 3, dashArc: 40, dashSegments: 8,
+  /** The curtain's height scale eases into [minBeam, maxBeam]; the rig asks for at most 1.25. */
+  minBeam: 0.02, maxBeam: 1.3,
 } as const;
 
 export interface ShardFrame { x: number; y: number; z: number; scale: number; glow: number }
+
+/**
+ * The box every shard frame stays in, flight and rest alike, tray-local: radius
+ * along the shard's own angle, height and uniform scale. Derived from CARD_LAYOUT.
+ */
+export function shardBounds(index: number) {
+  const rank = CARD_LAYOUT.rankScale[index] ?? 1, { rise } = CARD_LAYOUT;
+  return {
+    angle: THREE.MathUtils.degToRad(CARD_LAYOUT.angles[index] ?? 0),
+    radius: [CARD_LAYOUT.radius, CARD_LAYOUT.radius + rise.outward] as const,
+    y: [CARD_LAYOUT.baseY, CARD_LAYOUT.baseY + Math.max(rise.height, CARD_LAYOUT.lift)] as const,
+    scale: [rank * Math.min(0.75, CARD_LAYOUT.restScale), rank * Math.max(1, CARD_LAYOUT.restScale * CARD_LAYOUT.selectedScale)] as const,
+  };
+}
+
+/** shardBounds for each shard, computed once. */
+export const SHARD_BOUNDS = CARD_LAYOUT.angles.map((_, i) => shardBounds(i));
+
+// Indexed, not destructured: array destructuring would allocate an iterator per call.
+const within = (value: number, range: readonly [number, number]) => (value < range[0] ? range[0] : value > range[1] ? range[1] : value);
 
 function smooth(t: number) {
   const x = Math.min(Math.max(t, 0), 1);
@@ -39,19 +62,19 @@ export function shardFrame(index: number, age: number, selection: number, out: S
   const rank = CARD_LAYOUT.rankScale[index] ?? 1;
   const sin = Math.sin(angle), cos = Math.cos(angle);
   if (age >= 0 && age < rise.duration) {
-    const t = age / rise.duration;
+    const t = age / rise.duration, bounds = SHARD_BOUNDS[index];
     const eased = 1 - (1 - t) ** 3;
-    const radius = CARD_LAYOUT.radius + rise.outward * eased;
+    const radius = within(CARD_LAYOUT.radius + rise.outward * eased, bounds.radius);
     out.x = radius * sin; out.z = radius * cos;
-    out.y = CARD_LAYOUT.baseY + rise.height * eased;
-    out.scale = rank * (1 - 0.25 * t);
+    out.y = within(CARD_LAYOUT.baseY + rise.height * eased, bounds.y);
+    out.scale = within(rank * (1 - 0.25 * t), bounds.scale);
     out.glow = glow.flight * (t < rise.fadeIn ? t / rise.fadeIn : 1 - smooth((t - rise.fadeIn) / (1 - rise.fadeIn)));
     return out;
   }
-  const s = Math.min(Math.max(Number.isFinite(selection) ? selection : 0, 0), 1);
+  const s = Math.min(Math.max(Number.isFinite(selection) ? selection : 0, 0), 1), bounds = SHARD_BOUNDS[index];
   out.x = CARD_LAYOUT.radius * sin; out.z = CARD_LAYOUT.radius * cos;
-  out.y = CARD_LAYOUT.baseY + s * CARD_LAYOUT.lift;
-  out.scale = rank * CARD_LAYOUT.restScale * (1 + s * (CARD_LAYOUT.selectedScale - 1));
+  out.y = within(CARD_LAYOUT.baseY + s * CARD_LAYOUT.lift, bounds.y);
+  out.scale = within(rank * CARD_LAYOUT.restScale * (1 + s * (CARD_LAYOUT.selectedScale - 1)), bounds.scale);
   const arrive = age < 0 ? 0 : age === Infinity ? 1 : smooth((age - rise.duration) / rise.settle);
   out.glow = arrive * (glow.rest + s * (glow.selected - glow.rest));
   return out;
@@ -194,7 +217,8 @@ export function createCards(tray: THREE.Object3D): CardsOwner {
     writeProjector(level, beam, spin) {
       const l = Number.isFinite(level) ? Math.max(level, 0) : 0;
       projectorMaterial.color.setScalar(l);
-      projector.scale.set(1, Math.max(Number.isFinite(beam) ? beam : 0, 0.02), 1);
+      const b = Number.isFinite(beam) ? beam : 0;
+      projector.scale.set(1, PROJECTOR.minBeam + softCap(Math.max(b - PROJECTOR.minBeam, 0), PROJECTOR.maxBeam - PROJECTOR.minBeam), 1);
       projector.rotation.y = Number.isFinite(spin) ? spin % (Math.PI * 2) : 0;
     },
     writeShard(index, age, selection) {

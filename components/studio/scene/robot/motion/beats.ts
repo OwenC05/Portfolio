@@ -107,7 +107,7 @@ export const BEATS: Readonly<Record<Beat, readonly BeatStep[]>> = {
     { at: 0.86, channel: C.shrug, target: 0 },
   ],
   goodbye: [
-    { at: 0, channel: C.smile, target: -0.14 },
+    { at: 0, channel: C.smile, target: -0.06 },
     { at: 0.04, channel: C.bow, target: 1 },
     { at: 0.06, channel: C.nod, impulse: 0.9 },
     { at: 0.5, channel: C.bow, target: 0 },

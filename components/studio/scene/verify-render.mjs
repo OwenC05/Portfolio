@@ -46,6 +46,7 @@ function trackedPipeline() {
     WebGLRenderTarget: tracked(THREE.WebGLRenderTarget),
     DepthTexture: tracked(THREE.DepthTexture),
     ShaderMaterial: tracked(THREE.ShaderMaterial),
+    MeshBasicMaterial: tracked(THREE.MeshBasicMaterial),
     BufferGeometry: tracked(THREE.BufferGeometry),
   };
   const errors = [];
@@ -72,6 +73,7 @@ function stubRenderer(options = {}) {
     render(scene, camera) {
       const pass = { scene: scene.isScene === true, mask: camera.isPerspectiveCamera ? camera.layers.mask : 0, target: this.target,
         material: scene.isScene ? null : scene.material, composite: scene.isScene ? scene.getObjectByName('StudioRoomComposite') ?? null : null,
+        displays: scene.isScene ? [...(scene.getObjectByName('StudioDisplayMask')?.children ?? [])] : null,
         exposure: this.toneMappingExposure };
       this.passes.push(pass);
       options.onRender?.(pass, this);
@@ -238,6 +240,74 @@ test('scene-pass errors stay with the caller (robot retry) and never leave the c
   pipeline.render({ ...request, roomDirty: true });
   assert.equal(pipeline.path, 'post');
   pipeline.dispose();
+});
+
+test('display-referred meshes (opaque, toneMapped: false) keep their authored colour on the post path', () => {
+  const { module, created, disposed } = trackedPipeline();
+  let failRoom = false;
+  const renderer = stubRenderer({ onRender(pass) { if (failRoom && pass.scene && pass.mask === 1) throw new Error('room draw'); } });
+  const pipeline = module.createRenderPipeline(renderer);
+  pipeline.setSize(640, 480, 1);
+  const request = frame();
+  const plane = new THREE.PlaneGeometry(1, 1);
+  const add = (name, material, configure = () => {}) => {
+    const mesh = new THREE.Mesh(plane, material);
+    mesh.name = name;
+    configure(mesh);
+    request.scene.add(mesh);
+    return mesh;
+  };
+  const screen = add('screen', new THREE.MeshBasicMaterial({ toneMapped: false, side: THREE.DoubleSide }), (mesh) => mesh.position.set(0, 1, -2));
+  const border = add('border', new THREE.MeshBasicMaterial({ toneMapped: false }));
+  add('lit wall', new THREE.MeshStandardMaterial());
+  add('decal', new THREE.MeshBasicMaterial({ toneMapped: false, transparent: true, opacity: 0.75 }));
+  add('hidden screen', new THREE.MeshBasicMaterial({ toneMapped: false }), (mesh) => { mesh.visible = false; });
+  add('switched-off screen', new THREE.MeshBasicMaterial({ toneMapped: false, visible: false }));
+  add('multi', [new THREE.MeshBasicMaterial({ toneMapped: false })]);
+  add('additive', new THREE.MeshBasicMaterial({ toneMapped: false, blending: THREE.AdditiveBlending }));
+  const card = add('live card', new THREE.MeshBasicMaterial({ toneMapped: false }), (mesh) => mesh.layers.set(1));
+  request.scene.updateMatrixWorld(true);
+
+  pipeline.render(request);
+  const [room, , live] = renderer.passes;
+  assert.deepEqual([room.mask, live.mask], [1, 2]);
+  const proxyOf = (pass, mesh) => pass.displays.find((proxy) => proxy.geometry === mesh.geometry && proxy.matrixWorld === mesh.matrixWorld);
+  assert.equal(room.displays.length, 2, 'only visible, opaque, single-material, normally blended room meshes are marked');
+  const screenProxy = proxyOf(room, screen);
+  assert.ok(screenProxy && proxyOf(room, border), 'proxies share the geometry and the world matrix by reference');
+  assert.equal(screenProxy.matrixWorldAutoUpdate, false, 'a proxy never writes the shared world matrix');
+  assert.equal(screenProxy.renderOrder, 1e9, 'drawn after the opaque room');
+  assert.equal(screenProxy.layers.mask, screen.layers.mask);
+  const mask = screenProxy.material;
+  assert.equal(mask.side, THREE.DoubleSide, 'same faces as the original');
+  assert.equal(proxyOf(room, border).material.side, THREE.FrontSide);
+  assert.deepEqual([mask.depthWrite, mask.depthFunc, mask.polygonOffset, mask.polygonOffsetFactor < 0], [false, THREE.LessEqualDepth, true, true]);
+  assert.deepEqual([mask.blending, mask.blendSrc, mask.blendDst, mask.blendSrcAlpha, mask.blendDstAlpha],
+    [THREE.CustomBlending, THREE.ZeroFactor, THREE.OneFactor, THREE.ZeroFactor, THREE.ZeroFactor], 'colour as drawn, alpha 0');
+  assert.deepEqual(live.displays.map((proxy) => proxy.geometry === card.geometry && proxy.matrixWorld === card.matrixWorld), [true],
+    'the live pass marks its own display meshes, and never the composite');
+  assert.equal(request.scene.getObjectByName('StudioDisplayMask'), undefined, 'proxies leave the scene after each pass');
+  assert.equal(request.scene.getObjectByName('StudioDisplayMaskProxy'), undefined);
+
+  const grade = renderer.passes.at(-1).material;
+  assert.match(grade.fragmentShader, /mix\(display, gl_FragColor\.rgb, clamp\(scene\.a, 0\.0, 1\.0\)\)/, 'alpha 0 skips the filmic curve');
+  assert.ok(grade.fragmentShader.indexOf('mix(display') > grade.fragmentShader.indexOf('<tonemapping_fragment>')
+    && grade.fragmentShader.indexOf('mix(display') < grade.fragmentShader.indexOf('<colorspace_fragment>'), 'and both share the sRGB output');
+
+  renderer.passes.length = 0;
+  pipeline.render({ ...request, roomDirty: true });
+  assert.equal(proxyOf(renderer.passes[0], screen), screenProxy, 'proxies are reused between room renders');
+  failRoom = true;
+  assert.throws(() => pipeline.render({ ...request, roomDirty: true }), /room draw/);
+  assert.equal(request.scene.getObjectByName('StudioDisplayMask'), undefined, 'and removed when a scene pass throws');
+  assert.equal(request.camera.layers.mask, 3);
+  failRoom = false;
+
+  const masks = created.filter((object) => object.isMeshBasicMaterial);
+  assert.equal(masks.length, 2, 'one mask material per side in use');
+  pipeline.dispose();
+  assert.deepEqual(masks.filter((material) => !disposed.has(material)), [], 'mask materials are released with the pipeline');
+  assert.equal(request.scene.children.length, 9, 'only the caller\'s meshes remain');
 });
 
 test('framing: solveFraming places a point exactly at the requested screen position for any eye, FOV and aspect', () => {

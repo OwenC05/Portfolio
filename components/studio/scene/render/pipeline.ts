@@ -141,7 +141,8 @@ void main() {
 }`;
 
 // Bloom, vignette, filmic curve and sRGB output come from the renderer's own chunks, so the
-// tone mapping and colour space match the direct path exactly. Grain is static in screen space.
+// tone mapping and colour space match the direct path exactly. Alpha 0 marks display-referred
+// pixels (see markDisplays), which skip the curve as they do on the direct path. Grain is static.
 const GRADE_FRAGMENT = /* glsl */`
 uniform sampler2D tScene;
 uniform sampler2D tBloom;
@@ -156,12 +157,15 @@ float hash(vec2 p) {
   return fract((q.x + q.y) * q.z);
 }
 void main() {
-  vec3 color = texture2D(tScene, vUv).rgb + texture2D(tBloom, vUv).rgb * bloomStrength;
+  vec4 scene = texture2D(tScene, vUv);
+  vec3 color = scene.rgb + texture2D(tBloom, vUv).rgb * bloomStrength;
   vec2 offset = (vUv - 0.5) * vec2(aspect, 1.0);
   float distanceFromCentre = length(offset) / length(vec2(aspect, 1.0) * 0.5);
   color *= 1.0 - vignette.x * smoothstep(vignette.y, vignette.y + vignette.z, distanceFromCentre);
   gl_FragColor = vec4(max(color, vec3(0.0)), 1.0);
+  vec3 display = min(gl_FragColor.rgb, vec3(1.0));
   #include <tonemapping_fragment>
+  gl_FragColor.rgb = mix(display, gl_FragColor.rgb, clamp(scene.a, 0.0, 1.0));
   #include <colorspace_fragment>
   gl_FragColor.rgb += (hash(gl_FragCoord.xy) - 0.5) * grain;
 }`;
@@ -245,8 +249,72 @@ export function createRenderPipeline(renderer: THREE.WebGLRenderer): RenderPipel
     composite.renderOrder = -1e9;
     composite.layers.set(LIVE_LAYER);
     composite.matrixAutoUpdate = false;
+    const displayGroup = new THREE.Group();
+    displayGroup.name = 'StudioDisplayMask';
+    displayGroup.matrixAutoUpdate = false;
+    displayGroup.matrixWorldAutoUpdate = false;
     const quad = new FullScreenQuad();
-    return { frameTarget, cache, down, up, copy, prefilter, downsample, upsample, grade, composite, compositeGeometry, compositeMaterial, quad };
+    return {
+      frameTarget, cache, down, up, copy, prefilter, downsample, upsample, grade, composite, compositeGeometry, compositeMaterial, quad,
+      displayGroup, displayMasks: new Map<THREE.Side, THREE.MeshBasicMaterial>(), displayProxies: new WeakMap<THREE.Mesh, THREE.Mesh>(),
+    };
+  }
+
+  /** Leaves colour as drawn and sets alpha to 0 where the display mesh is the visible surface. */
+  function displayMask(side: THREE.Side) {
+    const p = post!;
+    let material = p.displayMasks.get(side);
+    if (!material) {
+      material = new THREE.MeshBasicMaterial({
+        side, toneMapped: false, depthWrite: false, depthFunc: THREE.LessEqualDepth,
+        polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+        blending: THREE.CustomBlending,
+        blendEquation: THREE.AddEquation, blendSrc: THREE.ZeroFactor, blendDst: THREE.OneFactor,
+        blendEquationAlpha: THREE.AddEquation, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.ZeroFactor,
+      });
+      p.displayMasks.set(side, material);
+    }
+    return material;
+  }
+
+  /**
+   * Opaque materials with toneMapped: false hold display-referred colour (the screens, their
+   * borders, the window view). The direct path leaves them out of the filmic curve; the post chain
+   * tone-maps the whole frame, so before a scene pass every such mesh the camera can see gets a
+   * proxy, drawn after the opaque pass with the mesh's own geometry and world matrix, that marks
+   * its visible pixels with alpha 0 for the grade. Transparent ones (decals on room surfaces)
+   * stay on the curve, as do instanced and skinned meshes. The proxies join the scene for that
+   * pass only, like the composite.
+   */
+  function markDisplays(scene: THREE.Scene, camera: THREE.Camera) {
+    const p = post!;
+    const group = p.displayGroup;
+    group.clear();
+    scene.traverseVisible((object) => {
+      const mesh = object as THREE.Mesh;
+      if (!mesh.isMesh || (mesh as THREE.InstancedMesh).isInstancedMesh || (mesh as THREE.SkinnedMesh).isSkinnedMesh) return;
+      if (!mesh.layers.test(camera.layers)) return;
+      const material = mesh.material;
+      if (Array.isArray(material) || material.toneMapped || material.transparent || !material.visible || !material.colorWrite
+        || material.blending !== THREE.NormalBlending) return;
+      let proxy = p.displayProxies.get(mesh);
+      if (!proxy) {
+        proxy = new THREE.Mesh();
+        proxy.name = 'StudioDisplayMaskProxy';
+        proxy.matrixAutoUpdate = false;
+        // Shares the mesh's world matrix by reference, so it must never write to it.
+        proxy.matrixWorldAutoUpdate = false;
+        proxy.renderOrder = 1e9;
+        p.displayProxies.set(mesh, proxy);
+      }
+      proxy.matrixWorld = mesh.matrixWorld;
+      proxy.geometry = mesh.geometry;
+      proxy.material = displayMask(material.side);
+      proxy.frustumCulled = mesh.frustumCulled;
+      proxy.layers.mask = mesh.layers.mask;
+      group.add(proxy);
+    });
+    if (group.children.length > 0) scene.add(group);
   }
 
   function releasePost() {
@@ -256,11 +324,14 @@ export function createRenderPipeline(renderer: THREE.WebGLRenderer): RenderPipel
     if (!owned) return;
     const release = (dispose: () => void) => { try { dispose(); } catch { /* Continue independent releases. */ } };
     release(() => owned.composite.removeFromParent());
+    release(() => owned.displayGroup.removeFromParent());
+    release(() => owned.displayGroup.clear());
     for (const target of [owned.frameTarget, owned.cache, ...owned.down, ...owned.up]) {
       release(() => target.depthTexture?.dispose());
       release(() => target.dispose());
     }
-    for (const material of [owned.copy, owned.prefilter, owned.downsample, owned.upsample, owned.grade, owned.compositeMaterial]) release(() => material.dispose());
+    for (const material of [owned.copy, owned.prefilter, owned.downsample, owned.upsample, owned.grade, owned.compositeMaterial,
+      ...Array.from(owned.displayMasks.values())]) release(() => material.dispose());
     release(() => owned.compositeGeometry.dispose());
     release(() => owned.quad.dispose());
   }
@@ -355,8 +426,10 @@ export function createRenderPipeline(renderer: THREE.WebGLRenderer): RenderPipel
       if (frame.roomDirty || !cacheValid) {
         p.frameTarget.resolveDepthBuffer = true;
         camera.layers.set(ROOM_LAYER);
+        markDisplays(scene, camera);
         renderer.setRenderTarget(p.frameTarget);
         renderer.render(scene, camera);
+        p.displayGroup.removeFromParent();
         if (disposed || !post) return;
         try {
           p.copy.uniforms.tColor.value = p.frameTarget.texture;
@@ -379,12 +452,14 @@ export function createRenderPipeline(renderer: THREE.WebGLRenderer): RenderPipel
         (uniforms.contactShape.value as THREE.Vector2).set(contact.strength, LOOK.contactShadow.band);
       } else (uniforms.contactShape.value as THREE.Vector2).set(0, LOOK.contactShadow.band);
       camera.layers.set(LIVE_LAYER);
+      markDisplays(scene, camera);
       scene.add(p.composite);
       renderer.setRenderTarget(p.frameTarget);
       renderer.render(scene, camera);
       if (disposed || !post) return;
     } finally {
       p.composite.removeFromParent();
+      p.displayGroup.removeFromParent();
       camera.layers.mask = mask;
     }
     try {

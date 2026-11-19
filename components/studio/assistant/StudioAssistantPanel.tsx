@@ -213,8 +213,8 @@ export default function StudioAssistantPanel({
   const stageRef = useRef<HTMLDivElement>(null)
   const ownField = useRef<HTMLTextAreaElement>(null)
   const field = inputRef ?? ownField
-  // Set when Cancel takes focus and cleared when anything else in Ask does,
-  // so focus can move to the field if Cancel disappears while focused.
+  // True while Cancel has focus, so focus can move to the field when Cancel
+  // disappears at the end of a search.
   const cancelFocused = useRef(false)
   const { run, result } = snapshot
   const selected = run.selectedKey
@@ -431,7 +431,8 @@ export default function StudioAssistantPanel({
       data-passage-open={selected !== null}
       onKeyDown={onStageKeyDown}
       onFocus={(event) => {
-        if (event.target !== event.currentTarget) cancelFocused.current = false
+        const target = event.target as HTMLElement | null
+        cancelFocused.current = !!target?.hasAttribute?.('data-holo-cancel')
       }}
     >
       <HoloBoundary fallback={null}>
@@ -599,10 +600,8 @@ export default function StudioAssistantPanel({
               <button
                 type="button"
                 className={styles.cancel}
+                data-holo-cancel=""
                 onClick={onCancel}
-                onFocus={() => {
-                  cancelFocused.current = true
-                }}
               >
                 Cancel
               </button>

@@ -396,10 +396,12 @@ function mount(t, options = {}) {
     if (props.assistantEntry)
       props.assistantEntry.props.buttonRef.current = element('ask-entry')
     if (props.assistantContent)
-      props.assistantContent.props.headingRef.current = element(
-        props.assistantContent.props.headingId,
+      props.assistantContent.props.inputRef.current = element(
+        'studio-ask-question',
         true
       )
+    if (props.sceneViewportRef)
+      props.sceneViewportRef.current = element('scene-viewport')
     if (props.projectContent)
       element(
         `panel-project-${props.projectContent.props.project.id}-heading`,
@@ -576,7 +578,7 @@ test('G4: one actual request owner supplies the identical current snapshot to HT
   assert.equal(m.owners[0].generationEnabled, false)
   assert.equal(m.props.enhanced, true)
   m.open()
-  assert.equal(m.document.activeElement.id, 'studio-ask-heading')
+  assert.equal(m.document.activeElement.id, 'studio-ask-question')
   const request = await receive(m)
   assert.equal(m.requests.length, 1)
   assert.equal(request.endpoint, '/api/assistant')
@@ -974,7 +976,7 @@ test('G4: Ask owns its close focus even when opened with another room control fo
   const m = mount(t, { nativeFocusRestore: true })
   m.elements.get('studio-projects').focus()
   m.open()
-  assert.equal(m.document.activeElement.id, 'studio-ask-heading')
+  assert.equal(m.document.activeElement.id, 'studio-ask-question')
   m.focusLog.length = 0
   m.props.onRequestClose()
   m.flush()
@@ -982,4 +984,34 @@ test('G4: Ask owns its close focus even when opened with another room control fo
     m.focusLog.map((f) => f.id),
     ['ask-entry']
   )
+})
+
+test('hologram: one anchor channel feeds scene and Ask; Ask closes itself and the room steps back', (t) => {
+  const m = mount(t)
+  const channel = m.scene.assistantAnchors
+  assert.equal(typeof channel?.subscribe, 'function')
+  assert.equal(typeof channel?.publish, 'function')
+  assert.equal(m.props.assistantOpen, false)
+  m.open()
+  // The same mount-stable channel reaches the overlay, measured against the
+  // viewport the Shell binds, and survives later commits.
+  assert.equal(m.panel.anchors, channel)
+  assert.equal(m.panel.sceneHostRef, m.props.sceneViewportRef)
+  assert.equal(m.props.sceneViewportRef.current.id, 'scene-viewport')
+  assert.equal(m.panel.sceneReady, false)
+  m.scene.onStatusChange('ready')
+  m.flush()
+  assert.equal(m.panel.sceneReady, true)
+  assert.equal(m.scene.assistantAnchors, channel)
+  assert.equal(m.panel.anchors, channel)
+  assert.equal(m.panel.reducedMotion, false)
+  assert.equal(m.props.assistantOpen, true)
+  assert.equal(m.props.dialogVariant, 'assistant')
+  assert.equal(m.document.activeElement.id, 'studio-ask-question')
+  m.panel.onClose()
+  m.flush()
+  assert.equal(m.dialog.open, false)
+  assert.equal(m.props.assistantOpen, false)
+  assert.equal(m.document.activeElement.id, 'ask-entry')
+  assert.equal(m.scene.assistantAnchors, channel)
 })

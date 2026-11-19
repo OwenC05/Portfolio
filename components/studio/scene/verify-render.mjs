@@ -1,0 +1,293 @@
+// CPU-only checks for the render pipeline and assistant framing. No WebGL context: the pipeline
+// runs against a renderer stub that records each pass, and every GPU resource it allocates is
+// tracked so release on fallback and disposal can be proven.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import vm from 'node:vm';
+import ts from 'typescript';
+import * as THREE from 'three';
+import * as passModule from 'three/addons/postprocessing/Pass.js';
+
+function loadTs(path, modules, globals = {}) {
+  const source = readFileSync(new URL(path, import.meta.url), 'utf8');
+  const { outputText } = ts.transpileModule(source, {
+    compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS },
+  });
+  const exports = {};
+  vm.runInNewContext(outputText, {
+    exports,
+    require(name) {
+      assert.ok(name in modules, `Unexpected import: ${name}`);
+      return modules[name];
+    },
+    ...globals,
+  }, { filename: path });
+  return exports;
+}
+
+const { LOOK } = loadTs('./render/look.ts', {});
+const framing = loadTs('./render/framing.ts', { three: THREE });
+const { STUDIO_VIEW, ASSISTANT_VIEW } = loadTs('./view-config.ts', {});
+
+/** Loads the pipeline against a THREE whose GPU-backed classes record creation and disposal. */
+function trackedPipeline() {
+  const created = [];
+  const disposed = new Set();
+  const tracked = (Base) => class extends Base {
+    constructor(...args) {
+      super(...args);
+      created.push(this);
+      this.addEventListener('dispose', () => disposed.add(this));
+    }
+  };
+  const three = {
+    ...THREE,
+    WebGLRenderTarget: tracked(THREE.WebGLRenderTarget),
+    DepthTexture: tracked(THREE.DepthTexture),
+    ShaderMaterial: tracked(THREE.ShaderMaterial),
+    BufferGeometry: tracked(THREE.BufferGeometry),
+  };
+  const errors = [];
+  const module = loadTs('./render/pipeline.ts', { three, 'three/addons/postprocessing/Pass.js': passModule, './look': { LOOK } },
+    { console: { error: (...args) => errors.push(args) } });
+  return { module, created, disposed, errors };
+}
+
+function stubRenderer(options = {}) {
+  const renderer = {
+    passes: [],
+    target: null,
+    toneMappingExposure: 1,
+    capabilities: { isWebGL2: true, maxSamples: options.maxSamples ?? 4 },
+    extensions: { has: (name) => (options.extensions ?? ['EXT_color_buffer_float']).includes(name) },
+    debug: { checkShaderErrors: true, onShaderError: options.previousShaderError ?? null },
+    setRenderTarget(target) { this.target = target; },
+    getRenderTarget() { return this.target; },
+    getContext() {
+      return { FRAMEBUFFER: 1, FRAMEBUFFER_COMPLETE: 2, NO_ERROR: 0,
+        checkFramebufferStatus: () => options.incomplete ? 3 : 2, getError: () => options.glError ?? 0,
+        getProgramInfoLog: () => 'program', getShaderInfoLog: () => 'shader' };
+    },
+    render(scene, camera) {
+      const pass = { scene: scene.isScene === true, mask: camera.isPerspectiveCamera ? camera.layers.mask : 0, target: this.target,
+        material: scene.isScene ? null : scene.material, composite: scene.isScene ? scene.getObjectByName('StudioRoomComposite') ?? null : null,
+        exposure: this.toneMappingExposure };
+      this.passes.push(pass);
+      options.onRender?.(pass, this);
+    },
+  };
+  return renderer;
+}
+
+function frame(overrides = {}) {
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(50, 1.6, 0.1, 30);
+  camera.layers.mask = 3;
+  camera.updateMatrixWorld(true);
+  return { scene, camera, roomDirty: true, dim: 1, contact: null, ...overrides };
+}
+
+const levels = LOOK.bloom.levels;
+
+test('post frames: room into the multisampled target, copy into the cache, live layer over it, bloom, then a tone-mapped grade', () => {
+  const { module, created } = trackedPipeline();
+  const renderer = stubRenderer();
+  const pipeline = module.createRenderPipeline(renderer);
+  assert.deepEqual([pipeline.path, pipeline.fallback], ['post', '']);
+  pipeline.setSize(1440, 900, 1.5);
+  const targets = created.filter((object) => object.isWebGLRenderTarget);
+  assert.equal(targets.length, 2 + levels + levels - 1, 'one MSAA target, one cache, the bloom chain');
+  const [frameTarget, cache] = targets;
+  assert.equal(frameTarget.samples, Math.min(LOOK.samples, 4));
+  assert.equal(cache.samples, 0, 'only one set of multisampled buffers exists');
+  for (const target of [frameTarget, cache]) {
+    assert.deepEqual([target.width, target.height], [2160, 1350], 'drawing buffer is floor(css x dpr)');
+    assert.equal(target.texture.type, THREE.HalfFloatType);
+    assert.ok(target.depthTexture?.isDepthTexture, 'room depth is kept as a texture');
+  }
+  assert.deepEqual(targets.slice(2, 2 + levels).map((target) => target.width), Array.from({ length: levels }, (_, i) => 2160 >> (i + 1)));
+
+  const request = frame({ dim: 0.55, contact: { x: 1, y: 2, z: 3, radius: 0.4, strength: 0.3 } });
+  pipeline.render(request);
+  const passes = renderer.passes;
+  assert.equal(passes.length, 3 + levels + levels - 1 + 1);
+  assert.deepEqual([passes[0].scene, passes[0].mask, passes[0].target], [true, 1, frameTarget], 'room layer into the MSAA target');
+  assert.equal(passes[0].composite, null);
+  assert.equal(frameTarget.resolveDepthBuffer, false, 'only the room frame resolves depth');
+  assert.equal(passes[1].target, cache);
+  assert.match(passes[1].material.fragmentShader, /gl_FragDepth/, 'the copy restores depth too');
+  assert.deepEqual([passes[2].scene, passes[2].mask, passes[2].target], [true, 2, frameTarget], 'live layer over the restored room');
+  const composite = passes[2].composite;
+  assert.ok(composite, 'the composite draws in the live pass');
+  assert.equal(composite.renderOrder, -1e9);
+  assert.equal(composite.layers.mask, 2);
+  assert.equal(composite.frustumCulled, false);
+  assert.equal(request.scene.children.includes(composite), false, 'and leaves the scene afterwards');
+  const uniforms = composite.material.uniforms;
+  assert.equal(uniforms.dim.value, 0.55);
+  assert.equal(uniforms.tColor.value, cache.texture);
+  assert.equal(uniforms.tDepth.value, cache.depthTexture);
+  assert.deepEqual(uniforms.contact.value.toArray(), [1, 2, 3, 0.4]);
+  assert.deepEqual(uniforms.contactShape.value.toArray(), [0.3, LOOK.contactShadow.band]);
+  const grade = passes.at(-1);
+  assert.equal(grade.target, null, 'the grade draws to the canvas');
+  assert.equal(grade.material.toneMapped, true, 'renderer tone mapping, exposure and sRGB apply to the grade');
+  assert.equal(grade.exposure, LOOK.exposure);
+  assert.ok(passes.slice(3, -1).every((pass) => pass.material.toneMapped === false), 'bloom stays linear HDR');
+  assert.equal(request.camera.layers.mask, 3, 'camera layers restored for picking');
+  assert.equal(pipeline.roomRenders, 1);
+
+  renderer.passes.length = 0;
+  pipeline.render({ ...request, roomDirty: false, contact: null, dim: 1 });
+  assert.equal(renderer.passes.filter((pass) => pass.scene).length, 1, 'a clean cache draws the live layer only');
+  assert.equal(renderer.passes[0].mask, 2);
+  assert.equal(uniforms.contactShape.value.x, 0, 'no robot, no contact shadow');
+  assert.equal(pipeline.roomRenders, 1);
+  pipeline.setSize(390, 844, 1.5);
+  renderer.passes.length = 0;
+  pipeline.render({ ...request, roomDirty: false });
+  assert.equal(renderer.passes[0].mask, 1, 'a resize invalidates the cache even when the caller says clean');
+  assert.equal(pipeline.roomRenders, 2);
+  pipeline.dispose();
+});
+
+test('every pipeline resource is released on dispose and on fallback; the shader hook is restored', () => {
+  const previousShaderError = () => {};
+  for (const ending of ['dispose', 'fallback']) {
+    const { module, created, disposed } = trackedPipeline();
+    let fail = false;
+    const renderer = stubRenderer({ previousShaderError, onRender(pass) { if (fail && !pass.scene) throw new Error('post pass'); } });
+    const pipeline = module.createRenderPipeline(renderer);
+    pipeline.setSize(800, 600, 1);
+    const request = frame();
+    pipeline.render(request);
+    assert.notEqual(renderer.debug.onShaderError, previousShaderError, 'the pipeline watches for shader link failures');
+    if (ending === 'fallback') {
+      fail = true;
+      pipeline.render({ ...request, roomDirty: false });
+      assert.deepEqual([pipeline.path, pipeline.fallback], ['direct', 'post']);
+      const last = renderer.passes.at(-1);
+      assert.deepEqual([last.scene, last.mask, last.target], [true, 3, null], 'the failing frame is drawn directly');
+    }
+    pipeline.dispose();
+    assert.ok(created.length > 0);
+    assert.deepEqual(created.filter((object) => !disposed.has(object)), [], `${ending}: nothing left allocated`);
+    assert.equal(new Set(created).size, disposed.size);
+    assert.equal(renderer.debug.onShaderError, previousShaderError);
+    assert.equal(request.scene.children.length, 0);
+    assert.doesNotThrow(() => pipeline.dispose());
+    renderer.passes.length = 0;
+    pipeline.render(request);
+    assert.equal(renderer.passes.length, 0, 'a disposed pipeline draws nothing');
+  }
+});
+
+test('fallback reasons: missing half float or MSAA, incomplete targets, shader link failure and GL errors', () => {
+  const cases = [
+    [{ extensions: [] }, 'no-half-float', 0],
+    [{ extensions: ['EXT_color_buffer_half_float'] }, '', 0],
+    [{ maxSamples: 1 }, 'no-msaa', 0],
+    [{ incomplete: true }, 'setup', 0],
+    [{ glError: 0x0502 }, 'gl-error', 1],
+  ];
+  for (const [options, reason, roomPasses] of cases) {
+    const { module, created, disposed } = trackedPipeline();
+    const renderer = stubRenderer(options);
+    const pipeline = module.createRenderPipeline(renderer);
+    pipeline.setSize(640, 480, 1);
+    pipeline.render(frame({ dim: 0.5 }));
+    assert.equal(pipeline.fallback, reason, JSON.stringify(options));
+    if (!reason) { pipeline.dispose(); continue; }
+    assert.equal(pipeline.path, 'direct');
+    const last = renderer.passes.at(-1);
+    assert.deepEqual([last.scene, last.mask, last.target], [true, 3, null], `${reason}: the room is drawn directly in the same frame`);
+    assert.equal(last.exposure, LOOK.exposure * 0.5, `${reason}: direct dim uses exposure`);
+    assert.equal(renderer.passes.filter((pass) => pass.scene && pass.mask === 1).length, roomPasses);
+    assert.equal(created.filter((object) => !disposed.has(object)).length, 0, `${reason}: post resources released at once`);
+    pipeline.dispose();
+  }
+
+  const { module, errors } = trackedPipeline();
+  const renderer = stubRenderer({
+    onRender(pass, self) { if (pass.scene && pass.mask === 2) self.debug.onShaderError({ getProgramInfoLog: () => 'p', getShaderInfoLog: () => 's' }, {}, {}, {}); },
+  });
+  const pipeline = module.createRenderPipeline(renderer);
+  pipeline.setSize(640, 480, 1);
+  pipeline.render(frame());
+  assert.deepEqual([pipeline.path, pipeline.fallback], ['direct', 'shader']);
+  assert.equal(errors.length, 1, 'the link failure is logged');
+  assert.deepEqual([renderer.passes.at(-1).mask, renderer.passes.at(-1).target], [3, null]);
+  pipeline.dispose();
+});
+
+test('scene-pass errors stay with the caller (robot retry) and never leave the camera on one layer', () => {
+  const { module } = trackedPipeline();
+  let failLive = false;
+  const renderer = stubRenderer({ onRender(pass) { if (failLive && pass.scene && pass.mask === 2) throw new Error('robot draw'); } });
+  const pipeline = module.createRenderPipeline(renderer);
+  pipeline.setSize(640, 480, 1);
+  const request = frame();
+  pipeline.render(request);
+  failLive = true;
+  assert.throws(() => pipeline.render({ ...request, roomDirty: false }), /robot draw/);
+  assert.equal(request.camera.layers.mask, 3);
+  assert.equal(request.scene.children.length, 0, 'the composite is removed even when the live pass throws');
+  assert.equal(pipeline.path, 'post', 'a scene failure is not a post failure');
+  failLive = false;
+  pipeline.render({ ...request, roomDirty: true });
+  assert.equal(pipeline.path, 'post');
+  pipeline.dispose();
+});
+
+test('framing: solveFraming places a point exactly at the requested screen position for any eye, FOV and aspect', () => {
+  const camera = new THREE.PerspectiveCamera();
+  const forward = new THREE.Vector3();
+  const cases = [
+    [STUDIO_VIEW.eye, ASSISTANT_VIEW.focus, 40, 1440 / 900, 0.24, 0.2],
+    [STUDIO_VIEW.eye, ASSISTANT_VIEW.focus, 48, 390 / 844, 0, 0.56],
+    [[0, 0, 0], [3, -1, -4], 70, 0.5, -0.8, 0.9],
+    [[1, 2, 3], [-4, 2.5, 3.2], 30, 2.4, 0.5, -0.5],
+  ];
+  for (const [eye, point, fov, aspect, ndcX, ndcY] of cases) {
+    const solved = framing.solveFraming(eye, point, fov, aspect, ndcX, ndcY);
+    assert.ok(solved, JSON.stringify({ eye, point }));
+    camera.fov = fov; camera.aspect = aspect; camera.updateProjectionMatrix();
+    camera.position.fromArray(eye);
+    camera.lookAt(camera.position.clone().add(framing.forwardFor(solved.yaw, solved.pitch, forward)));
+    camera.updateMatrixWorld(true);
+    const projected = new THREE.Vector3(...point).project(camera);
+    assert.ok(Math.abs(projected.x - ndcX) < 1e-9 && Math.abs(projected.y - ndcY) < 1e-9, `${projected.x}, ${projected.y} vs ${ndcX}, ${ndcY}`);
+  }
+  assert.equal(framing.solveFraming([0, 0, 0], [0, 5, 0], 50, 1, 0, 0), null, 'straight up cannot be framed without roll');
+  assert.equal(framing.solveFraming([0, 0, 0], [0, 0, -1], 0, 1, 0, 0), null);
+});
+
+test('framing: the art-directed views are reachable inside the visitor bounds at both reference sizes', () => {
+  for (const [layout, width, height] of [['desktop', 1440, 900], ['phone', 390, 844]]) {
+    const view = ASSISTANT_VIEW[layout];
+    const solved = framing.solveFraming(STUDIO_VIEW.eye, ASSISTANT_VIEW.focus, view.fov, width / height, view.headX * 2 - 1, 1 - view.headY * 2);
+    assert.ok(solved, layout);
+    assert.ok(solved.yaw >= STUDIO_VIEW.yawBounds[0] && solved.yaw <= STUDIO_VIEW.yawBounds[1], `${layout} yaw ${solved.yaw} within bounds`);
+    assert.ok(solved.pitch >= STUDIO_VIEW.pitchBounds[0] && solved.pitch <= STUDIO_VIEW.pitchBounds[1], `${layout} pitch ${solved.pitch} within bounds`);
+  }
+  assert.deepEqual(framing.forwardFor(90, 0, new THREE.Vector3()).toArray().map((value) => Math.round(value * 1e9) / 1e9 + 0), [1, 0, 0], '+yaw looks +X');
+  assert.equal(framing.easeInOut(0), 0); assert.equal(framing.easeInOut(1), 1); assert.equal(framing.easeInOut(0.5), 0.5);
+  assert.equal(framing.easeInOut(-1), 0); assert.equal(framing.easeInOut(2), 1);
+  for (let t = 0; t < 1; t += 0.05) assert.ok(framing.easeInOut(t + 0.05) >= framing.easeInOut(t), 'monotonic');
+});
+
+test('LOOK keeps every tunable in one object with values inside their documented ranges', () => {
+  assert.ok(['aces', 'agx'].includes(LOOK.toneMapping));
+  assert.ok(LOOK.exposure > 0);
+  assert.ok(LOOK.bloom.threshold >= 1, 'bloom starts at linear 1.0 or above: only emissives and practicals glow');
+  assert.ok(LOOK.bloom.strength >= 0 && LOOK.bloom.radius >= 0 && LOOK.bloom.radius <= 1 && LOOK.bloom.levels >= 1);
+  assert.ok(LOOK.vignette.strength >= 0 && LOOK.vignette.strength <= 1);
+  assert.ok(LOOK.grain >= 0 && LOOK.grain < 0.05, 'grain stays subtle');
+  assert.ok(LOOK.dim > 0 && LOOK.dim <= 1);
+  assert.ok(LOOK.transitions.assistantMs > 0);
+  assert.ok(LOOK.contactShadow.fadeHeight > 0 && LOOK.contactShadow.strength <= 1);
+  assert.ok(LOOK.samples >= 2);
+  const pipelineSource = readFileSync(new URL('./render/pipeline.ts', import.meta.url), 'utf8');
+  assert.doesNotMatch(pipelineSource, /\btime\b|uTime|performance\.now|Date\.now/i, 'no animated uniform: grain and vignette never shimmer');
+});

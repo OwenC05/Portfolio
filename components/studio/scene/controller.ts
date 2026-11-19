@@ -205,8 +205,10 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
     if (rect.width <= 0 || rect.height <= 0) return;
     // Values exceed +/-1 outside the canvas; the presentation clamps.
     robot.setPointer({ x: ((event.clientX - rect.left) / rect.width) * 2 - 1, y: 1 - ((event.clientY - rect.top) / rect.height) * 2 });
-    // Gaze follows the pointer at the display rate, not the idle rate.
+    // Gaze follows the pointer at the display rate, not the idle rate. A settled robot gets one
+    // frame to take the new target; advance() decides whether the loop continues.
     beatPending = true;
+    if (!animating) invalidate();
   }
 
   function pointerExit(event: PointerEvent) {

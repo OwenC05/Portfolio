@@ -186,6 +186,85 @@ export function duskTexture(resources: SceneResources) {
   });
 }
 
+/** Night window for the pilot room: a deep navy sky, a dark roofline and a few lit windows. */
+export function nightWindowTexture(resources: SceneResources) {
+  return canvasTexture(resources, 256, 256, (ctx) => {
+    const random = seeded(89);
+    const sky = ctx.createLinearGradient(0, 0, 0, 256);
+    sky.addColorStop(0, '#070b13');
+    sky.addColorStop(0.55, '#0f1827');
+    sky.addColorStop(0.84, '#1a2234');
+    sky.addColorStop(1, '#2b2a36');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, 256, 256);
+    let x = 0;
+    while (x < 256) {
+      const width = 16 + random() * 34;
+      const height = 26 + random() * 52;
+      ctx.fillStyle = '#05080d';
+      ctx.fillRect(x, 256 - height, width + 1, height);
+      for (let light = 0; light < 3; light++) {
+        if (random() < 0.6) continue;
+        ctx.fillStyle = random() < 0.75 ? 'rgba(255,184,104,.72)' : 'rgba(170,200,232,.55)';
+        ctx.fillRect(x + 3 + random() * (width - 8), 256 - height + 5 + random() * (height - 12), 3, 4);
+      }
+      x += width;
+    }
+  });
+}
+
+/**
+ * Linear intensity mask for additive light cards: white on black, so additive blending adds
+ * exactly `colour × mask` and fully black texels add nothing whatever the alpha handling.
+ */
+function maskTexture(resources: SceneResources, width: number, height: number, draw: (ctx: CanvasRenderingContext2D) => void) {
+  const texture = canvasTexture(resources, width, height, (ctx) => {
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, width, height);
+    draw(ctx);
+  });
+  texture.colorSpace = THREE.NoColorSpace;
+  return texture;
+}
+
+/** Soft round falloff: a practical's halo on its wall and the haze hanging in front of it. */
+export function glowTexture(resources: SceneResources) {
+  return maskTexture(resources, 128, 128, (ctx) => {
+    const glow = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+    for (const [stop, value] of [[0, 1], [0.15, 0.72], [0.35, 0.34], [0.6, 0.11], [0.85, 0.025], [1, 0]] as const) {
+      glow.addColorStop(stop, `rgba(255,255,255,${value})`);
+    }
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, 128, 128);
+  });
+}
+
+/**
+ * Wash from a linear source along the top edge: a plateau across most of the width that
+ * fades down and out at the ends. Turned and flipped, it serves under the shelf strip, up the
+ * wall behind the desk strip, across the desk and as the haze curtain under the ceiling bar.
+ */
+export function washTexture(resources: SceneResources) {
+  return maskTexture(resources, 128, 128, (ctx) => {
+    const fall = ctx.createLinearGradient(0, 0, 0, 128);
+    for (const [stop, value] of [[0, 1], [0.08, 0.76], [0.25, 0.4], [0.5, 0.15], [0.75, 0.04], [1, 0]] as const) {
+      fall.addColorStop(stop, `rgba(255,255,255,${value})`);
+    }
+    ctx.fillStyle = fall;
+    ctx.fillRect(0, 0, 128, 128);
+    // Multiply by the end falloff; black at the sides keeps every edge of the card invisible.
+    ctx.globalCompositeOperation = 'multiply';
+    const ends = ctx.createLinearGradient(0, 0, 128, 0);
+    for (const [stop, value] of [[0, 0], [0.15, 0.55], [0.3, 0.9], [0.5, 1], [0.7, 0.9], [0.85, 0.55], [1, 0]] as const) {
+      const level = Math.round(value * 255);
+      ends.addColorStop(stop, `rgb(${level},${level},${level})`);
+    }
+    ctx.fillStyle = ends;
+    ctx.fillRect(0, 0, 128, 128);
+    ctx.globalCompositeOperation = 'source-over';
+  });
+}
+
 export function contactTexture(resources: SceneResources) {
   return canvasTexture(resources, 128, 128, (ctx) => {
     const gradient = ctx.createRadialGradient(64, 64, 5, 64, 64, 64);
@@ -197,17 +276,29 @@ export function contactTexture(resources: SceneResources) {
   });
 }
 
-/** Original decorative diagrams, not screenshots or claimed project results. */
-export function screenTexture(resources: SceneResources, project: ProjectId | 'studio') {
+/**
+ * Original decorative diagrams, not screenshots or claimed project results. The night tone
+ * lifts the panel to a backlit slate so the screens read as the room's main cool light; type
+ * colours are shared, and the default tone is unchanged for the full-kit room.
+ */
+export function screenTexture(resources: SceneResources, project: ProjectId | 'studio', tone: 'after-hours' | 'night' = 'after-hours') {
   const portrait = project === 'copilot' || project === 'typeforge';
   const width = portrait ? 400 : 768;
   const height = portrait ? 640 : 432;
+  const night = tone === 'night';
   const texture = canvasTexture(resources, width, height, (ctx) => {
-    ctx.fillStyle = '#161e20';
+    if (night) {
+      const panel = ctx.createLinearGradient(0, 0, 0, height);
+      panel.addColorStop(0, '#223142');
+      panel.addColorStop(1, '#18222e');
+      ctx.fillStyle = panel;
+    } else {
+      ctx.fillStyle = '#161e20';
+    }
     ctx.fillRect(0, 0, width, height);
     const glow = ctx.createLinearGradient(0, 0, width, height);
-    glow.addColorStop(0, '#73645130');
-    glow.addColorStop(1, '#19353420');
+    glow.addColorStop(0, night ? '#6f93b826' : '#73645130');
+    glow.addColorStop(1, night ? '#10283818' : '#19353420');
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, width, height);
     ctx.fillStyle = '#e0b982';
@@ -244,7 +335,7 @@ export function screenTexture(resources: SceneResources, project: ProjectId | 's
       ctx.fillStyle = '#ede1cb'; ctx.fillText('Copilot', 30, 154);
       ['01  EVIDENCE', '02  DRAFT', '03  HUMAN REVIEW'].forEach((label, index) => {
         const y = 235 + index * 105;
-        ctx.fillStyle = '#2d3734'; ctx.fillRect(30, y, 340, 78);
+        ctx.fillStyle = night ? '#2b3a49' : '#2d3734'; ctx.fillRect(30, y, 340, 78);
         ctx.fillStyle = '#d9c3a0'; ctx.font = '19px monospace'; ctx.fillText(label, 48, y + 45);
       });
       ctx.fillStyle = '#adb7ab'; ctx.font = '17px monospace'; ctx.fillText('02 / IN DEVELOPMENT', 30, 603);

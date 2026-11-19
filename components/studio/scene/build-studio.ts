@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { SceneResources, makePrimitives, instanceStaticMeshes } from './resources';
 import {
-  contactTexture, duskTexture, fabricTexture, floorTexture, plasterTexture, screenTexture, woodTexture,
+  contactTexture, fabricTexture, floorTexture, glowTexture, nightWindowTexture, plasterTexture, screenTexture, washTexture,
+  woodTexture,
 } from './textures';
 import type { StudioModel, StudioTarget } from './types';
 
@@ -46,7 +47,7 @@ function slabGeometry(width: number, thickness: number, depth: number, corner: n
 /**
  * Runtime response of the imported door and lamp, set on the loader's own material objects
  * (found by profile name, absolute values, so repeating it changes nothing). Authored against
- * the real renderer: one shadow sun, no bounce, no environment map, ACES at exposure 1.2.
+ * the real renderer: one shadow light, no bounce, no environment map, ACES at exposure 1.2.
  */
 function tunePilotMaterials(pilotRoot: THREE.Group) {
   const seen = new Set<THREE.Material>();
@@ -99,14 +100,16 @@ export function createStudio(resources: SceneResources, pilotRoot: THREE.Group |
   const standard = (name: string, colour: number, roughness = 0.65, metalness = 0) =>
     named(name, new THREE.MeshStandardMaterial({ color: colour, roughness, metalness }));
   const timberMap = woodTexture(resources);
+  // Night palette: slate plaster and cool textiles take the blue-black of the shadows, so the
+  // warm practicals and the timber are the only warm notes.
   const m = {
-    wall: named('wall', new THREE.MeshStandardMaterial({ map: plasterTexture(resources), color: 0x454a40, roughness: 0.96 })),
-    ceiling: standard('ceiling', 0x30332d, 0.98),
+    wall: named('wall', new THREE.MeshStandardMaterial({ map: plasterTexture(resources), color: 0x464e5e, roughness: 0.96 })),
+    ceiling: standard('ceiling', 0x262b33, 0.98),
     floor: named('floor', new THREE.MeshStandardMaterial({ map: floorTexture(resources), roughness: 0.72 })),
     timber: named('timber', new THREE.MeshStandardMaterial({ map: timberMap, roughness: 0.56 })),
     darkTimber: named('dark timber', new THREE.MeshStandardMaterial({ map: timberMap, color: 0x8a7663, roughness: 0.7 })),
-    rug: named('rug', new THREE.MeshStandardMaterial({ map: fabricTexture(resources), color: 0x525850, roughness: 1 })),
-    fabric: standard('fabric', 0x454b47, 0.98),
+    rug: named('rug', new THREE.MeshStandardMaterial({ map: fabricTexture(resources), color: 0x474d55, roughness: 1 })),
+    fabric: standard('fabric', 0x3f454d, 0.98),
     seam: standard('seam', 0x727365, 0.97),
     black: standard('black', 0x202725, 0.54),
     rubber: standard('rubber', 0x151a19, 0.98),
@@ -120,13 +123,19 @@ export function createStudio(resources: SceneResources, pilotRoot: THREE.Group |
     yellow: standard('yellow', 0xd8bd83, 0.62),
     leaf: standard('leaf', 0x5d7758, 0.8),
     coffee: standard('coffee', 0x382117, 0.25),
+    // Warm practicals (wall triangles, controller display, tower LED) run above the bloom
+    // threshold of about 1.0 in linear HDR, and tone-map to a hot cream without bloom.
     glow: named('glow', new THREE.MeshStandardMaterial({
-      color: 0xffdb9e, emissive: 0xffae52, emissiveIntensity: 1.1, roughness: 0.6,
+      color: 0xffe2b0, emissive: 0xffb25e, emissiveIntensity: 2.4, roughness: 0.6,
     })),
+    // Unlit emitters, also above the bloom threshold: the cool-neutral ceiling bar and the
+    // warm-led strips. Basic materials cost no lighting and keep their exact colour.
+    bar: named('ceiling bar', new THREE.MeshBasicMaterial({ color: new THREE.Color(0xeef3ff).multiplyScalar(3) })),
+    led: named('led strip', new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffb25e).multiplyScalar(3.2) })),
     shade: named('shade', new THREE.MeshStandardMaterial({
       color: 0xf1e0bd, emissive: 0xffb866, emissiveIntensity: 0.7, roughness: 0.9,
     })),
-    dusk: named('dusk', new THREE.MeshBasicMaterial({ map: duskTexture(resources), toneMapped: false })),
+    dusk: named('night window', new THREE.MeshBasicMaterial({ map: nightWindowTexture(resources), toneMapped: false })),
     frost: named('frost', new THREE.MeshStandardMaterial({
       color: 0xe4ede3, roughness: 0.9, transparent: true, opacity: 0.42,
       depthWrite: false, side: THREE.FrontSide,
@@ -277,10 +286,10 @@ export function createStudio(resources: SceneResources, pilotRoot: THREE.Group |
     p.mesh(door, p.sphere, m.brass, [-0.19, 2.1, -0.55], [0.045, 0.045, 0.045], [0, 0, 0], false);
   }
 
-  // Linear pendant above the keyboard: the visible source of the dominant warm pool.
+  // Linear pendant above the keyboard: the cool-neutral ceiling bar that lights the desk.
   const pendant = group('Linear desk pendant', [-1.6, 4.02, 0.3]);
   fixed(pendant, m.black, [0, 0, 0], [1.9, 0.08, 0.17], true);
-  fixed(pendant, m.glow, [0, -0.045, 0], [1.78, 0.02, 0.1]);
+  fixed(pendant, m.bar, [0, -0.045, 0], [1.78, 0.02, 0.1]);
   for (const x of [-0.8, 0.8]) p.rod(pendant, m.rubber, [x, 0.03, 0], [x, 1.28, 0], 0.008).castShadow = false;
 
   const desk = group('Timber workstation', [-1.35, 0, 0.25]);
@@ -305,7 +314,7 @@ export function createStudio(resources: SceneResources, pilotRoot: THREE.Group |
     block(screen, m.black, [0, 0, -0.005], [width + 0.13, height + 0.13, 0.1], true);
     block(screen, m.metal, [0, -height / 2 - 0.035, 0.047], [width * 0.7, 0.013, 0.012]);
     const face = resources.material(new THREE.MeshBasicMaterial({
-      map: screenTexture(resources, id), toneMapped: false,
+      map: screenTexture(resources, id, 'night'), toneMapped: false,
     }));
     const surface = p.mesh(screen, p.plane, face, [0, 0, 0.054], [width, height, 1], [0, 0, 0], false);
     surface.receiveShadow = false;
@@ -567,33 +576,65 @@ export function createStudio(resources: SceneResources, pilotRoot: THREE.Group |
   }
   contact(scene, [-4.18, 0.118, 0.95], 0.6, 0.8);
 
-  // Neutral-cool ambient separates ivory, rubber and metal; warmth comes from fixtures.
-  scene.add(new THREE.HemisphereLight(0xdcdad0, 0x3a352d, 1.15));
-  // The single shadow caster reads as the ceiling wash from behind the seat's right shoulder,
-  // so the back and left walls catch it while the music corner keeps its own lamp.
-  const key = new THREE.DirectionalLight(0xffd9a8, 2.6);
-  key.position.set(2.4, 7.6, 6.4);
-  key.target.position.set(-0.6, 1.2, -0.5);
-  key.castShadow = true;
-  key.shadow.mapSize.set(2048, 2048);
-  Object.assign(key.shadow.camera, { left: -6, right: 7, top: 4.6, bottom: -5.2, near: 2, far: 15 });
-  key.shadow.camera.updateProjectionMatrix();
-  key.shadow.normalBias = 0.025;
-  key.shadow.bias = -0.0004;
-  scene.add(key, key.target);
+  // Night practicals. Warm-led strips run under the shelf's front lip and along the desk's back
+  // edge; both share one unlit material, so they batch into a single draw.
+  fixed(scene, m.led, [-4.112, 3.062, 0.1], [0.03, 0.014, 2.2]);
+  fixed(scene, m.led, [-1.35, 1.592, -0.588], [4.5, 0.022, 0.03]);
+  // Additive light cards stand in for light that real lights would charge to every lit
+  // material: static white-on-black masks, no depth write, never shadowed and never blockers.
+  // Each material batches its cards into one draw.
+  const washMap = washTexture(resources);
+  const glowMap = glowTexture(resources);
+  const lightCard = (name: string, map: THREE.Texture, colour: number, strength: number) => named(name, new THREE.MeshBasicMaterial({
+    map, color: new THREE.Color(colour).multiplyScalar(strength), transparent: true,
+    blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
+  }));
+  const warmWash = lightCard('warm wash', washMap, 0xffb25e, 0.16);
+  const warmGlow = lightCard('warm glow', glowMap, 0xffa652, 0.14);
+  const coolHaze = lightCard('ceiling haze', washMap, 0xc9d8f0, 0.1);
+  function card(material: THREE.Material, position: XYZ, size: readonly [number, number], rotation: XYZ = [0, 0, 0]) {
+    p.mesh(scene, p.plane, material, position, [size[0], size[1], 1], rotation, false).receiveShadow = false;
+  }
+  // Strip washes, bright along the strip and fading away from it: down the left wall under
+  // the shelf, up the back wall behind the screens, and back to front across the desktop.
+  card(warmWash, [-4.494, 2.36, 0.1], [2.9, 1.4], [0, Math.PI / 2, 0]);
+  card(warmWash, [-1.35, 2, -2.112], [5.6, 1.8], [0, 0, Math.PI]);
+  card(warmWash, [-1.35, 1.583, -0.39], [4.6, 0.46], [-Math.PI / 2, 0, 0]);
+  // The wall triangles' halo on the plaster, and the haze hanging in the air in front of them.
+  card(warmGlow, [0.53, 3.98, -2.105], [3, 2.5]);
+  card(warmGlow, [0.53, 3.9, -1.5], [2.2, 1.7]);
+  // A faint cool haze curtain under the ceiling bar that fades out above the central screen,
+  // and the bar's soft scallop on the back wall around the raised screen.
+  card(coolHaze, [-1.6, 3.42, 0.3], [2.5, 1.1]);
+  card(coolHaze, [-1.6, 3.35, -2.11], [3.4, 2]);
+
+  // Night balance: a low cool sky fill leaves shadows blue-black and the practicals carry the
+  // room. Five lights shade lit materials, one fewer than the after-hours rig.
+  scene.add(new THREE.HemisphereLight(0x8a9bbb, 0x0b0f16, 1.1));
+  // The single shadow caster is the ceiling bar itself: a soft cool-neutral cone over the desk
+  // that grazes the back wall behind the raised screen and falls off before the music corner.
+  const bar = new THREE.SpotLight(0xe9eef7, 12, 0, 0.95, 0.75, 2);
+  bar.position.set(-1.6, 3.93, 0.3);
+  bar.target.position.set(-1.6, 1.55, -0.35);
+  bar.castShadow = true;
+  bar.shadow.mapSize.set(2048, 2048);
+  Object.assign(bar.shadow.camera, { near: 0.5, far: 8 });
+  bar.shadow.camera.updateProjectionMatrix();
+  bar.shadow.normalBias = 0.02;
+  bar.shadow.bias = -0.0004;
+  scene.add(bar, bar.target);
   // The imported shade is larger than the procedural one, and the old lamp position sits on
   // its surface and burns a white disc into it. Inside the shade, on the room side of the
   // bulb, the outer linen faces away from the light and the wall pool grows instead.
   const lampLight: XYZ = pilotRoot ? [4.56, 3.5, -0.02] : [4.4, 3.35, 0.1];
+  // Real point lights are kept only where a card cannot do the job: light that must shade
+  // keycaps, the robot and the drum kit by their own normals.
   const practicals: Array<readonly [number, number, XYZ, number]> = [
-    [0xffd2a0, 12, [-1.6, 3.85, 0.3], 7], // linear pendant over the desk
-    [0xffb15c, 8, [0.55, 3.8, -1.45], 6], // triangular wall lights
-    [0xffdeb2, 9, lampLight, 6.5], // music corner floor lamp
-    [0x9db4cc, 4, [4.35, 3, 1.5], 6], // dusk window, cool counterpoint
+    [0x9fc2e8, 3, [-0.3, 2.55, 0.55], 4], // screen glow: cool on the keyboard, desk front and the robot's face
+    [0xffa94d, 5, [0.6, 3.85, -1.3], 4.5], // triangular wall lights: warm wall pool and the robot's rim
+    [0xffcf96, 5.5, lampLight, 5.5], // music corner floor lamp
+    [0x7f98c0, 2.2, [4.35, 3, 1.5], 6], // night window: faint moonlit counterpoint
   ];
-  // Nothing but ambient reaches the door end: the sun travels away from it and the lamp only
-  // grazes it. A low lamp-coloured fill stands in for bounce on the door and the wall beside it.
-  if (pilotRoot) practicals.push([0xffdeb2, 3, [3.3, 3.3, 3.2], 5]);
   for (const [colour, intensity, position, distance] of practicals) {
     const light = new THREE.PointLight(colour, intensity, distance, 2);
     light.position.set(...position);

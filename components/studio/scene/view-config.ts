@@ -1,4 +1,4 @@
-import type { StudioViewConfiguration } from './types';
+import type { AssistantViewConfiguration, StudioViewConfiguration } from './types';
 
 /**
  * Art-owned framing for the enclosed studio. Heading zero faces -Z, positive yaw
@@ -17,4 +17,19 @@ export const STUDIO_VIEW: StudioViewConfiguration = {
   pitchBounds: [-16, 12],
   near: 0.1,
   far: 30,
+};
+
+/**
+ * Art-owned framing while the assistant is open. The eye stays at STUDIO_VIEW.eye; yaw and
+ * pitch are solved each layout so the robot's head lands at (headX, headY) of the scene.
+ * Desktop leaves the left of the room for the chat window (north-star frame 07); the phone
+ * view centres the robot in the upper part of the screen, above the bottom sheet (frame 08).
+ * Opening and closing ease over LOOK.transitions.assistantMs (render/look.ts).
+ */
+export const ASSISTANT_VIEW: AssistantViewConfiguration = {
+  // Visor centre of the apprentice at rest (robot/load-robot.ts placement, neutral pose);
+  // verify-controller.mjs checks it stays within 5 cm of the loaded robot's head anchor.
+  focus: [0.80, 3.01, -0.21],
+  desktop: { headX: 0.62, headY: 0.40, fov: 40 },
+  phone: { headX: 0.5, headY: 0.22, fov: 48 },
 };

@@ -5,8 +5,11 @@ import { SceneResources } from './resources';
 import type { SceneActivation, StudioModel, StudioPilotAsset } from './types';
 import type { RobotAsset, RobotPresentation } from './robot/types';
 import { loadStudioPilot } from './load-pilot';
-import { STUDIO_VIEW } from './view-config';
+import { ASSISTANT_VIEW, STUDIO_VIEW } from './view-config';
 import { pickScene } from './picking';
+import { ALL_LAYERS_MASK, LIVE_LAYER, ROOM_LAYER, createRenderPipeline, probePostSupport, type ContactShadowState, type RenderPipeline } from './render/pipeline';
+import { LOOK } from './render/look';
+import { easeInOut, forwardFor, solveFraming } from './render/framing';
 
 type SceneState = Pick<StudioSceneProps, 'selectedProjectId' | 'reducedMotion' | 'viewCommand' | 'interactionEnabled' | 'assistant'>;
 
@@ -18,6 +21,10 @@ export interface StudioController {
 const DRAG_THRESHOLD = 8;
 const LOOK_DEGREES_PER_PIXEL = 0.12;
 const COMMAND_STEP = 10;
+const DOWN = new THREE.Vector3(0, -1, 0);
+
+/** Why frames are being drawn, exposed as data-studio-loop-mode for scripts. */
+type LoopMode = 'on-demand' | 'continuous' | 'idle-throttled' | 'suspended';
 
 /** Owns one canvas, one renderer and every subscription for a single mount. */
 export function createStudioController(host: HTMLDivElement, props: StudioSceneProps): StudioController {
@@ -27,9 +34,14 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
   const canvas = document.createElement('canvas');
   const camera = new THREE.PerspectiveCamera(STUDIO_VIEW.desktopFov, 1, STUDIO_VIEW.near, STUDIO_VIEW.far);
   camera.position.fromArray(STUDIO_VIEW.eye);
+  // Picking and the direct path see the room and the live layer; the pipeline narrows per pass.
+  camera.layers.mask = ALL_LAYERS_MASK;
   const cleanups: Array<() => void> = [];
   const shadows: THREE.LightShadow[] = [];
   let renderer: THREE.WebGLRenderer | null = null;
+  let pipeline: RenderPipeline | null = null;
+  // The cached room must be redrawn (pose, field of view, size, styling or shadows changed).
+  let roomDirty = true;
   let model: StudioModel | null = null;
   let pilot: StudioPilotAsset | null = null;
   let assistant = props.assistant;
@@ -39,6 +51,8 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
   let robotGeneration = 0;
   let robotReady = false;
   let robotPendingFrame = false;
+  /** The attachment (null: the room alone) whose materials were last warmed; undefined: none yet. */
+  let warmedFor: RobotPresentation | null | undefined;
   let assistantHovered = false;
   const loadAbort = new AbortController();
   let generation = 0;
@@ -75,6 +89,30 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
   const anchorTray = new THREE.Vector3();
   const anchorProbe = new THREE.Vector3();
   let anchorsLive = false;
+  // Assistant framing: 0 is the visitor's own pose, 1 the art-directed assistant view. The
+  // visitor's yaw/pitch are never overwritten, so closing returns exactly to them.
+  let mobile = false;
+  let layoutFov = STUDIO_VIEW.desktopFov;
+  let assistantPose: { yaw: number; pitch: number; fov: number } | null = null;
+  let viewMix = props.assistant?.panelOpen ? 1 : 0;
+  let mixFrom = viewMix;
+  let mixTo = viewMix;
+  let mixStarted: number | null = null;
+  let mixDuration = 0;
+  let appliedYaw = NaN;
+  let appliedPitch = NaN;
+  const forward = new THREE.Vector3();
+  const lookTarget = new THREE.Vector3();
+  // Loop policy: continuous only while something moves, otherwise on demand.
+  let animating = false;
+  let loopMode: LoopMode = 'on-demand';
+  let lastFrameAt = -Infinity;
+  let beatPending = false;
+  let beatUntil = -Infinity;
+  // Soft contact shadow under the robot; the surface height is found once per attachment.
+  let contactSurface: number | null = null;
+  const contact: ContactShadowState = { x: 0, y: 0, z: 0, radius: 0, strength: 0 };
+  const setLiveLayer = (object: THREE.Object3D) => { object.layers.set(LIVE_LAYER); };
 
   canvas.setAttribute('aria-hidden', 'true');
   canvas.tabIndex = -1;
@@ -103,6 +141,11 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
       const ownedPilot = pilot;
       pilot = null;
       release(() => ownedPilot.dispose());
+    }
+    if (pipeline) {
+      const ownedPipeline = pipeline;
+      pipeline = null;
+      release(() => ownedPipeline.dispose());
     }
     if (renderer) {
       const ownedRenderer = renderer;
@@ -134,11 +177,13 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
     return { x: ((anchorProbe.x + 1) / 2) * width, y: ((1 - anchorProbe.y) / 2) * height, inFront };
   }
 
-  /** Projects the robot's head and tray into host CSS pixels after each rendered frame. */
+  /**
+   * Projects the robot's head and tray into host CSS pixels after each rendered frame, using
+   * the anchors read for that frame and the camera (pose and field of view) it was drawn with.
+   */
   function publishAnchors() {
     if (!anchorChannel) return;
     if (!robot || width <= 0 || height <= 0) { withdrawAnchors(); return; }
-    robot.readAnchors(anchorHead, anchorTray);
     const head = toScreen(anchorHead);
     const tray = toScreen(anchorTray);
     anchorProbe.copy(anchorHead).applyMatrix4(camera.matrixWorldInverse);
@@ -162,6 +207,10 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
     if (rect.width <= 0 || rect.height <= 0) return;
     // Values exceed +/-1 outside the canvas; the presentation clamps.
     robot.setPointer({ x: ((event.clientX - rect.left) / rect.width) * 2 - 1, y: 1 - ((event.clientY - rect.top) / rect.height) * 2 });
+    // Gaze follows the pointer at the display rate, not the idle rate. A settled robot gets one
+    // frame to take the new target; advance() decides whether the loop continues.
+    beatPending = true;
+    if (!animating) invalidate();
   }
 
   function pointerExit(event: PointerEvent) {
@@ -175,6 +224,7 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
     robotAbort = null;
     robotReady = false;
     robotPendingFrame = false;
+    contactSurface = null;
     if (model) delete model.assistant;
     const owned = robot;
     robot = null;
@@ -214,17 +264,111 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
         asset = null; // presentation/asset now belong to releaseRobot.
         presentation.apply(assistant!, reducedMotion, true);
         model!.scene.add(presentation.asset.root);
+        presentation.asset.root.traverse(setLiveLayer);
         model!.assistant = { activationSurfaces: presentation.asset.activationSurfaces,
           occluders: [...presentation.asset.occluders, ...presentation.cards] };
+        contactSurface = findSurfaceBelow(presentation);
         robotPendingFrame = true;
         invalidate();
       } catch (error) { asset?.dispose(); throw error; }
     }).catch(() => { if (current()) robotFailed(); });
   }
 
+  /** Height of the room surface under the robot's tray, raycast once per attachment; null if none. */
+  function findSurfaceBelow(presentation: RobotPresentation) {
+    if (!model) return null;
+    try {
+      presentation.readAnchors(anchorHead, anchorTray);
+      const raycaster = new THREE.Raycaster(anchorTray.clone(), DOWN, 0, 10);
+      raycaster.layers.set(ROOM_LAYER);
+      const hit = raycaster.intersectObjects(model.occluders, false)[0];
+      return hit ? hit.point.y : null;
+    } catch {
+      return null; // The shadow is optional; the robot still renders without it.
+    }
+  }
+
+  /** Sized and faded by hover height above the surface found at attachment. */
+  function updateContact() {
+    if (contactSurface === null) { contact.strength = 0; return; }
+    const shape = LOOK.contactShadow;
+    const hover = Math.max(0, anchorTray.y - contactSurface);
+    contact.x = anchorTray.x;
+    contact.y = contactSurface;
+    contact.z = anchorTray.z;
+    contact.radius = shape.radius + shape.growth * hover;
+    contact.strength = shape.strength * THREE.MathUtils.clamp(1 - hover / shape.fadeHeight, 0, 1);
+  }
+
+  function setLoopMode(mode: LoopMode) {
+    if (loopMode === mode) return;
+    loopMode = mode;
+    canvas.dataset.studioLoopMode = mode;
+  }
+
   function schedule() {
-    if (disposed || !window || document.hidden || !inView || zeroSized || !dirty || frame !== null) return;
+    if (disposed || !window || document.hidden || !inView || zeroSized || !(dirty || animating) || frame !== null) return;
     frame = window.requestAnimationFrame(render);
+  }
+
+  /** Suspension stops time: transitions jump to their end state, like the robot's settle(). */
+  function settleView() {
+    if (viewMix === mixTo) return;
+    viewMix = mixFrom = mixTo;
+    mixStarted = null;
+    updateCamera();
+  }
+
+  function suspend() {
+    stopFrame();
+    animating = false;
+    robot?.settle();
+    settleView();
+    setLoopMode('suspended');
+  }
+
+  /** Starts the assistant framing transition toward open (1) or closed (0). */
+  function setViewTarget(open: boolean, snap: boolean) {
+    const target = open ? 1 : 0;
+    if (snap) {
+      viewMix = mixFrom = mixTo = target;
+      mixStarted = null;
+      if (home) applyPose();
+      return;
+    }
+    if (mixTo === target) return;
+    mixFrom = viewMix;
+    mixTo = target;
+    mixStarted = null;
+    // A reversal part-way through takes only the remaining share of the duration.
+    mixDuration = LOOK.transitions.assistantMs * Math.abs(target - viewMix);
+    invalidate();
+  }
+
+  /** Advances the framing transition; returns true while it still moves. */
+  function advanceView(now: number) {
+    if (viewMix === mixTo) return false;
+    if (!Number.isFinite(now) || mixDuration <= 0) { viewMix = mixTo; return false; }
+    mixStarted ??= now;
+    const progress = THREE.MathUtils.clamp((now - mixStarted) / mixDuration, 0, 1);
+    viewMix = progress >= 1 ? mixTo : mixFrom + (mixTo - mixFrom) * progress;
+    return viewMix !== mixTo;
+  }
+
+  /** Assistant framing for the current layout and aspect, solved once per size. */
+  function assistantView() {
+    if (!assistantPose) {
+      const framing = mobile ? ASSISTANT_VIEW.phone : ASSISTANT_VIEW.desktop;
+      const solved = solveFraming(STUDIO_VIEW.eye, ASSISTANT_VIEW.focus, framing.fov, camera.aspect, framing.headX * 2 - 1, 1 - framing.headY * 2);
+      assistantPose = solved
+        ? { yaw: THREE.MathUtils.clamp(solved.yaw, ...STUDIO_VIEW.yawBounds), pitch: THREE.MathUtils.clamp(solved.pitch, ...STUDIO_VIEW.pitchBounds), fov: framing.fov }
+        : { yaw, pitch, fov: layoutFov };
+    }
+    return assistantPose;
+  }
+
+  function roomDim() {
+    return 1 + (LOOK.dim - 1) * easeInOut(viewMix);
   }
 
   function invalidate(resize = false) {
@@ -237,18 +381,24 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
 
   function render(now: number) {
     frame = null;
-    if (disposed || !renderer || !model || !window || document.hidden || !inView) return;
+    if (disposed || !renderer || !pipeline || !model || !window || document.hidden || !inView) return;
     try {
       if (sizeDirty) {
         const rect = host.getBoundingClientRect();
         width = rect.width;
         height = rect.height;
         // Keep loading until the host has an actual visible render area.
-        if (width <= 0 || height <= 0) { zeroSized = true; robot?.settle(); return; }
-        const mobile = window.innerWidth <= 640 || width / height < 0.9;
+        if (width <= 0 || height <= 0) { zeroSized = true; suspend(); withdrawAnchors(); return; }
+        mobile = window.innerWidth <= 640 || width / height < 0.9;
+        layoutFov = mobile ? STUDIO_VIEW.mobileFov : STUDIO_VIEW.desktopFov;
         const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
         renderer.setPixelRatio(dpr);
         renderer.setSize(width, height, false);
+        pipeline.setSize(width, height, dpr);
+        camera.aspect = width / height;
+        camera.updateProjectionMatrix();
+        assistantPose = null;
+        roomDirty = true;
         if (!home) {
           home = { ...(mobile ? STUDIO_VIEW.mobileHome : STUDIO_VIEW.desktopHome) };
           yaw = home.yaw;
@@ -256,31 +406,60 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
           applyPose();
           pendingCommands.splice(0).forEach(applyCommand);
         }
-        camera.aspect = width / height;
-        camera.fov = mobile ? STUDIO_VIEW.mobileFov : STUDIO_VIEW.desktopFov;
-        camera.updateProjectionMatrix();
-        canvas.dataset.studioFov = String(camera.fov);
         canvas.dataset.studioDpr = String(dpr);
         sizeDirty = false;
       }
+      // Idle-only motion may run below the display rate; anything else draws now.
+      if (beatPending) { beatPending = false; beatUntil = now + LOOK.loop.beatHoldMs; }
+      if (!dirty && animating && LOOK.loop.idleFps > 0 && viewMix === mixTo && now >= beatUntil
+        && now - lastFrameAt < 1000 / LOOK.loop.idleFps - 4) {
+        setLoopMode('idle-throttled');
+        frame = window.requestAnimationFrame(render);
+        return;
+      }
       dirty = false;
-      let animating = false;
-      try { animating = robot?.advance(now) ?? false; } catch { robotFailed(); }
-      try { renderer.render(model.scene, camera); } catch (error) {
+      let robotMoving = false;
+      try { robotMoving = robot?.advance(now) ?? false; } catch { robotFailed(); }
+      const viewMoving = advanceView(now);
+      updateCamera();
+      if (robot) {
+        try {
+          // New hologram pieces under the robot join the live layer on their first frame.
+          robot.asset.root.traverse(setLiveLayer);
+          robot.readAnchors(anchorHead, anchorTray);
+          updateContact();
+        } catch { robotFailed(); robotMoving = false; }
+      }
+      if (renderer.shadowMap.needsUpdate) roomDirty = true;
+      const request = { scene: model.scene, camera, roomDirty, dim: roomDim(), contact: robot ? contact : null };
+      renderer.info.reset();
+      try { pipeline.render(request); } catch (error) {
         if (!robot || disposed) throw error;
         // Retry the healthy room once without the optional attachment.
-        robotFailed(); animating = false;
-        renderer.render(model.scene, camera);
+        robotFailed(); robotMoving = false;
+        if (disposed || !pipeline) return;
+        pipeline.render({ ...request, roomDirty: true, contact: null });
       }
       // Context-loss handlers can dispose the controller synchronously during render.
-      if (disposed) return;
+      if (disposed || !pipeline) return;
+      roomDirty = false;
+      lastFrameAt = now;
       canvas.dataset.studioRenderCount = String(++renderCount);
+      // Totals for every pass of this frame: room cache, composite, live layer, bloom and grade.
       canvas.dataset.studioDrawCalls = String(renderer.info.render.calls);
       canvas.dataset.studioTriangles = String(renderer.info.render.triangles);
       canvas.dataset.studioGeometries = String(renderer.info.memory.geometries);
       canvas.dataset.studioTextures = String(renderer.info.memory.textures);
+      canvas.dataset.studioRenderPath = pipeline.path;
+      canvas.dataset.studioRenderFallback = pipeline.fallback;
+      canvas.dataset.studioRoomRenders = String(pipeline.roomRenders);
+      canvas.dataset.studioDim = request.dim.toFixed(3);
+      canvas.dataset.studioAssistantView = viewMix.toFixed(3);
       robotPendingFrame = false;
       try { publishAnchors(); } catch { robotFailed(); }
+      // After the first frame of the room, and of each robot, warm every material's program, so
+      // objects the camera has not reached yet do not compile mid-transition.
+      if (warmedFor !== robot) { warmedFor = robot; pipeline.precompile(model.scene, camera); }
       if (robot) {
         canvas.dataset.assistantRunId = assistant?.snapshot.run.runId ?? '';
         canvas.dataset.assistantRevision = String(assistant?.snapshot.run.revision ?? 0);
@@ -295,7 +474,11 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
         ready = true;
         props.onStatusChange('ready');
       }
-      if (animating) invalidate();
+      // Continuous only while something moves: robot motion, or a camera or dim transition.
+      animating = robotMoving || viewMoving;
+      const idleOnly = LOOK.loop.idleFps > 0 && !viewMoving && now >= beatUntil;
+      setLoopMode(animating ? (idleOnly ? 'idle-throttled' : 'continuous') : 'on-demand');
+      schedule();
     } catch {
       fail();
     }
@@ -306,6 +489,7 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
     for (const target of model.targets) {
       target.border.color.set(target.id === selected ? '#ffc779' : target.id === hovered ? '#fff3d4' : '#6c5942');
     }
+    roomDirty = true;
     invalidate();
   }
 
@@ -321,18 +505,43 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
     }
   }
 
+  /**
+   * Points the camera from the fixed eye: the visitor's yaw and pitch, eased toward the
+   * assistant framing by the open/close transition. Any change invalidates the room cache.
+   */
+  function updateCamera() {
+    const blend = easeInOut(viewMix);
+    let effectiveYaw = yaw;
+    let effectivePitch = pitch;
+    let fov = layoutFov;
+    if (blend > 0) {
+      const view = assistantView();
+      effectiveYaw = THREE.MathUtils.lerp(yaw, view.yaw, blend);
+      effectivePitch = THREE.MathUtils.lerp(pitch, view.pitch, blend);
+      fov = THREE.MathUtils.lerp(layoutFov, view.fov, blend);
+    }
+    if (camera.fov !== fov) {
+      camera.fov = fov;
+      camera.updateProjectionMatrix();
+      roomDirty = true;
+    }
+    if (effectiveYaw !== appliedYaw || effectivePitch !== appliedPitch) {
+      appliedYaw = effectiveYaw;
+      appliedPitch = effectivePitch;
+      camera.lookAt(lookTarget.copy(camera.position).add(forwardFor(effectiveYaw, effectivePitch, forward)));
+      camera.updateMatrixWorld(true);
+      roomDirty = true;
+    }
+    canvas.dataset.studioYaw = String(effectiveYaw);
+    canvas.dataset.studioPitch = String(effectivePitch);
+    canvas.dataset.studioFov = String(camera.fov);
+    canvas.dataset.studioEye = camera.position.toArray().join(',');
+  }
+
   function applyPose() {
     yaw = THREE.MathUtils.clamp(yaw, ...STUDIO_VIEW.yawBounds);
     pitch = THREE.MathUtils.clamp(pitch, ...STUDIO_VIEW.pitchBounds);
-    const heading = THREE.MathUtils.degToRad(yaw);
-    const elevation = THREE.MathUtils.degToRad(pitch);
-    camera.lookAt(camera.position.clone().add(new THREE.Vector3(
-      Math.sin(heading) * Math.cos(elevation), Math.sin(elevation), -Math.cos(heading) * Math.cos(elevation),
-    )));
-    camera.updateMatrixWorld(true);
-    canvas.dataset.studioYaw = String(yaw);
-    canvas.dataset.studioPitch = String(pitch);
-    canvas.dataset.studioEye = camera.position.toArray().join(',');
+    updateCamera();
     if (ready) invalidate();
   }
 
@@ -501,7 +710,7 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
 
   function visibilityChange() {
     if (disposed) return;
-    if (document.hidden) { stopFrame(); robot?.settle(); blur(); } else { invalidate(true); }
+    if (document.hidden) { suspend(); blur(); } else { invalidate(true); }
   }
 
   function listen(target: EventTarget, type: string, handler: EventListener) {
@@ -521,12 +730,20 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
       if (!interactionEnabled || assistant?.panelOpen) { pendingCommands.length = 0; cancelPointer(); }
       if (!assistant && previousAssistant) { releaseRobot(); cancelPointer(); invalidate(); }
       else if (assistant && !previousAssistant) startRobot();
+      // Opening frames the robot and dims the room; closing returns to the visitor's own pose.
+      const open = Boolean(assistant?.panelOpen);
+      if (open !== Boolean(previousAssistant?.panelOpen)) setViewTarget(open, reducedMotion || !home || !ready || suspended());
+      else if (reducedMotion && viewMix !== mixTo) setViewTarget(open, true);
       const presentationChanged = assistant?.snapshot !== previousAssistant?.snapshot || assistant?.panelOpen !== previousAssistant?.panelOpen
         || assistant?.presentationEpoch !== previousAssistant?.presentationEpoch || assistant?.attentionRequested !== previousAssistant?.attentionRequested;
+      if (presentationChanged) beatPending = true;
       if (robot && assistant && (presentationChanged || reducedMotion !== previousReduced)) {
         try {
           robot.apply(assistant, reducedMotion, suspended());
-          if (presentationChanged || reducedMotion) { robotPendingFrame = true; invalidate(); }
+          // Either way round: reduced motion settles the robot now, and turning it off must
+          // restart an idle loop that nothing else would wake.
+          robotPendingFrame = true;
+          invalidate();
         } catch { robotFailed(); }
       }
       consumeCommand(state.viewCommand);
@@ -542,15 +759,24 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
     props.onStatusChange('loading');
     if (!window) throw new Error('No browser window');
     listen(canvas, 'webglcontextlost', fail);
-    renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'high-performance' });
+    // The post chain antialiases in its own targets; the canvas keeps MSAA only for the direct path.
+    const antialias = !probePostSupport(document);
+    renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias, powerPreference: 'high-performance' });
+    canvas.dataset.studioCanvasMsaa = String(antialias);
     renderer.setClearColor(0x000000, 0);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.2;
+    renderer.toneMapping = LOOK.toneMapping === 'agx' ? THREE.AgXToneMapping : THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = LOOK.exposure;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.shadowMap.autoUpdate = false;
     renderer.shadowMap.needsUpdate = true;
+    // Draw calls and triangles are summed over every pass of a frame, then reset.
+    renderer.info.autoReset = false;
+    pipeline = createRenderPipeline(renderer);
+    canvas.dataset.studioRenderPath = pipeline.path;
+    canvas.dataset.studioRenderFallback = pipeline.fallback;
+    canvas.dataset.studioLoopMode = loopMode;
     host.appendChild(canvas);
     listen(canvas, 'pointerdown', pointerDown as EventListener);
     listen(canvas, 'pointermove', pointerMove as EventListener);
@@ -582,7 +808,7 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
         const entry = entries.find((item) => item.target === host);
         if (!entry) return;
         inView = entry.isIntersecting;
-        if (inView) invalidate(true); else { stopFrame(); robot?.settle(); cancelPointer(); }
+        if (inView) invalidate(true); else { suspend(); cancelPointer(); }
       });
       cleanups.push(() => observer.disconnect());
       observer.observe(host);
@@ -610,7 +836,12 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
           }
         });
         let castingLights = 0;
-        builtModel.scene.traverse((object) => { if (object instanceof THREE.Light && object.castShadow) castingLights++; });
+        builtModel.scene.traverse((object) => {
+          if (!(object instanceof THREE.Light)) return;
+          // Lights light both the cached room and the live layer drawn over it.
+          object.layers.enable(LIVE_LAYER);
+          if (object.castShadow) castingLights++;
+        });
         if (castingLights !== 1) throw new Error('Studio requires exactly one static shadow light');
         builtModel.scene.updateMatrixWorld(true);
         // State may have changed while fetch/decode was pending. Style from the

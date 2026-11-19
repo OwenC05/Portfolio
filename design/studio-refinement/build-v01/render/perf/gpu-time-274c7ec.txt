@@ -1,0 +1,19 @@
+== post frames 239 GPU total median 11.49 ms
+0 fb0 d22  n=239  median 2.22 ms
+1 read:fb0 d0  n=239  median 0 ms
+2 draw:fb1 d0 +blit  n=239  median 4.44 ms
+3 read:canvas d0  n=239  median 0 ms
+4 draw:canvas d0  n=239  median 0 ms
+5 draw:fb0 d0  n=239  median 0 ms
+6 fb3 d1  n=239  median 0.07 ms
+7 fb4 d1  n=239  median 0.46 ms
+8 fb5 d1  n=239  median 0.05 ms
+9 fb6 d1  n=239  median 0.02 ms
+10 fb7 d1  n=239  median 0.01 ms
+11 fb11 d1  n=239  median 0.02 ms
+12 fb10 d1  n=239  median 0.04 ms
+13 fb9 d1  n=239  median 0.14 ms
+14 fb8 d1  n=239  median 0.89 ms
+15 canvas d1  n=239  median 3.07 ms
+== direct frames 0 GPU total median null ms
+

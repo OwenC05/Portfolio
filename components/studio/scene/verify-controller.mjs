@@ -6,6 +6,7 @@ import vm from 'node:vm';
 import ts from 'typescript';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import * as passModule from 'three/addons/postprocessing/Pass.js';
 import * as robotTest from './robot/test-support.mjs';
 
 function loadTs(path, modules, globals = {}) {
@@ -34,6 +35,12 @@ const fixtureView = {
   yawBounds: [-45, 70], pitchBounds: [-20, 15], near: 0.1, far: 40,
 };
 const resourceModule = loadTs('./resources.ts', { three: THREE, 'three/addons/geometries/RoundedBoxGeometry.js': { RoundedBoxGeometry } });
+// The real render pipeline runs against the renderer shim below: render targets, layers and
+// passes are CPU objects, so cache invalidation and pass order are testable without WebGL.
+const lookModule = loadTs('./render/look.ts', {});
+const framingModule = loadTs('./render/framing.ts', { three: THREE });
+const pipelineModule = loadTs('./render/pipeline.ts', { three: THREE, 'three/addons/postprocessing/Pass.js': passModule, './look': lookModule }, { console });
+const assistantView = loadTs('./view-config.ts', {}).ASSISTANT_VIEW;
 
 class TrackedTarget extends EventTarget {
   listeners = new Map();
@@ -68,8 +75,27 @@ function harness(options = {}) {
   const rect = { left: 113, top: 79, width: options.mobile ? 390 : 900, height: 620 };
   const host = { ownerDocument: document, children: [], getBoundingClientRect: () => ({ ...rect }), appendChild(canvas) { this.children.push(canvas); } };
   let canvas;
+  let sceneCanvasPending = false;
+  const probes = [];
   document.createElement = (tag) => {
     assert.equal(tag, 'canvas');
+    if (!sceneCanvasPending) {
+      // The controller's throwaway capability probe, answering from the same options as the renderer shim.
+      const probe = { lost: 0, context: null };
+      probe.getContext = (type) => {
+        assert.equal(type, 'webgl2');
+        if (options.noProbeContext) return null;
+        return probe.context ??= {
+          MAX_SAMPLES: 0x8D57,
+          getExtension: (name) => name === 'WEBGL_lose_context' ? { loseContext: () => { probe.lost++; } }
+            : /^EXT_color_buffer_(half_)?float$/.test(name) && !options.noHalfFloat ? {} : null,
+          getParameter: (value) => value === 0x8D57 ? options.maxSamples ?? 4 : null,
+        };
+      };
+      probes.push(probe);
+      return probe;
+    }
+    sceneCanvasPending = false;
     canvas = new TrackedTarget();
     Object.assign(canvas, {
       style: {}, dataset: {}, attributes: {}, captured: new Set(), captureCalls: [], releaseCalls: [],
@@ -141,37 +167,73 @@ function harness(options = {}) {
     const light = new THREE.DirectionalLight();
     light.castShadow = true;
     scene.add(light);
+    if (options.extraShadowLight) { const extra = new THREE.SpotLight(); extra.castShadow = true; scene.add(extra); }
     // Blocker fixtures below explicitly register live opaque meshes.
     builtModel = { scene, targets, light, occluders: [] };
     return builtModel;
   };
   const renderers = [];
+  // CPU stand-in for WebGLRenderer. It models what the pipeline relies on (render targets,
+  // camera layers, capability queries) and records every pass. `camera` is the last perspective
+  // camera drawn; renderCount and robotFrames count passes that can see the live layer, which is
+  // exactly one per frame on either path.
   class Renderer {
     shadowMap = {};
-    info = { render: { calls: 0, triangles: 0 }, memory: { geometries: 0, textures: 0 } };
+    info = { autoReset: true, render: { calls: 0, triangles: 0 }, memory: { geometries: 0, textures: 0 }, resets: 0, reset() { this.resets++; } };
+    capabilities = { isWebGL2: true, maxSamples: options.maxSamples ?? 4 };
+    extensions = { has: () => !options.noHalfFloat };
+    debug = { checkShaderErrors: true, onShaderError: null };
+    passes = [];
+    target = null;
     renderCount = 0;
     shadowPasses = 0;
     disposeCount = 0;
     lossCount = 0;
-    constructor() {
+    constructor(parameters) {
+      this.parameters = parameters;
       if (options.rendererFailure) throw new Error('Injected constructor failure');
       renderers.push(this);
     }
+    compiles = [];
     setClearColor() {}
+    compile(scene, camera) {
+      const materials = new Set();
+      scene.traverse((object) => { if (object.material) materials.add(object.material); });
+      this.compiles.push({ target: this.target, scene, camera, materials, renderCount: this.renderCount });
+      return materials;
+    }
     setPixelRatio(value) { this.dpr = value; }
     setSize(width, height) { this.size = [width, height]; }
+    setRenderTarget(target) { this.target = target; }
+    getRenderTarget() { return this.target; }
+    getContext() {
+      return { FRAMEBUFFER: 0x8D40, FRAMEBUFFER_COMPLETE: 0x8CD5, NO_ERROR: 0,
+        checkFramebufferStatus: () => options.incompleteTarget ? 0 : 0x8CD5, getError: () => 0 };
+    }
     render(scene, camera) {
+      const perspective = camera.isPerspectiveCamera === true;
+      const live = perspective && (camera.layers.mask & (1 << 1)) !== 0;
+      this.passes.push({ kind: scene.isScene ? 'scene' : scene.material?.fragmentShader?.includes('gl_FragDepth') ? 'depth-pass' : 'fullscreen',
+        mask: perspective ? camera.layers.mask : 0, target: this.target, toneMappingExposure: this.toneMappingExposure,
+        composite: scene.isScene ? scene.getObjectByName('StudioRoomComposite') ?? null : null });
       if (options.renderFailure) throw new Error('Injected render failure');
-      if (options.robotRenderFailure && scene.getObjectByName('StudioAssistantPlacement')) throw new Error('Injected optional robot draw failure');
+      if (options.robotRenderFailure && live && scene.getObjectByName('StudioAssistantPlacement')) throw new Error('Injected optional robot draw failure');
+      if ((options.postFailure || options.failures?.post) && !perspective) throw new Error('Injected post pass failure');
+      if (!scene.isScene) return;
       this.camera = camera;
-      this.renderCount++;
       scene.updateMatrixWorld(true);
-      this.robotFrames ??= [];
-      this.robotFrames.push(builtModel.assistant?.occluders.filter((mesh) => mesh.visible && mesh.userData.identity).map((mesh) => mesh.userData.identity) ?? []);
+      if (live) {
+        this.renderCount++;
+        this.robotFrames ??= [];
+        this.robotFrames.push(builtModel.assistant?.occluders.filter((mesh) => mesh.visible && mesh.userData.identity).map((mesh) => mesh.userData.identity) ?? []);
+      }
       if (this.shadowMap.needsUpdate) {
         this.shadowPasses++;
-        builtModel.light.shadow.map = track(new THREE.WebGLRenderTarget(8, 8));
-        builtModel.light.shadow.mapPass = track(new THREE.WebGLRenderTarget(8, 8));
+        // Three draws the shadow map with the main camera's layers when the shadow camera is on layer 0 only.
+        (this.shadowMasks ??= []).push(camera.layers.mask);
+        // Like WebGLShadowMap, a refresh reuses the light's existing map.
+        builtModel.light.shadow.map ??= track(new THREE.WebGLRenderTarget(8, 8));
+        builtModel.light.shadow.mapPass ??= track(new THREE.WebGLRenderTarget(8, 8));
         this.shadowMap.needsUpdate = false;
       }
       if (options.lossDuringRender) canvas.dispatchEvent(new Event('webglcontextlost'));
@@ -197,7 +259,12 @@ function harness(options = {}) {
   let robotImports = 0;
   const robotStatuses = [], assistantHovers = [], assistantActivations = [];
   const robotRuntime = {
-    createPresentation: robotTest.presentationModule.createPresentation,
+    // Render-lane tests wrap the real presentation (an advance() double, a setPointer spy).
+    createPresentation(asset) {
+      const presentation = robotTest.presentationModule.createPresentation(asset);
+      options.onPresentation?.(presentation);
+      return presentation;
+    },
     loadRobot(signal) {
       let resolve, reject;
       const promise = new Promise((yes, no) => { resolve = yes; reject = no; });
@@ -210,8 +277,11 @@ function harness(options = {}) {
     '@/lib/studio-contract': contract,
     './build-studio': { createStudio },
     './resources': resourceModule,
-    './view-config': { STUDIO_VIEW: view },
+    './view-config': { STUDIO_VIEW: view, ASSISTANT_VIEW: options.assistantView ?? assistantView },
     './picking': picking,
+    './render/pipeline': pipelineModule,
+    './render/look': lookModule,
+    './render/framing': framingModule,
     './load-pilot': { loadStudioPilot },
     get './robot/runtime'() { robotImports++; return robotRuntime; },
   };
@@ -220,12 +290,14 @@ function harness(options = {}) {
   const selections = [];
   let controller;
   const mount = () => {
+    sceneCanvasPending = true;
     controller = createStudioController(host, {
       selectedProjectId: null,
       reducedMotion: options.reducedMotion ?? false,
       interactionEnabled: options.interactionEnabled,
       viewCommand: options.viewCommand,
       assistant: options.assistant,
+      assistantAnchors: options.assistantAnchors,
       onRobotStatusChange: (status) => robotStatuses.push(status),
       onAssistantHoverChange: (hovered) => { assistantHovers.push(hovered); options.onAssistantHoverChange?.(hovered); },
       onActivateAssistant: () => assistantActivations.push(true),
@@ -277,7 +349,7 @@ function harness(options = {}) {
     }
   };
   return {
-    view, loads, attachedPilots, mount, flush, event, pointFor, assertReleased, rect, host, document, window, frames, observers, statuses, selections, renderers,
+    probes, view, loads, attachedPilots, mount, flush, event, pointFor, assertReleased, rect, host, document, window, frames, observers, statuses, selections, renderers,
     robotLoads, robotStatuses, assistantHovers, assistantActivations, get robotImports() { return robotImports; },
     get canvas() { return canvas; }, get model() { return builtModel; }, get buildCount() { return buildCount; },
     get ledger() { return ledger; },
@@ -1455,7 +1527,7 @@ test('S-T2 qualified click-negative matrix detects removal of identity or displa
     let selectedPromise;
     try {
       vm.runInNewContext(body, {
-        assert, ts, THREE, RoundedBoxGeometry, robotTest, vm, URL, EventTarget, Event, AbortController, existsSync,
+        assert, ts, THREE, RoundedBoxGeometry, passModule, robotTest, vm, URL, EventTarget, Event, AbortController, existsSync,
         readFileSync(url, encoding) {
           const source = readFileSync(url, encoding);
           if (!url.href.endsWith('/controller.ts')) return source;
@@ -1656,7 +1728,9 @@ test('G2 idle scheduler, live reduced-motion ON/OFF and all suspension modes res
     const next = robotTest.input({ count: 2, epoch: 4 });
     await update(h, controller, { assistant: next }); await h.flush(1050); assert.equal(h.frames.size, 1);
     await update(h, controller, { assistant: next, reducedMotion: true }); assert.equal(h.frames.size, 0);
-    controller.update({ selectedProjectId: null, reducedMotion: false, assistant: next }); assert.equal(h.frames.size, 0, 'OFF schedules nothing');
+    // Premise changed at the motion lane's request (msg_4a93b90098fb): OFF wakes the loop once so a
+    // continuous idle robot can restart; a finite one still stops, as the next lines require.
+    controller.update({ selectedProjectId: null, reducedMotion: false, assistant: next }); assert.equal(h.frames.size, 1, 'OFF schedules one frame');
     await update(h, controller, { assistant: robotTest.input({ epoch: 5 }) });
     const head = asset.bindings.get('APA_head'), before = head.quaternion.clone();
     await h.flush(1100); await h.flush(1400); assert.equal(h.frames.size, 1, 'idle life continues while visible and motion is allowed');
@@ -1760,4 +1834,464 @@ test('G2 feedback: a fresh presentation still blocks gestures until its geometry
   h.event('click', point(), { isPrimary: false });
   assert.equal(h.assistantActivations.length, 0, 'rendering cannot resurrect the rejected gesture');
   controller.dispose(); h.assertReleased();
+});
+
+// Render lane: cached room and live layer, post-chain fallbacks, loop policy, assistant framing
+// and dim, anchors and instrumentation. The real render pipeline runs against the renderer shim,
+// whose `passes` record every renderer.render call with the camera layer mask and target used.
+const ROOM_MASK = 1;
+const LIVE_MASK = 2;
+const LOOK = lookModule.LOOK;
+const datasetNumber = (h, key) => Number(h.canvas.dataset[key]);
+const closeTo = (actual, expected, tolerance, message) => assert.ok(Math.abs(actual - expected) <= tolerance, `${message ?? ''} ${actual} vs ${expected}`);
+const visitorPose = (h) => ({ yaw: datasetNumber(h, 'studioYaw'), pitch: datasetNumber(h, 'studioPitch'), fov: datasetNumber(h, 'studioFov') });
+
+/** Robot attached through the real presentation, with an advance() double and a setPointer spy. */
+async function movingRobot(assistant, options = {}) {
+  const state = { moving: false, presentation: null, pointers: [] };
+  const loaded = await robotHarness(assistant, {
+    ...options,
+    onPresentation(presentation) {
+      state.presentation = presentation;
+      const advance = presentation.advance;
+      // The motion lane's robot never settles; this double stands in for that contract.
+      presentation.advance = (now) => advance.call(presentation, now) || state.moving;
+      const setPointer = presentation.setPointer;
+      presentation.setPointer = (ndc) => { state.pointers.push(ndc && { ...ndc }); setPointer.call(presentation, ndc); };
+    },
+  });
+  await loaded.h.flush(5000); // The attach pose settles well within five seconds.
+  return Object.assign(loaded, { state });
+}
+
+/** Where the art-directed focus point (the robot's visor at rest) lands, as fractions of the host. */
+function focusOnScreen(h) {
+  const point = new THREE.Vector3(...assistantView.focus).project(h.renderers[0].camera);
+  return { x: (point.x + 1) / 2, y: (1 - point.y) / 2 };
+}
+
+function passKinds(passes) {
+  return passes.map((pass) => pass.kind === 'scene' ? `scene:${pass.mask}` : pass.kind);
+}
+
+const bloomPasses = () => Array(LOOK.bloom.levels * 2 - 1).fill('fullscreen');
+
+test('R1 the room renders into the cache only when invalidated; robot frames draw the composite, live layer and post only', async () => {
+  const closed = robotTest.input({ panelOpen: false });
+  const { h, controller, state } = await movingRobot(closed);
+  const renderer = h.renderers[0];
+  assert.equal(h.canvas.dataset.studioRenderPath, 'post');
+  assert.equal(h.canvas.dataset.studioRenderFallback, '');
+  assert.equal(h.frames.size, 0, 'a settled robot renders on demand');
+  assert.equal(h.canvas.dataset.studioLoopMode, 'on-demand');
+  assert.equal(renderer.camera.layers.mask, ROOM_MASK | LIVE_MASK, 'picking keeps a camera that sees both layers');
+
+  // A styling change redraws the room once: room -> copy into cache -> live layer -> bloom -> grade.
+  let start = renderer.passes.length;
+  const rooms = datasetNumber(h, 'studioRoomRenders');
+  await update(h, controller, { assistant: closed, selectedProjectId: 'copilot' });
+  const roomFrame = renderer.passes.slice(start);
+  assert.deepEqual(passKinds(roomFrame), ['scene:1', 'depth-pass', 'scene:2', ...bloomPasses(), 'fullscreen']);
+  assert.ok(roomFrame[0].target && roomFrame[0].target === roomFrame[2].target, 'room and live layer share the multisampled frame target');
+  assert.ok(roomFrame[1].target && roomFrame[1].target !== roomFrame[0].target, 'the resolved room is copied into the cache');
+  assert.equal(roomFrame.at(-1).target, null, 'grade draws to the canvas');
+  assert.equal(roomFrame[0].composite, null, 'the room pass never contains the composite');
+  assert.ok(roomFrame[2].composite, 'the live pass restores the cached room first');
+  assert.equal(h.model.scene.getObjectByName('StudioRoomComposite'), undefined, 'the composite leaves the scene after its pass');
+  assert.equal(datasetNumber(h, 'studioRoomRenders'), rooms + 1);
+
+  // Continuous robot motion never touches the cache. An unchanged update schedules nothing, so a
+  // pointer move gives the settled robot its first frame.
+  state.moving = true;
+  await update(h, controller, { assistant: closed, selectedProjectId: 'copilot', viewCommand: null });
+  assert.equal(h.frames.size, 0, 'an unchanged update renders nothing');
+  h.event('pointermove', { x: h.rect.left + 10, y: h.rect.top + 10 }, {}, h.window);
+  await h.flush(5000);
+  start = renderer.passes.length;
+  const frames = renderer.renderCount;
+  for (let i = 1; i <= 5; i++) { await h.flush(5000 + i * 16); assert.equal(h.frames.size, 1, 'a moving robot keeps the loop running'); }
+  assert.equal(h.canvas.dataset.studioLoopMode, 'continuous');
+  assert.equal(renderer.renderCount, frames + 5);
+  assert.deepEqual(passKinds(renderer.passes.slice(start)), Array(5).fill(['scene:2', ...bloomPasses(), 'fullscreen']).flat());
+  assert.equal(datasetNumber(h, 'studioRoomRenders'), rooms + 1, 'robot motion never redraws the room');
+
+  // Pose and size changes do.
+  await update(h, controller, { assistant: closed, selectedProjectId: 'copilot', viewCommand: { action: 'right', sequence: 1 } });
+  assert.equal(datasetNumber(h, 'studioRoomRenders'), rooms + 2, 'a view command redraws the room');
+  h.rect.height = 600; h.observers[0].callback([]); await h.flush(5200);
+  assert.equal(datasetNumber(h, 'studioRoomRenders'), rooms + 3, 'a resize redraws the room');
+  renderer.shadowMap.needsUpdate = true; await update(h, controller, { assistant: closed, selectedProjectId: 'copilot' });
+  assert.equal(datasetNumber(h, 'studioRoomRenders'), rooms + 4, 'a shadow refresh redraws the room');
+  assert.equal(renderer.camera.layers.mask, ROOM_MASK | LIVE_MASK, 'every pass restores the camera layers');
+
+  state.moving = false; await h.flush(5300);
+  assert.equal(h.frames.size, 0); assert.equal(h.canvas.dataset.studioLoopMode, 'on-demand');
+  controller.dispose(); h.assertReleased();
+});
+
+test('R2 programs are warmed after the first frame of the room and of the robot, for the scene target, never per frame', async () => {
+  for (const options of [{}, { noHalfFloat: true }]) {
+    const label = options.noHalfFloat ? 'direct' : 'post';
+    const { h, controller, state } = await movingRobot(robotTest.input({ panelOpen: false }), options);
+    const renderer = h.renderers[0];
+    assert.equal(renderer.compiles.length, 2, `${label}: once for the room, once for the robot`);
+    const [room, withRobot] = renderer.compiles;
+    assert.equal(room.renderCount, 1, `${label}: after the first frame is on screen`);
+    for (const pass of [room, withRobot]) {
+      assert.equal(pass.scene, h.model.scene);
+      assert.equal(pass.camera, renderer.camera);
+      if (label === 'post') assert.ok(pass.target && pass.target.samples > 0 && pass.target.texture.type === THREE.HalfFloatType, 'the multisampled HDR target');
+      else assert.equal(pass.target, null, 'the canvas');
+    }
+    let robotMaterial = null;
+    state.presentation.asset.root.traverse((object) => { robotMaterial ??= object.material ?? null; });
+    assert.ok(robotMaterial && withRobot.materials.has(robotMaterial) && !room.materials.has(robotMaterial), `${label}: the robot's materials`);
+    assert.equal(renderer.target, null, 'the render target is restored');
+    state.moving = true; await update(h, controller, { assistant: robotTest.input({ panelOpen: false }) });
+    for (let now = 6000; now < 6100; now += 16) await h.flush(now);
+    assert.equal(renderer.compiles.length, 2, `${label}: not per frame`);
+    controller.dispose(); h.assertReleased();
+  }
+});
+
+test('R2 the canvas multisamples only when post cannot run; the capability probe context is released at once', async () => {
+  for (const [options, path, msaa] of [[{}, 'post', false], [{ noHalfFloat: true }, 'direct', true], [{ maxSamples: 1 }, 'direct', true],
+    [{ noProbeContext: true }, 'post', true], [{ postFailure: true }, 'direct', false]]) {
+    const label = JSON.stringify(options);
+    const h = harness(options); const controller = h.mount(); await h.flush();
+    assert.equal(h.probes.length, 1, `${label}: one probe canvas, never the scene canvas`);
+    assert.equal(h.probes[0].lost, options.noProbeContext ? 0 : 1, `${label}: the probe context is lost straight away`);
+    assert.notEqual(h.canvas, h.probes[0]);
+    assert.equal(h.renderers[0].parameters.canvas, h.canvas, label);
+    assert.equal(h.renderers[0].parameters.antialias, msaa, label);
+    assert.equal(h.canvas.dataset.studioCanvasMsaa, String(msaa), label);
+    assert.equal(h.canvas.dataset.studioRenderPath, path, label);
+    controller.dispose(); h.assertReleased();
+  }
+});
+
+test('R2 unsupported or failing post passes fall back to direct rendering in the same frame; the room is never blank', async () => {
+  for (const [options, reason] of [[{ noHalfFloat: true }, 'no-half-float'], [{ maxSamples: 1 }, 'no-msaa'], [{ incompleteTarget: true }, 'setup'], [{ postFailure: true }, 'copy']]) {
+    const h = harness(options); const controller = h.mount(); await h.flush();
+    assert.deepEqual(h.statuses, ['loading', 'ready'], reason);
+    assert.equal(h.canvas.dataset.studioRenderPath, 'direct', reason);
+    assert.equal(h.canvas.dataset.studioRenderFallback, reason);
+    const renderer = h.renderers[0];
+    assert.equal(renderer.renderCount, 1, `${reason}: the first frame shows the room`);
+    const last = renderer.passes.at(-1);
+    assert.deepEqual([last.kind, last.mask, last.target], ['scene', ROOM_MASK | LIVE_MASK, null], reason);
+    assert.equal(last.toneMappingExposure, LOOK.exposure, reason);
+    assert.equal(h.model.scene.getObjectByName('StudioRoomComposite'), undefined, reason);
+    assert.equal(tap(h, h.pointFor(0)), 'dissertation', `${reason}: picking still uses the real camera`);
+    controller.dispose(); h.assertReleased();
+  }
+  // Without a cache, the open-assistant dim falls back to exposure.
+  const dimmed = harness({ noHalfFloat: true, assistant: robotTest.input() }); const c = dimmed.mount(); await dimmed.flush();
+  closeTo(dimmed.renderers[0].passes.at(-1).toneMappingExposure, LOOK.exposure * LOOK.dim, 1e-9, 'direct dim');
+  c.dispose(); dimmed.assertReleased();
+  // A post pass failing mid-session keeps the robot and draws the frame directly.
+  const failures = { post: false };
+  const closed = robotTest.input({ panelOpen: false });
+  const { h, controller, state } = await movingRobot(closed, { failures });
+  state.moving = true; await update(h, controller, { assistant: closed, selectedProjectId: 'copilot' });
+  failures.post = true; await h.flush(5016);
+  assert.equal(h.canvas.dataset.studioRenderPath, 'direct'); assert.equal(h.canvas.dataset.studioRenderFallback, 'post');
+  assert.deepEqual(h.robotStatuses, ['loading', 'ready'], 'a post failure is not a robot failure');
+  assert.deepEqual(passKinds([h.renderers[0].passes.at(-1)]), ['scene:3']);
+  await h.flush(5033); assert.deepEqual(passKinds([h.renderers[0].passes.at(-1)]), ['scene:3'], 'later frames stay direct');
+  controller.dispose(); h.assertReleased();
+});
+
+test('R3 exactly one shadow light is asserted; lights reach both layers; the robot is live-only and outside the static shadow map', async () => {
+  const twoLights = harness({ extraShadowLight: true }); const rejected = twoLights.mount(); await twoLights.flush();
+  assert.deepEqual(twoLights.statuses, ['loading', 'unavailable']);
+  rejected.dispose(); twoLights.assertReleased();
+  const real = harness({ realModel: true }); const room = real.mount(); await real.flush();
+  let casting = 0;
+  real.model.scene.traverse((object) => {
+    if (!object.isLight) return;
+    assert.ok(object.layers.isEnabled(0) && object.layers.isEnabled(1), `${object.type} lights both layers`);
+    if (object.castShadow) casting++;
+  });
+  assert.equal(casting, 1);
+  assert.deepEqual(real.renderers[0].shadowMasks, [ROOM_MASK], 'the static shadow map is drawn with the room layer only');
+  room.dispose(); real.assertReleased();
+
+  const closed = robotTest.input({ panelOpen: false });
+  const { h, controller, asset } = await movingRobot(closed);
+  asset.root.traverse((object) => assert.equal(object.layers.mask, LIVE_MASK, object.name));
+  const hologram = new THREE.Group(); asset.root.add(hologram);
+  h.renderers[0].shadowMap.needsUpdate = true;
+  await update(h, controller, { assistant: closed, selectedProjectId: 'copilot' });
+  assert.equal(hologram.layers.mask, LIVE_MASK, 'pieces added under the robot join the live layer on their first frame');
+  assert.deepEqual(h.renderers[0].shadowMasks, [ROOM_MASK, ROOM_MASK], 'a refresh with the robot attached still excludes it');
+  hologram.removeFromParent(); controller.dispose(); h.assertReleased();
+});
+
+test('R4 opening eases yaw, pitch and FOV to the assistant framing and dims the room; closing restores the visitor pose', async () => {
+  const closed = robotTest.input({ panelOpen: false });
+  const open = robotTest.input({ panelOpen: true });
+  const { h, controller } = await movingRobot(closed);
+  const visitor = visitorPose(h);
+  const eye = h.canvas.dataset.studioEye;
+  assert.equal(h.canvas.dataset.studioDim, '1.000');
+  await update(h, controller, { assistant: open });
+  assert.equal(h.canvas.dataset.studioAssistantView, '0.000', 'the transition starts on the next frame');
+  await h.flush(5000 + LOOK.transitions.assistantMs / 2);
+  assert.equal(h.canvas.dataset.studioAssistantView, '0.500');
+  closeTo(datasetNumber(h, 'studioDim'), (1 + LOOK.dim) / 2, 1e-3, 'the dim eases with the camera');
+  assert.equal(h.canvas.dataset.studioEye, eye, 'the eye never translates');
+  assert.equal(h.canvas.dataset.studioLoopMode, 'continuous');
+  const yawMid = datasetNumber(h, 'studioYaw');
+  await update(h, controller, { assistant: open, viewCommand: { action: 'left', sequence: 1 } });
+  assert.equal(datasetNumber(h, 'studioYaw'), yawMid, 'view commands stay disabled while open');
+  await h.flush(5000 + LOOK.transitions.assistantMs);
+  assert.equal(h.canvas.dataset.studioAssistantView, '1.000');
+  assert.equal(h.canvas.dataset.studioDim, LOOK.dim.toFixed(3));
+  assert.equal(datasetNumber(h, 'studioFov'), assistantView.desktop.fov);
+  const head = focusOnScreen(h);
+  closeTo(head.x, assistantView.desktop.headX, 1e-6, 'desktop head x');
+  closeTo(head.y, assistantView.desktop.headY, 1e-6, 'desktop head y');
+  assert.equal(h.canvas.dataset.studioEye, eye);
+  await h.flush(5800); assert.equal(h.frames.size, 0, 'the settled assistant view renders on demand');
+
+  await update(h, controller, { assistant: closed });
+  await h.flush(5800 + LOOK.transitions.assistantMs);
+  assert.equal(h.canvas.dataset.studioAssistantView, '0.000');
+  assert.equal(h.canvas.dataset.studioDim, '1.000');
+  assert.deepEqual(visitorPose(h), visitor, 'closing returns exactly to the visitor pose; the command sent while open was dropped');
+  await update(h, controller, { assistant: closed, viewCommand: { action: 'left', sequence: 2 } });
+  assert.notEqual(datasetNumber(h, 'studioYaw'), visitor.yaw, 'commands work again once closed');
+  controller.dispose(); h.assertReleased();
+});
+
+test('R5 framing reversal is continuous, reduced motion snaps, suspension settles and the phone framing follows resize', async () => {
+  const closed = robotTest.input({ panelOpen: false });
+  const open = robotTest.input({ panelOpen: true });
+  const { h, controller } = await movingRobot(closed);
+  const half = LOOK.transitions.assistantMs / 2;
+  await update(h, controller, { assistant: open }); await h.flush(5000 + half);
+  const yawMid = datasetNumber(h, 'studioYaw');
+  await update(h, controller, { assistant: closed });
+  assert.equal(h.canvas.dataset.studioAssistantView, '0.500'); assert.equal(datasetNumber(h, 'studioYaw'), yawMid, 'reversal does not jump');
+  await h.flush(5000 + half * 1.5);
+  assert.equal(h.canvas.dataset.studioAssistantView, '0.250', 'a reversal takes the remaining share of the duration');
+  await h.flush(5000 + half * 2); assert.equal(h.canvas.dataset.studioAssistantView, '0.000');
+
+  await update(h, controller, { assistant: open, reducedMotion: true });
+  assert.equal(h.canvas.dataset.studioAssistantView, '1.000', 'reduced motion snaps');
+  assert.equal(h.canvas.dataset.studioDim, LOOK.dim.toFixed(3));
+  assert.equal(h.frames.size, 0, 'reduced motion leaves nothing running');
+  await update(h, controller, { assistant: closed });
+  await h.flush(6000);
+  assert.ok(Number(h.canvas.dataset.studioAssistantView) > 0 && Number(h.canvas.dataset.studioAssistantView) < 1, 'closing eases');
+  await update(h, controller, { assistant: closed, reducedMotion: true });
+  assert.equal(h.canvas.dataset.studioAssistantView, '0.000', 'turning reduced motion on mid-transition snaps to the end');
+
+  await update(h, controller, { assistant: open }); await h.flush(6200);
+  h.document.hidden = true; h.document.dispatchEvent(new Event('visibilitychange'));
+  assert.equal(h.frames.size, 0); assert.equal(h.canvas.dataset.studioLoopMode, 'suspended');
+  h.document.hidden = false; h.document.dispatchEvent(new Event('visibilitychange')); await h.flush(9000);
+  assert.equal(h.canvas.dataset.studioAssistantView, '1.000', 'suspension settles the transition at its end');
+  assert.equal(h.frames.size, 0);
+
+  h.rect.width = 390; h.window.innerWidth = 390; h.observers[0].callback([]); await h.flush(9100);
+  const head = focusOnScreen(h);
+  closeTo(head.x, assistantView.phone.headX, 1e-6, 'phone head x');
+  closeTo(head.y, assistantView.phone.headY, 1e-6, 'phone head y');
+  assert.equal(datasetNumber(h, 'studioFov'), assistantView.phone.fov);
+  controller.dispose(); h.assertReleased();
+});
+
+test('R6 loop: continuous only while something moves; suspension stops it; optional idle throttle keeps beats at full rate', async () => {
+  const closed = robotTest.input({ panelOpen: false });
+  const { h, controller, state } = await movingRobot(closed);
+  state.moving = true; await update(h, controller, { assistant: closed, selectedProjectId: 'copilot' });
+  let now = 5000;
+  for (const mode of ['hidden', 'offscreen', 'zero']) {
+    await h.flush(now += 16); assert.equal(h.frames.size, 1, mode); assert.equal(h.canvas.dataset.studioLoopMode, 'continuous');
+    if (mode === 'hidden') { h.document.hidden = true; h.document.dispatchEvent(new Event('visibilitychange')); }
+    if (mode === 'offscreen') h.observers[1].callback([{ target: h.host, isIntersecting: false }]);
+    if (mode === 'zero') { h.rect.width = 0; h.observers[0].callback([]); await h.flush(now += 16); }
+    assert.equal(h.frames.size, 0, mode); assert.equal(h.canvas.dataset.studioLoopMode, 'suspended', mode);
+    if (mode === 'hidden') { h.document.hidden = false; h.document.dispatchEvent(new Event('visibilitychange')); }
+    if (mode === 'offscreen') h.observers[1].callback([{ target: h.host, isIntersecting: true }]);
+    if (mode === 'zero') { h.rect.width = 900; h.observers[0].callback([]); }
+    await h.flush(now += 16); assert.equal(h.frames.size, 1, `${mode} resumes`);
+  }
+
+  const idleFps = LOOK.loop.idleFps;
+  LOOK.loop.idleFps = 30;
+  try {
+    const count = h.renderers[0].renderCount;
+    await h.flush(now += 16);
+    assert.equal(h.canvas.dataset.studioLoopMode, 'idle-throttled');
+    assert.equal(h.renderers[0].renderCount, count, 'an idle-only frame inside the idle interval is skipped');
+    assert.equal(h.frames.size, 1, 'the throttle keeps listening at the display rate');
+    await h.flush(now += 17); assert.equal(h.renderers[0].renderCount, count + 1);
+    h.event('pointermove', { x: h.rect.left + 10, y: h.rect.top + 10 }, {}, h.window);
+    await h.flush(now += 16); await h.flush(now += 16);
+    assert.equal(h.renderers[0].renderCount, count + 3, 'a pointer beat runs at the display rate');
+    assert.equal(h.canvas.dataset.studioLoopMode, 'continuous');
+    now += LOOK.loop.beatHoldMs; await h.flush(now); await h.flush(now += 16);
+    assert.equal(h.canvas.dataset.studioLoopMode, 'idle-throttled', 'the beat hold expires');
+  } finally { LOOK.loop.idleFps = idleFps; }
+
+  state.moving = false; await h.flush(now += 16); await h.flush(now += 16);
+  assert.equal(h.frames.size, 0); assert.equal(h.canvas.dataset.studioLoopMode, 'on-demand');
+  h.event('pointermove', { x: h.rect.left + 20, y: h.rect.top + 20 }, {}, h.window);
+  assert.equal(h.frames.size, 1, 'a pointer change gives a settled robot one frame to take its new gaze target');
+  await h.flush(now += 16); assert.equal(h.frames.size, 0);
+
+  // Reduced motion parks the idle loop; turning it off, with nothing else changing, restarts it.
+  state.moving = true;
+  controller.update({ assistant: closed, selectedProjectId: 'copilot', reducedMotion: true });
+  state.moving = false; await h.flush(now += 16); await h.flush(now += 16);
+  assert.equal(h.frames.size, 0); assert.equal(h.canvas.dataset.studioLoopMode, 'on-demand');
+  state.moving = true;
+  controller.update({ assistant: closed, selectedProjectId: 'copilot', reducedMotion: false });
+  assert.equal(h.frames.size, 1, 'turning reduced motion off schedules a frame');
+  await h.flush(now += 16);
+  assert.equal(h.canvas.dataset.studioLoopMode, 'continuous', 'and the idle loop runs again');
+  controller.dispose(); h.assertReleased();
+});
+
+test('R7 anchors: published every rendered frame with that frame camera, withdrawn whenever the robot or scene goes away', async () => {
+  const anchorsModule = loadTs('../../../lib/studio-anchors.ts', {}, { queueMicrotask });
+  const channel = anchorsModule.createAnchorChannel();
+  const seen = [];
+  const unsubscribe = channel.subscribe((value) => seen.push(value));
+  const closed = robotTest.input({ panelOpen: false });
+  const open = robotTest.input({ panelOpen: true });
+  const { h, controller, state } = await movingRobot(closed, { assistantAnchors: channel });
+  assert.equal(seen[0], null);
+  const check = (label) => {
+    const anchors = channel.current();
+    assert.ok(anchors, label);
+    const camera = h.renderers[0].camera;
+    const head = new THREE.Vector3(); const tray = new THREE.Vector3();
+    state.presentation.readAnchors(head, tray);
+    const toScreen = (point) => { const v = point.clone().project(camera); return { x: (v.x + 1) / 2 * h.rect.width, y: (1 - v.y) / 2 * h.rect.height }; };
+    for (const [name, world] of [['head', head], ['tray', tray]]) {
+      closeTo(anchors[name].x, toScreen(world).x, 1e-9, `${label} ${name} x`);
+      closeTo(anchors[name].y, toScreen(world).y, 1e-9, `${label} ${name} y`);
+    }
+    // A step along the camera's up axis keeps depth, so its projected length is exactly pxPerUnit.
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion).multiplyScalar(0.01);
+    const a = toScreen(head); const b = toScreen(head.clone().add(up));
+    closeTo(Math.hypot(a.x - b.x, a.y - b.y) / 0.01, anchors.pxPerUnit, 1e-6 * anchors.pxPerUnit, `${label} pxPerUnit`);
+    assert.deepEqual([anchors.hostWidth, anchors.hostHeight], [h.rect.width, h.rect.height]);
+    assert.equal(anchors.visible, true, label);
+    return anchors;
+  };
+  const visitor = check('visitor view');
+
+  const before = seen.length;
+  await update(h, controller, { assistant: open });
+  for (const step of [1, 2, 3, 4]) await h.flush(5000 + step * LOOK.transitions.assistantMs / 4);
+  assert.equal(seen.length - before, 5, 'one publish per rendered frame through the transition');
+  assert.equal(new Set(seen.slice(before).map((anchors) => anchors.head.x)).size, 5, 'each publish follows the moving camera');
+  const framed = check('assistant view');
+  assert.ok(framed.pxPerUnit > visitor.pxPerUnit, 'the narrower assistant FOV magnifies the robot');
+
+  state.moving = true; await update(h, controller, { assistant: open, selectedProjectId: 'copilot' });
+  const idle = seen.length;
+  for (const step of [1, 2, 3]) await h.flush(6000 + step * 16);
+  assert.equal(seen.length - idle, 3, 'idle motion publishes every frame');
+  state.moving = false; await h.flush(6100);
+
+  // Pointer: host CSS pixels -> NDC on the canvas; values pass ±1 outside it; leaving the window clears.
+  h.event('pointermove', { x: h.rect.left + h.rect.width * 0.25, y: h.rect.top + h.rect.height * 0.75 }, {}, h.window);
+  assert.deepEqual(state.pointers.at(-1), { x: -0.5, y: -0.5 });
+  h.event('pointermove', { x: h.rect.left - h.rect.width / 2, y: h.rect.top }, {}, h.window);
+  assert.deepEqual(state.pointers.at(-1), { x: -2, y: 1 });
+  const pointerCalls = state.pointers.length;
+  h.event('pointerout', { x: 0, y: 0 }, { relatedTarget: h.canvas }, h.document);
+  assert.equal(state.pointers.length, pointerCalls, 'moving between elements keeps the target');
+  h.event('pointerout', { x: 0, y: 0 }, { relatedTarget: null }, h.document);
+  assert.equal(state.pointers.at(-1), null, 'leaving the window clears the target');
+
+  h.rect.width = 0; h.observers[0].callback([]); await h.flush(6200);
+  assert.equal(channel.current(), null, 'a zero-size scene withdraws');
+  h.rect.width = 900; h.observers[0].callback([]); await h.flush(6300);
+  assert.ok(channel.current(), 'and publishes again when visible');
+  await update(h, controller, {});
+  assert.equal(channel.current(), null, 'removing the assistant withdraws');
+  await update(h, controller, { assistant: closed });
+  h.robotLoads[1].resolve(await robotTest.realAsset()); await h.flush(6400);
+  assert.ok(channel.current(), 'a new robot publishes');
+  controller.dispose();
+  assert.equal(channel.current(), null, 'disposal withdraws');
+  h.assertReleased();
+  unsubscribe();
+
+  for (const failure of ['robotRenderFailure', 'contextLoss']) {
+    const lost = anchorsModule.createAnchorChannel();
+    const loaded = await robotHarness(closed, { assistantAnchors: lost, robotRenderFailure: failure === 'robotRenderFailure' });
+    if (failure === 'contextLoss') {
+      assert.ok(lost.current());
+      loaded.h.canvas.dispatchEvent(new Event('webglcontextlost'));
+    }
+    assert.equal(lost.current(), null, failure);
+    loaded.controller.dispose(); loaded.h.assertReleased();
+  }
+});
+
+test('R8 contact shadow: one downward raycast finds the surface; size and fade follow hover height', async () => {
+  const assistant = robotTest.input({ panelOpen: false });
+  const h = harness({ assistant }); const controller = h.mount(); await h.flush();
+  const surfaceY = 2.26;
+  const speaker = new THREE.Mesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial());
+  speaker.position.set(0.8, surfaceY, -0.2);
+  h.model.scene.add(speaker); h.model.occluders.push(speaker); h.model.scene.updateMatrixWorld(true);
+  const asset = await robotTest.realAsset(); h.robotLoads[0].resolve(asset); await h.flush();
+  const uniforms = () => h.renderers[0].passes.findLast((pass) => pass.composite).composite.material.uniforms;
+  const expect = (label) => {
+    const tray = asset.bindings.get('APA_tray').getWorldPosition(new THREE.Vector3());
+    const hover = tray.y - surfaceY;
+    const { contact, contactShape } = uniforms();
+    if (hover >= LOOK.contactShadow.fadeHeight) {
+      assert.equal(contactShape.value.x, 0, `${label}: faded out`);
+      return { hover, strength: 0 };
+    }
+    closeTo(contact.value.x, tray.x, 1e-9, `${label} x`); closeTo(contact.value.y, surfaceY, 1e-6, `${label} surface`); closeTo(contact.value.z, tray.z, 1e-9, `${label} z`);
+    closeTo(contact.value.w, LOOK.contactShadow.radius + LOOK.contactShadow.growth * hover, 1e-6, `${label} radius`);
+    closeTo(contactShape.value.x, LOOK.contactShadow.strength * Math.max(0, 1 - hover / LOOK.contactShadow.fadeHeight), 1e-6, `${label} strength`);
+    return { hover, radius: contact.value.w, strength: contactShape.value.x };
+  };
+  const rest = expect('rest');
+  assert.ok(rest.hover > 0 && rest.strength > 0);
+  asset.root.position.y += 0.3; await update(h, controller, { assistant, selectedProjectId: 'copilot' });
+  const lifted = expect('lifted');
+  assert.ok(lifted.radius > rest.radius && lifted.strength < rest.strength, 'higher is wider and fainter');
+  asset.root.position.y += LOOK.contactShadow.fadeHeight; await update(h, controller, { assistant, selectedProjectId: 'typeforge' });
+  assert.equal(expect('gone').strength, 0);
+  controller.dispose(); h.assertReleased();
+  speaker.geometry.dispose(); speaker.material.dispose();
+});
+
+test('R9 instrumentation: per-frame info totals, render path, loop mode, dim and room-render hooks', async () => {
+  const h = harness(); const controller = h.mount(); await h.flush();
+  const renderer = h.renderers[0];
+  assert.equal(renderer.info.autoReset, false, 'draw calls and triangles sum every pass of a frame');
+  const resets = renderer.info.resets;
+  await update(h, controller, { selectedProjectId: 'copilot' });
+  assert.equal(renderer.info.resets, resets + 1, 'one reset per frame');
+  for (const key of ['studioRenderCount', 'studioDrawCalls', 'studioTriangles', 'studioFov', 'studioDpr', 'studioYaw', 'studioPitch', 'studioEye',
+    'studioRenderPath', 'studioRenderFallback', 'studioLoopMode', 'studioRoomRenders', 'studioDim', 'studioAssistantView']) {
+    assert.ok(key in h.canvas.dataset, key);
+  }
+  assert.equal(h.canvas.dataset.studioDpr, '1.5', 'canvas DPR is capped at 1.5');
+  assert.deepEqual([h.canvas.dataset.studioRenderPath, h.canvas.dataset.studioLoopMode], ['post', 'on-demand']);
+  controller.dispose(); h.assertReleased();
+});
+
+test('R10 ASSISTANT_VIEW.focus stays within 5 cm of the loaded robot head anchor at rest', async () => {
+  const asset = await robotTest.realAsset();
+  const presentation = robotTest.presentationModule.createPresentation(asset);
+  const head = new THREE.Vector3(); const tray = new THREE.Vector3();
+  presentation.readAnchors(head, tray);
+  // Two world units per metre: 5 cm is 0.1 units.
+  assert.ok(head.distanceTo(new THREE.Vector3(...assistantView.focus)) < 0.1, `head anchor at ${head.toArray()}`);
+  presentation.dispose(); asset.dispose();
 });

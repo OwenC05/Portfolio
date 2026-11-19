@@ -718,7 +718,7 @@
   -webkit-overflow-scrolling: touch;
 }
 
-.panel a:hover {
+.panel:not([data-panel-variant='assistant']) a:hover {
   color: #854819;
 }
 
@@ -743,28 +743,46 @@
 }
 
 /*
- * Ask sheet: the same dialog showing the assistant. Left of centre on wide
- * screens so the room's right side stays in view, under a lighter backdrop.
- * Nothing here applies to the project sheet.
+ * Ask: the same native dialog (focus, Escape, inert room), shown as a
+ * transparent full-viewport layer. Its glass windows float over the room and
+ * are the only parts that take input; a click on the room between them does
+ * nothing, as before. Nothing here applies to the project sheet.
  */
-.panel[data-panel-variant='assistant']::backdrop {
-  background: rgba(15, 13, 11, 0.32);
+.panel[data-panel-variant='assistant'] {
+  --focus: #7ff3ff;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  overflow: hidden;
+  border-radius: 0;
+  color: #e9fdff;
+  background: transparent;
+  box-shadow: none;
+  color-scheme: dark;
+  pointer-events: none;
 }
 
-@media (min-width: 48rem) {
-  .panel[data-panel-variant='assistant'] {
-    width: min(38rem, calc(100% - 3rem));
-    margin-left: max(1.5rem, calc(50% - 28rem));
-    margin-right: auto;
-  }
+.panel[data-panel-variant='assistant']::backdrop {
+  background: radial-gradient(
+    ellipse 70% 80% at 62% 42%,
+    rgba(11, 15, 22, 0.06),
+    rgba(11, 15, 22, 0.34)
+  );
+}
 
-  .panel[data-panel-variant='assistant'] .panelBar {
-    padding-left: 2.25rem;
-  }
+/* The room's own controls step back while Ask is open. */
+.topbar,
+.dock {
+  transition: opacity 0.3s ease-out;
+}
 
-  .panel[data-panel-variant='assistant'] .panelScroll {
-    padding: 1.75rem 2.25rem 2.25rem;
-  }
+.studioPage[data-assistant-open='true'] .topbar,
+.studioPage[data-assistant-open='true'] .dock {
+  opacity: 0;
 }
 
 /* ---------- Project article (shared by the sheet and the no-JS page) ---------- */

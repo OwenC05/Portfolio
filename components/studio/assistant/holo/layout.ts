@@ -1,0 +1,637 @@
+/**
+ * Pure layout maths for the hologram assistant overlay.
+ *
+ * Every value is in viewport CSS pixels and nothing here touches the DOM, so
+ * node tests cover it directly. The stage controller (`stage.ts`) measures the
+ * page, calls these functions and writes the results as transforms.
+ */
+import type { AssistantAnchors } from '@/lib/studio-anchors'
+
+export interface Point {
+  readonly x: number
+  readonly y: number
+}
+
+export interface Size {
+  readonly w: number
+  readonly h: number
+}
+
+/** A rectangle by its top-left corner. */
+export interface Box {
+  readonly x: number
+  readonly y: number
+  readonly w: number
+  readonly h: number
+}
+
+export type HoloMode = 'orbit' | 'fallback'
+
+export interface Viewport {
+  readonly w: number
+  readonly h: number
+  /** Phone layout: 640 px wide or less, or a coarse pointer. */
+  readonly compact: boolean
+  /** Space the software keyboard takes at the bottom of the viewport. */
+  readonly bottomInset?: number
+}
+
+/** The robot's anchors in viewport pixels. */
+export interface RobotPoints {
+  readonly head: Point
+  readonly tray: Point
+  readonly pxPerUnit: number
+}
+
+/** The same query drives the CSS phone layout and `Viewport.compact`. */
+export const COMPACT_QUERY = '(max-width: 640px), (pointer: coarse)'
+export const LAUNCH_STAGGER_MS = 90
+/**
+ * The robot's tray shards (motion lane, `robot/cards.ts`) rise for 0.9 s from
+ * the moment hits arrive, 70 ms apart, and their glow peaks at about 0.11 s
+ * before fading. A card launched from the tray waits until just past that
+ * peak, so it grows out of a shard that is already fading.
+ */
+export const SHARD_HANDOFF_MS = 180
+
+/** Delay before card `order` (0-based) starts, from the moment hits arrive. */
+export function launchDelay(order: number, fromTray: boolean): number {
+  return (fromTray ? SHARD_HANDOFF_MS : 0) + order * LAUNCH_STAGGER_MS
+}
+/** Smallest on-screen robot (head to tray) that cards can orbit. */
+export const MIN_ROBOT_SPAN = 24
+export const PHONE_SHEET_RATIO = 0.55
+export const CARD_GAP = 14
+export const CHAT_GAP = 24
+
+export const clamp = (value: number, min: number, max: number) =>
+  Math.min(Math.max(value, min), Math.max(min, max))
+
+export const centre = (box: Box): Point => ({
+  x: box.x + box.w / 2,
+  y: box.y + box.h / 2,
+})
+
+export function overlaps(a: Box, b: Box, gap = 0): boolean {
+  return (
+    a.x < b.x + b.w + gap &&
+    b.x < a.x + a.w + gap &&
+    a.y < b.y + b.h + gap &&
+    b.y < a.y + a.h + gap
+  )
+}
+
+export function edgeMargin(view: Viewport): number {
+  return view.compact ? 10 : clamp(Math.round(view.w * 0.025), 16, 40)
+}
+
+/**
+ * Converts host-space anchors to viewport pixels. The host may not yet match
+ * the size the scene last rendered at, so positions scale with it.
+ */
+export function anchorsToViewport(
+  anchors: AssistantAnchors | null,
+  host: Box
+): RobotPoints | null {
+  if (
+    !anchors ||
+    !anchors.visible ||
+    !(anchors.hostWidth > 0) ||
+    !(anchors.hostHeight > 0) ||
+    !(host.w > 0) ||
+    !(host.h > 0)
+  )
+    return null
+  const values = [
+    anchors.head.x,
+    anchors.head.y,
+    anchors.tray.x,
+    anchors.tray.y,
+    anchors.pxPerUnit,
+  ]
+  if (!values.every(Number.isFinite)) return null
+  const sx = host.w / anchors.hostWidth
+  const sy = host.h / anchors.hostHeight
+  const point = (p: Point): Point => ({
+    x: host.x + p.x * sx,
+    y: host.y + p.y * sy,
+  })
+  return {
+    head: point(anchors.head),
+    tray: point(anchors.tray),
+    pxPerUnit: anchors.pxPerUnit * sy,
+  }
+}
+
+/** On-screen distance from head to tray: the robot's scale for orbits. */
+export function robotSpan(robot: RobotPoints): number {
+  return Math.hypot(robot.tray.x - robot.head.x, robot.tray.y - robot.head.y)
+}
+
+/** The robot's silhouette, which cards keep clear of where they can. */
+export function robotBox(robot: RobotPoints): Box {
+  const span = robotSpan(robot)
+  const top = Math.min(robot.head.y, robot.tray.y) - span * 0.45
+  const bottom = Math.max(robot.head.y, robot.tray.y) + span * 0.12
+  const cx = (robot.head.x + robot.tray.x) / 2
+  return { x: cx - span / 2, y: top, w: span, h: bottom - top }
+}
+
+/** Where the chat window sits. Phones use the CSS bottom sheet. */
+export type ChatPlacement =
+  | {
+      readonly kind: 'window'
+      readonly x: number
+      readonly y: number
+      readonly w: number
+      readonly maxH: number
+    }
+  | { readonly kind: 'sheet'; readonly maxH: number }
+
+export function chatPlacement(
+  view: Viewport,
+  mode: HoloMode,
+  chatHeight = 0
+): ChatPlacement {
+  if (view.compact)
+    return { kind: 'sheet', maxH: Math.round(view.h * PHONE_SHEET_RATIO) }
+  const m = edgeMargin(view)
+  const w = Math.round(
+    clamp(view.w * 0.27, 320, Math.min(420, view.w - 2 * m))
+  )
+  if (mode === 'orbit') {
+    const y = Math.round(clamp(view.h * 0.13, m, 140))
+    return {
+      kind: 'window',
+      x: Math.round(clamp(view.w * 0.06, m, 96)),
+      y,
+      w,
+      maxH: view.h - y - m,
+    }
+  }
+  // Fixed layout: right of centre, vertically centred, cards to its left.
+  const maxH = view.h - 2 * m
+  const h = clamp(chatHeight, 0, maxH)
+  return {
+    kind: 'window',
+    x: Math.round(view.w - w - clamp(view.w * 0.08, m, 140)),
+    y: Math.round(Math.max(m, (view.h - h) / 2)),
+    w,
+    maxH,
+  }
+}
+
+/** Right edge of the orbit-mode chat column, independent of its height. */
+export function chatColumnRight(view: Viewport): number {
+  const placement = chatPlacement(view, 'orbit')
+  return placement.kind === 'window' ? placement.x + placement.w : 0
+}
+
+/**
+ * Orbit only when the robot is on screen and not under the chat. `sheetTop`
+ * is the phone sheet's measured top edge.
+ */
+export function canOrbit(
+  view: Viewport,
+  robot: RobotPoints | null,
+  sheetTop = view.h
+): robot is RobotPoints {
+  if (!robot) return false
+  const span = robotSpan(robot)
+  if (!(span >= MIN_ROBOT_SPAN)) return false
+  const m = edgeMargin(view)
+  const inside = (p: Point) =>
+    p.x >= m && p.x <= view.w - m && p.y >= m && p.y <= view.h - m
+  if (!inside(robot.head) || !inside(robot.tray)) return false
+  if (view.compact)
+    return Math.max(robot.head.y, robot.tray.y) <= sheetTop - CARD_GAP
+  return (
+    Math.min(robot.head.x, robot.tray.x) - span * 0.3 >=
+    chatColumnRight(view) + CHAT_GAP
+  )
+}
+
+/** Slot angles in degrees, clockwise from +x (screen y points down). */
+const ORBIT_ANGLES: Record<'desktop' | 'compact', readonly number[][]> = {
+  desktop: [[], [200], [200, 340], [200, 250, 330], [190, 236, 304, 350]],
+  compact: [[], [160], [195, 345], [165, 230, 330], [160, 212, 328, 20]],
+}
+
+interface MutableBox {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+function clampInto(box: MutableBox, region: Box) {
+  box.x = clamp(box.x, region.x, region.x + region.w - box.w)
+  box.y = clamp(box.y, region.y, region.y + region.h - box.h)
+}
+
+/** Pushes two boxes apart along their axis of least overlap. */
+function separate(a: MutableBox, b: MutableBox, gap: number, order: number) {
+  if (!overlaps(a, b, gap)) return
+  const ax = a.x + a.w / 2
+  const ay = a.y + a.h / 2
+  const bx = b.x + b.w / 2
+  const by = b.y + b.h / 2
+  const ox = (a.w + b.w) / 2 + gap - Math.abs(bx - ax)
+  const oy = (a.h + b.h) / 2 + gap - Math.abs(by - ay)
+  if (ox < oy) {
+    const sign = bx === ax ? (order % 2 ? 1 : -1) : Math.sign(bx - ax)
+    a.x -= (sign * ox) / 2
+    b.x += (sign * ox) / 2
+  } else {
+    const sign = by === ay ? (order % 2 ? 1 : -1) : Math.sign(by - ay)
+    a.y -= (sign * oy) / 2
+    b.y += (sign * oy) / 2
+  }
+}
+
+/** Pushes a box out of a fixed obstacle along the axis of least overlap. */
+function pushOut(box: MutableBox, obstacle: Box, gap: number) {
+  if (!overlaps(box, obstacle, gap)) return
+  const left = box.x + box.w + gap - obstacle.x
+  const right = obstacle.x + obstacle.w + gap - box.x
+  const up = box.y + box.h + gap - obstacle.y
+  const down = obstacle.y + obstacle.h + gap - box.y
+  const least = Math.min(left, right, up, down)
+  if (least === left) box.x -= left
+  else if (least === right) box.x += right
+  else if (least === up) box.y -= up
+  else box.y += down
+}
+
+/**
+ * Relaxes boxes so they stay inside `region` (hard) and clear of each other
+ * and of `obstacles` (soft). Deterministic: a fixed iteration count and fixed
+ * tie-breaks. When space runs out the region still wins, so boxes may overlap.
+ */
+export function resolveCollisions(
+  boxes: readonly Box[],
+  region: Box,
+  obstacles: readonly Box[] = [],
+  gap = CARD_GAP
+): Box[] {
+  const work: MutableBox[] = boxes.map((box) => ({ ...box }))
+  work.forEach((box) => clampInto(box, region))
+  for (let iteration = 0; iteration < 24; iteration++) {
+    for (let i = 0; i < work.length; i++)
+      for (let j = i + 1; j < work.length; j++)
+        separate(work[i], work[j], gap, i + j)
+    for (const box of work)
+      for (const obstacle of obstacles) pushOut(box, obstacle, gap)
+    work.forEach((box) => clampInto(box, region))
+  }
+  return work.map((box) => ({ x: box.x, y: box.y, w: box.w, h: box.h }))
+}
+
+/** Area of the intersection of two boxes, each grown by `gap`. */
+export function overlapArea(a: Box, b: Box, gap = 0): number {
+  const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) + gap
+  const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) + gap
+  return w > 0 && h > 0 ? w * h : 0
+}
+
+const REPAIR_STEP = 12
+
+/**
+ * Relaxation can run out of room: then it gives up on clearance and lets
+ * boxes overlap. This pass guarantees that cards never overlap each other or
+ * a `hard` box (the open passage) whenever any free spot exists. Each box that
+ * still collides, or covers a `soft` box (the robot), moves to the free grid
+ * spot nearest its target, preferring spots clear of the soft boxes. Deterministic: a fixed grid
+ * anchored to the region and fixed tie-breaks.
+ */
+export function repairOverlaps(
+  boxes: readonly Box[],
+  targets: readonly Box[],
+  region: Box,
+  hard: readonly Box[] = [],
+  soft: readonly Box[] = [],
+  gap = CARD_GAP
+): Box[] {
+  const placed: Box[] = []
+  const result: Box[] = []
+  boxes.forEach((box, i) => {
+    const blockers = hard.concat(placed)
+    const clear = (candidate: Box) =>
+      blockers.every((other) => !overlaps(candidate, other, gap))
+    let best: Box = box
+    if (!clear(box) || soft.some((other) => overlaps(box, other))) {
+      const target = targets[i] ?? box
+      let bestCost = Infinity
+      const maxX = region.x + region.w - box.w
+      const maxY = region.y + region.h - box.h
+      for (let y = region.y; y <= maxY + 0.5; y += REPAIR_STEP) {
+        for (let x = region.x; x <= maxX + 0.5; x += REPAIR_STEP) {
+          const candidate = {
+            x: Math.min(x, maxX),
+            y: Math.min(y, maxY),
+            w: box.w,
+            h: box.h,
+          }
+          let hardArea = 0
+          for (const other of blockers)
+            hardArea += overlapArea(candidate, other, gap)
+          let softArea = 0
+          for (const other of soft) softArea += overlapArea(candidate, other)
+          const cost =
+            hardArea * 1000 +
+            softArea * 2 +
+            Math.hypot(candidate.x - target.x, candidate.y - target.y)
+          if (cost < bestCost) {
+            bestCost = cost
+            best = candidate
+          }
+        }
+      }
+    }
+    placed.push(best)
+    result.push(best)
+  })
+  return result
+}
+
+export interface LayoutInput {
+  readonly view: Viewport
+  readonly mode: HoloMode
+  /** Required in orbit mode. */
+  readonly robot: RobotPoints | null
+  /** The chat window or phone sheet as measured. */
+  readonly chat: Box | null
+  /** Measured size of each card, in rank order. */
+  readonly cards: readonly Size[]
+  /** Index of the expanded card, or -1. Its size is the expanded size. */
+  readonly expanded: number
+}
+
+export interface LayoutResult {
+  readonly mode: HoloMode
+  /** One box per card, in rank order. The expanded card gets the focus box. */
+  readonly boxes: readonly Box[]
+  /** Where threads and launches start; null in the fixed layout. */
+  readonly origin: Point | null
+  /** Width and height cap for the expanded card. */
+  readonly focus: { readonly w: number; readonly maxH: number }
+}
+
+/** The region cards may use: inside the margins and clear of the chat. */
+export function cardRegion(
+  view: Viewport,
+  chat: Box | null,
+  mode: HoloMode
+): Box {
+  const m = edgeMargin(view)
+  const bottom = view.h - m - (view.bottomInset ?? 0)
+  if (view.compact) {
+    const sheetTop = chat ? chat.y : bottom
+    return {
+      x: m,
+      y: m,
+      w: view.w - 2 * m,
+      h: Math.max(0, sheetTop - CARD_GAP - m),
+    }
+  }
+  if (mode === 'orbit') {
+    const left = chat ? chat.x + chat.w + CHAT_GAP : m
+    return { x: left, y: m, w: Math.max(0, view.w - m - left), h: bottom - m }
+  }
+  const right = chat ? chat.x - CHAT_GAP : view.w - m
+  return { x: m, y: m, w: Math.max(0, right - m), h: bottom - m }
+}
+
+/** Narrowest expanded card on desktop. */
+const MIN_FOCUS_W = 280
+
+/** Free width beside the robot, on its roomier side, within `region`. */
+function roomBesideRobot(region: Box, robot: RobotPoints): number {
+  const body = robotBox(robot)
+  const left = body.x - CHAT_GAP - region.x
+  const right = region.x + region.w - (body.x + body.w + CHAT_GAP)
+  return Math.floor(Math.max(left, right))
+}
+
+/**
+ * Width and height cap of the expanded (selected) card. In orbit it narrows
+ * to fit beside the robot rather than cover it, down to `MIN_FOCUS_W`.
+ */
+export function focusSize(
+  view: Viewport,
+  region: Box,
+  robot: RobotPoints | null = null
+): { w: number; maxH: number } {
+  if (view.compact) {
+    const m = edgeMargin(view)
+    return {
+      w: view.w - 2 * m,
+      maxH: Math.round(view.h * PHONE_SHEET_RATIO),
+    }
+  }
+  let cap = Math.min(440, region.w)
+  if (robot) {
+    const room = roomBesideRobot(region, robot)
+    if (room >= MIN_FOCUS_W) cap = Math.min(cap, room)
+  }
+  return {
+    w: Math.floor(clamp(region.w * 0.9, MIN_FOCUS_W, cap)),
+    maxH: Math.round(Math.max(200, region.h)),
+  }
+}
+
+function orbitTargets(
+  view: Viewport,
+  cards: readonly Size[],
+  robot: RobotPoints
+): Box[] {
+  const span = robotSpan(robot)
+  const c = {
+    x: robot.head.x + (robot.tray.x - robot.head.x) * 0.4,
+    y: robot.head.y + (robot.tray.y - robot.head.y) * 0.4,
+  }
+  const angles =
+    ORBIT_ANGLES[view.compact ? 'compact' : 'desktop'][cards.length] ?? []
+  const widest = Math.max(0, ...cards.map((card) => card.w))
+  const tallest = Math.max(0, ...cards.map((card) => card.h))
+  const rx = Math.max(
+    span * (view.compact ? 1.0 : 1.25),
+    span * 0.5 + widest / 2 + CARD_GAP
+  )
+  const ry = Math.max(span * 0.85, span * 0.45 + tallest / 2)
+  return cards.map((card, i) => {
+    const angle = ((angles[i] ?? 0) * Math.PI) / 180
+    return {
+      x: c.x + Math.cos(angle) * rx - card.w / 2,
+      y: c.y + Math.sin(angle) * ry - card.h / 2,
+      w: card.w,
+      h: card.h,
+    }
+  })
+}
+
+function fallbackTargets(
+  view: Viewport,
+  cards: readonly Size[],
+  region: Box
+): Box[] {
+  const count = cards.length
+  if (!count) return []
+  const w = Math.max(...cards.map((card) => card.w))
+  const h = Math.max(...cards.map((card) => card.h))
+  const twoColumns = count > 2 && region.w >= 2 * w + CARD_GAP
+  const columns = view.compact ? Math.min(2, count) : twoColumns ? 2 : 1
+  const rows = Math.ceil(count / columns)
+  const gridW = columns * w + (columns - 1) * CARD_GAP
+  const gridH = rows * h + (rows - 1) * CARD_GAP
+  // Phones stack the grid just above the sheet; desktop centres it beside the chat.
+  const x0 = view.compact
+    ? region.x + (region.w - gridW) / 2
+    : region.x + region.w - gridW
+  const y0 = view.compact
+    ? region.y + region.h - gridH
+    : region.y + (region.h - gridH) / 2
+  return cards.map((card, i) => ({
+    x: x0 + (i % columns) * (w + CARD_GAP) + (w - card.w) / 2,
+    y: y0 + Math.floor(i / columns) * (h + CARD_GAP),
+    w: card.w,
+    h: card.h,
+  }))
+}
+
+/** Box for the expanded card: beside the robot, over the grid, or the sheet. */
+function focusBox(
+  view: Viewport,
+  region: Box,
+  size: Size,
+  robot: RobotPoints | null
+): Box {
+  const m = edgeMargin(view)
+  if (view.compact) {
+    const bottom = view.h - m - (view.bottomInset ?? 0)
+    return { x: m, y: Math.max(m, bottom - size.h), w: size.w, h: size.h }
+  }
+  let x = region.x + region.w - size.w
+  let cy = region.y + region.h / 2
+  if (robot) {
+    const body = robotBox(robot)
+    const leftRoom = body.x - CHAT_GAP - region.x
+    const rightRoom = region.x + region.w - (body.x + body.w + CHAT_GAP)
+    if (leftRoom >= size.w) x = body.x - CHAT_GAP - size.w
+    else if (rightRoom >= size.w) x = body.x + body.w + CHAT_GAP
+    else x = region.x
+    cy = body.y + body.h * 0.45
+  }
+  const box = { x, y: cy - size.h / 2, w: size.w, h: size.h }
+  clampInto(box, region)
+  return box
+}
+
+/** The whole overlay layout for one frame. */
+export function computeLayout(input: LayoutInput): LayoutResult {
+  const { view, chat, cards, expanded } = input
+  const robot =
+    input.mode === 'orbit' && input.robot !== null ? input.robot : null
+  const mode: HoloMode = robot ? 'orbit' : 'fallback'
+  const region = cardRegion(view, chat, mode)
+  const focus = focusSize(view, region, robot)
+  // Slots use the collapsed size, so expanding a card does not reshuffle
+  // the others; they only move out of the expanded card's way.
+  const collapsedSize =
+    cards.find((_, i) => i !== expanded) ?? cards[expanded] ?? { w: 0, h: 0 }
+  const slotCards = cards.map((card, i) =>
+    i === expanded ? collapsedSize : card
+  )
+  const targets = robot
+    ? orbitTargets(view, slotCards, robot)
+    : fallbackTargets(view, slotCards, region)
+  const soft: Box[] = robot ? [robotBox(robot)] : []
+  let focusTarget: Box | null = null
+  if (expanded >= 0 && expanded < cards.length)
+    focusTarget = focusBox(view, region, cards[expanded], robot)
+  const hard: Box[] = focusTarget ? [focusTarget] : []
+  const others = targets.filter((_, i) => i !== expanded)
+  const placed = repairOverlaps(
+    resolveCollisions(others, region, soft.concat(hard)),
+    others,
+    region,
+    hard,
+    soft
+  )
+  const boxes: Box[] = []
+  for (let i = 0, k = 0; i < cards.length; i++)
+    boxes.push(i === expanded && focusTarget ? focusTarget : placed[k++])
+  return { mode, boxes, origin: robot ? robot.tray : null, focus }
+}
+
+/** The point of `box` nearest to `from`, or null when `from` is inside it. */
+export function nearestEdgePoint(box: Box, from: Point): Point | null {
+  const x = clamp(from.x, box.x, box.x + box.w)
+  const y = clamp(from.y, box.y, box.y + box.h)
+  if (x === from.x && y === from.y) return null
+  return { x, y }
+}
+
+export type Cubic = readonly [Point, Point, Point, Point]
+
+/**
+ * A light thread from the tray to a card: it rises from the tray, then bends
+ * toward the card's nearest edge. Returns SVG path data and the control
+ * points, for placing a travelling particle.
+ */
+export function threadCurve(from: Point, to: Point): { d: string; points: Cubic } {
+  const dx = to.x - from.x
+  const dy = to.y - from.y
+  const lift = Math.max(40, Math.abs(dy) * 0.55, Math.abs(dx) * 0.25)
+  const c1 = { x: from.x + dx * 0.12, y: from.y - lift }
+  const c2 = { x: from.x + dx * 0.62, y: to.y + dy * 0.05 }
+  const f = (n: number) => Math.round(n * 10) / 10
+  return {
+    d: `M${f(from.x)} ${f(from.y)}C${f(c1.x)} ${f(c1.y)} ${f(c2.x)} ${f(c2.y)} ${f(to.x)} ${f(to.y)}`,
+    points: [from, c1, c2, to],
+  }
+}
+
+/** Point at `t` (0..1) along a cubic Bézier. */
+export function cubicPoint(points: Cubic, t: number): Point {
+  const u = 1 - t
+  const a = u * u * u
+  const b = 3 * u * u * t
+  const c = 3 * u * t * t
+  const d = t * t * t
+  return {
+    x: a * points[0].x + b * points[1].x + c * points[2].x + d * points[3].x,
+    y: a * points[0].y + b * points[1].y + c * points[2].y + d * points[3].y,
+  }
+}
+
+export type Rgb = readonly [number, number, number]
+
+/** Relative luminance of an sRGB colour (0–255 channels), per WCAG 2. */
+export function luminance([r, g, b]: Rgb): number {
+  const linear = (channel: number) => {
+    const c = channel / 255
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  }
+  return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+}
+
+export function contrastRatio(a: Rgb, b: Rgb): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x)
+  return (hi + 0.05) / (lo + 0.05)
+}
+
+/**
+ * Colour of a glass fill over a backdrop that `backdrop-filter: brightness()`
+ * has already darkened. Blending is in sRGB, as browsers composite.
+ */
+export function glassOver(
+  backdrop: Rgb,
+  brightness: number,
+  fill: Rgb,
+  alpha: number
+): Rgb {
+  const mix = (i: 0 | 1 | 2) =>
+    fill[i] * alpha + Math.min(255, backdrop[i] * brightness) * (1 - alpha)
+  return [mix(0), mix(1), mix(2)]
+}

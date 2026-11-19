@@ -1,22 +1,26 @@
 'use client'
 
 import {
+  Component,
   useId,
   useLayoutEffect,
   useRef,
-  useState,
   type FormEvent,
   type KeyboardEvent,
-  type Ref,
+  type ReactNode,
+  type RefObject,
 } from 'react'
 import type {
   AssistantActions,
   HitKey,
+  HitView,
   Phase,
   PresentationSnapshot,
   RunState,
 } from '@/lib/assistant/run-state'
+import type { AnchorChannel } from '@/lib/studio-anchors'
 import { studioProfile } from '@/lib/studio-content'
+import { createHoloStage, type HoloStage, type StageState } from './holo/stage'
 import styles from './assistant.module.css'
 
 export interface StudioAssistantPanelProps {
@@ -24,13 +28,22 @@ export interface StudioAssistantPanelProps {
   snapshot: PresentationSnapshot
   /** The four actions of root's single mounted run. */
   actions: AssistantActions
-  /** Root owns the draft so it survives closing and reopening the sheet. */
+  /** Root owns the draft so it survives closing and reopening Ask. */
   draft: string
   setDraft: (value: string) => void
   /** Id for the heading; root passes the same id to StudioShell's dialogTitleId. */
   headingId: string
-  /** Root focuses this heading when the sheet opens. */
-  headingRef?: Ref<HTMLHeadingElement>
+  /** Root focuses this field when Ask opens. */
+  inputRef?: RefObject<HTMLTextAreaElement | null>
+  /** Root's close action, for the window's Close button. */
+  onClose?: () => void
+  /** The channel the scene publishes the robot's screen anchors to. */
+  anchors?: AnchorChannel | null
+  /** The scene host those anchors are measured in. */
+  sceneHostRef?: RefObject<HTMLElement | null>
+  reducedMotion?: boolean
+  /** False while the room is loading or unavailable: windows use the fixed layout. */
+  sceneReady?: boolean
 }
 
 export const ASSISTANT_DRAFT_LIMIT = 600
@@ -71,21 +84,32 @@ const fmtMs = (n?: number) =>
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 const pad = (n: number) => String(n).padStart(2, '0')
 
-/** Text for the single polite status region. Errors use the alert instead. */
-function statusText(run: RunState): string {
+/**
+ * The single polite status region: a short headline and a detail line.
+ * Idle has nothing to announce, and errors use the alert instead.
+ */
+export function statusLines(run: RunState): { main: string; meta: string } {
+  const count = run.hits.length
   switch (run.phase) {
     case 'idle':
-      return 'Ready. Ask a question to search Owen’s portfolio sources.'
+      // The intro already says what Ask does; nothing to announce yet.
+      return { main: '', meta: '' }
     case 'requesting':
-      return 'Sending your question…'
+      return { main: 'Searching…', meta: 'Sending your question.' }
     case 'retrieving':
-      return 'Searching portfolio sources…'
+      return {
+        main: 'Searching…',
+        meta: 'Looking through Owen’s published portfolio sources.',
+      }
     case 'retrieved':
     case 'generating':
     case 'answered': {
       const timing =
         run.retrievalMs === undefined ? '' : ` in ${fmtMs(run.retrievalMs)}`
-      return `Retrieved ${plural(run.hits.length, 'passage')}${timing}. Waiting for the response to finish.`
+      return {
+        main: count ? `Found ${plural(count, 'matching source')}` : 'Searching…',
+        meta: `Retrieved ${plural(count, 'passage')}${timing}. Waiting for the response to finish.`,
+      }
     }
     case 'done': {
       const head =
@@ -93,19 +117,84 @@ function statusText(run: RunState): string {
           ? 'Response received'
           : `Finished in ${fmtMs(run.totalMs)}`
       const mode = run.answer ? ` · ${MODE_LABEL[run.answer.mode]}` : ''
-      return `${head}${mode}.${run.notice ? ` ${run.notice}` : ''}`
+      return {
+        main:
+          run.answer?.mode === 'abstained' || !count
+            ? 'No matching sources'
+            : `Found ${plural(count, 'matching source')}`,
+        meta: `${head}${mode}.${run.notice ? ` ${run.notice}` : ''}`,
+      }
     }
     case 'cancelled':
-      return 'Cancelled. Your question is still in the box.'
+      return { main: 'Cancelled.', meta: 'Your question is still in the box.' }
     case 'error':
-      return ''
+      return { main: '', meta: '' }
   }
 }
 
+/** If the hologram layer fails, sources stay reachable as plain links. */
+class HoloBoundary extends Component<
+  { children: ReactNode; fallback: ReactNode },
+  { failed: boolean }
+> {
+  state = { failed: false }
+
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+
+  render() {
+    return this.state.failed ? this.props.fallback : this.props.children
+  }
+}
+
+/** Keeps the imperative stage controller in step with each React commit. */
+function useHoloStage(
+  stageRef: RefObject<HTMLDivElement | null>,
+  anchors: AnchorChannel | null,
+  sceneHostRef: RefObject<HTMLElement | null> | undefined,
+  state: StageState
+) {
+  const controller = useRef<HoloStage | null>(null)
+  useLayoutEffect(() => {
+    const stage = stageRef.current
+    if (
+      !stage ||
+      typeof window === 'undefined' ||
+      typeof window.requestAnimationFrame !== 'function'
+    )
+      return
+    let created: HoloStage
+    try {
+      created = createHoloStage({
+        stage,
+        channel: anchors,
+        host: () => sceneHostRef?.current ?? null,
+      })
+    } catch (error) {
+      // The windows keep their static CSS layout.
+      queueMicrotask(() => {
+        throw error
+      })
+      return
+    }
+    controller.current = created
+    return () => {
+      controller.current = null
+      created.dispose()
+    }
+  }, [stageRef, anchors, sceneHostRef])
+  // Every commit, so new cards are placed before they are painted.
+  useLayoutEffect(() => {
+    controller.current?.update(state)
+  })
+}
+
 /**
- * Controlled view of root's one assistant run, rendered inside StudioShell's
- * existing dialog. It owns no request, timer or store: every result on screen
- * is read from `snapshot`, and every change goes through `actions`.
+ * Controlled view of root's one assistant run, shown as glass windows over the
+ * room: a chat window, up to four source cards and the selected passage. It
+ * owns no request, timer or store: every result on screen is read from
+ * `snapshot`, and every change goes through `actions`.
  */
 export default function StudioAssistantPanel({
   snapshot,
@@ -113,101 +202,113 @@ export default function StudioAssistantPanel({
   draft,
   setDraft,
   headingId,
-  headingRef,
+  inputRef,
+  onClose,
+  anchors = null,
+  sceneHostRef,
+  reducedMotion = true,
+  sceneReady = false,
 }: StudioAssistantPanelProps) {
   const uid = useId()
-  const searchRef = useRef<HTMLButtonElement>(null)
+  const stageRef = useRef<HTMLDivElement>(null)
+  const ownField = useRef<HTMLTextAreaElement>(null)
+  const field = inputRef ?? ownField
+  // True while Cancel has focus, so focus can move to the field when Cancel
+  // disappears at the end of a search.
+  const cancelFocused = useRef(false)
   const { run, result } = snapshot
   const selected = run.selectedKey
   const busy = BUSY.indexOf(run.phase) !== -1
   const canSubmit = draft.trim().length > 0
   const failed = run.phase === 'error'
-  const rowId = (rank: number) => `${uid}-row-${rank}`
+  const searching = busy && run.hits.length === 0
+  const total = run.hits.length
+  const cardId = (rank: number) => `${uid}-card-${rank}`
   const passageId = (rank: number) => `${uid}-passage-${rank}`
-  const toggleId = (rank: number) => `${uid}-toggle-${rank}`
-  const chipId = (rank: number) => `${uid}-chip-${rank}`
+  const fieldId = `${uid}-question`
+  const hintId = `${uid}-hint`
 
-  // A chip asks for focus on its row. The request names the run, key and the
-  // revision that selection will produce, so a superseded, closed or reordered
-  // run can never receive it. It is consumed in the commit that shows the row.
-  const [focusRequest, setFocusRequest] = useState<{
-    runId: string
-    key: HitKey
-    revision: number
-  } | null>(null)
+  useHoloStage(stageRef, anchors, sceneHostRef, {
+    runId: run.runId,
+    items: run.hits.map((view) => ({ key: view.key, rank: view.rank })),
+    selectedKey: selected,
+    reducedMotion,
+    sceneReady,
+  })
 
   useLayoutEffect(() => {
-    if (!focusRequest) return
-    setFocusRequest(null)
-    if (
-      run.runId !== focusRequest.runId ||
-      run.revision !== focusRequest.revision ||
-      run.selectedKey !== focusRequest.key
-    )
-      return
-    let rank: number | null = null
-    for (const view of run.hits)
-      if (view.key === focusRequest.key) rank = view.rank
-    if (rank === null) return
-    const row = document.getElementById(`${uid}-row-${rank}`)
-    if (
-      !row ||
-      row.dataset.runId !== run.runId ||
-      row.dataset.hitKey !== focusRequest.key
-    )
-      return
-    document
-      .getElementById(`${uid}-toggle-${rank}`)
-      ?.focus({ preventScroll: true })
-    row.scrollIntoView({ block: 'nearest' })
-  }, [focusRequest, run, uid])
+    if (busy || !cancelFocused.current) return
+    cancelFocused.current = false
+    field.current?.focus({ preventScroll: true })
+  }, [busy, field])
 
+  const focusField = () => field.current?.focus({ preventScroll: true })
   const submit = (question: string) => {
     if (!question.trim()) return
     actions.submit(question)
+    // The question moves into the conversation; the box is ready for the next.
+    setDraft('')
   }
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     submit(draft)
   }
-  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    // Plain Enter stays a new line; only the modified chord submits.
-    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
-      event.preventDefault()
-      submit(draft)
-    }
+  const onFieldKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key !== 'Enter' || event.nativeEvent?.isComposing) return
+    // Shift+Enter keeps a new line; Enter and Ctrl/Cmd+Enter search.
+    if (event.shiftKey && !(event.ctrlKey || event.metaKey)) return
+    event.preventDefault()
+    submit(draft)
   }
   const onCancel = () => {
     if (!busy) return
     actions.cancel()
-    // The visitor's own cancellation is the one moment focus is moved.
-    searchRef.current?.focus({ preventScroll: true })
+    // "Your question is still in the box": put it back unless replaced.
+    if (!draft.trim()) setDraft(run.question)
+    cancelFocused.current = false
+    focusField()
+  }
+  const onRetry = () => {
+    if (!run.question.trim()) return
+    actions.submit(run.question)
+    focusField()
   }
   const onExample = (example: string) => {
-    setDraft(example)
-    // The examples leave the page while a run is shown; keep focus on a
-    // control that stays.
-    searchRef.current?.focus({ preventScroll: true })
     actions.submit(example)
+    // The examples leave the page; keep focus on a control that stays.
+    focusField()
   }
   const toggle = (key: HitKey) => {
     if (!run.runId) return
     actions.select(run.runId, selected === key ? null : key)
   }
-  const onChip = (key: HitKey) => {
-    if (!run.runId) return
-    if (selected === key) {
-      actions.select(run.runId, null)
-      return
-    }
-    setFocusRequest({ runId: run.runId, key, revision: run.revision + 1 })
-    actions.select(run.runId, key)
+  // Closes the open passage and returns focus to its card, which stays.
+  const collapse = () => {
+    if (!run.runId || selected === null) return
+    let rank: number | null = null
+    for (const view of run.hits) if (view.key === selected) rank = view.rank
+    const card = rank === null ? null : document.getElementById(cardId(rank))
+    if (
+      card &&
+      card.dataset.runId === run.runId &&
+      card.dataset.hitKey === selected
+    )
+      card.focus({ preventScroll: true })
+    actions.select(run.runId, null)
   }
-  // Left and right arrows move focus along the current chips, wrapping at the
+  const onStageKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    // Escape closes an open passage first; the next Escape closes Ask.
+    if (event.key !== 'Escape' || selected === null || event.defaultPrevented)
+      return
+    event.preventDefault()
+    event.stopPropagation()
+    collapse()
+  }
+  // Left and right arrows move focus along the current cards, wrapping at the
   // ends. They never select, expand or submit. Focus moves inside the key
   // event itself, so nothing is left pending for a later run to receive; the
-  // target must still be this run's chip for that hit.
-  const onChipKeyDown = (
+  // target must still be this run's card for that hit.
+  const onCardKeyDown = (
     event: KeyboardEvent<HTMLButtonElement>,
     key: HitKey
   ) => {
@@ -221,228 +322,327 @@ export default function StudioAssistantPanel({
     const step = event.key === 'ArrowRight' ? 1 : -1
     const target = run.hits[(index + step + count) % count]
     if (target.key === key) return
-    const chip = document.getElementById(chipId(target.rank))
+    const card = document.getElementById(cardId(target.rank))
     if (
-      !chip ||
-      chip.dataset.runId !== run.runId ||
-      chip.dataset.hitKey !== target.key
+      !card ||
+      card.dataset.runId !== run.runId ||
+      card.dataset.hitKey !== target.key
     )
       return
-    chip.focus()
+    card.focus()
   }
 
   const showExamples = !busy && run.hits.length === 0 && !run.answer
-  // True only while the box still holds the searched question. Narrow screens
-  // then hide the visual repeat; once the draft is edited it shows again, so
-  // the results on screen keep the question they were found for.
-  const askedRepeatsDraft = run.question.trim() === draft.trim()
-  const hintId = `${uid}-hint`
+  const status = statusLines(run)
+  const asked = run.question && run.phase !== 'idle' ? run.question : ''
+
+  const renderCard = (view: HitView) => {
+    const open = view.key === selected
+    const { hit } = view
+    const heading = hit.heading && hit.heading !== hit.title ? hit.heading : ''
+    return (
+      <li
+        key={view.key}
+        className={styles.card}
+        data-holo-card=""
+        data-rank={view.rank}
+        data-run-id={run.runId ?? undefined}
+        data-hit-key={view.key}
+        data-expanded={open}
+        data-dimmed={selected !== null && !open}
+      >
+        <button
+          id={cardId(view.rank)}
+          type="button"
+          className={styles.cardFace}
+          data-run-id={run.runId ?? undefined}
+          data-hit-key={view.key}
+          aria-expanded={open}
+          aria-controls={passageId(view.rank)}
+          aria-label={`Source ${view.rank} of ${total}: ${hit.title}`}
+          onClick={() => toggle(view.key)}
+          onKeyDown={(event) => onCardKeyDown(event, view.key)}
+        >
+          <span className={styles.numeral} aria-hidden="true">
+            {pad(view.rank)}
+          </span>
+          <span className={styles.cardTitle}>{hit.title}</span>
+          {heading && <span className={styles.cardHeading}>{heading}</span>}
+          {/* The whole passage stays in the document; a collapsed card clamps
+              it to a short excerpt. */}
+          <span className={styles.excerpt}>{hit.text}</span>
+        </button>
+        {open && (
+          <div
+            id={passageId(view.rank)}
+            className={styles.passage}
+            role="region"
+            aria-label={`Passage from source ${view.rank}: ${hit.title}`}
+          >
+            <p className={styles.passageText}>{hit.text}</p>
+            <div className={styles.passageActions}>
+              {/* An explicit name: the hidden suffix alone gets a stray
+                  space before its colon in Chrome's computed name. */}
+              <a
+                className={styles.openSource}
+                href={hit.href}
+                aria-label={`Open source: ${hit.title}`}
+              >
+                Open source
+                <span className={styles.srOnly}>: {hit.title}</span>
+                <svg
+                  className={styles.icon}
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <path d="M7 17L17 7M9 7h8v8" />
+                </svg>
+              </a>
+              <button type="button" className={styles.back} onClick={collapse}>
+                <svg
+                  className={styles.icon}
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <path d="M15 6l-6 6 6 6" />
+                </svg>
+                Back to sources
+              </button>
+            </div>
+          </div>
+        )}
+      </li>
+    )
+  }
+
+  const plainSources = (
+    <ul className={styles.plainSources} aria-label="Sources">
+      {run.hits.map((view) => (
+        <li key={view.key}>
+          <a href={view.hit.href}>
+            {pad(view.rank)} {view.hit.title}
+          </a>
+        </li>
+      ))}
+    </ul>
+  )
 
   return (
-    <div className={styles.sheet} data-assistant-result={result}>
-      <h2
-        id={headingId}
-        ref={headingRef}
-        className={styles.heading}
-        tabIndex={-1}
-      >
-        Ask about Owen’s work
-      </h2>
-      <p className={styles.scope}>
-        <span className={styles.scopeLong}>
-          This searches Owen’s published portfolio sources and shows the
-          matching passages. It does not write an answer.
-        </span>
-        <span className={styles.scopeShort}>
-          Source search only. No generated answers.
-        </span>
-      </p>
+    <div
+      ref={stageRef}
+      className={styles.stage}
+      data-assistant-result={result}
+      data-passage-open={selected !== null}
+      onKeyDown={onStageKeyDown}
+      onFocus={(event) => {
+        const target = event.target as HTMLElement | null
+        cancelFocused.current = !!target?.hasAttribute?.('data-holo-cancel')
+      }}
+    >
+      <HoloBoundary fallback={null}>
+        <svg className={styles.threads} aria-hidden="true" focusable="false">
+          {[0, 1, 2, 3].map((i) => (
+            <g key={i} data-holo-thread={i} data-state="off">
+              <path
+                data-part="glow"
+                className={styles.threadGlow}
+                pathLength={1}
+              />
+              <path
+                data-part="core"
+                className={styles.threadCore}
+                pathLength={1}
+              />
+              <path
+                data-part="flow"
+                className={styles.threadFlow}
+                pathLength={1}
+              />
+              <circle data-part="spark" className={styles.spark} r={2.6} />
+            </g>
+          ))}
+        </svg>
+      </HoloBoundary>
 
-      <form className={styles.form} onSubmit={onSubmit} noValidate>
-        <label className={styles.label} htmlFor={`${uid}-question`}>
-          Your question
-        </label>
-        <textarea
-          id={`${uid}-question`}
-          className={styles.question}
-          value={draft}
-          onChange={(event) =>
-            setDraft(event.target.value.slice(0, ASSISTANT_DRAFT_LIMIT))
-          }
-          onKeyDown={onKeyDown}
-          rows={3}
-          maxLength={ASSISTANT_DRAFT_LIMIT}
-          placeholder="Ask about a project, role, paper or interest"
-          aria-describedby={hintId}
-        />
-        <div className={styles.actions}>
-          {/* Neither button is ever disabled or removed, so focus cannot fall
-              out of the sheet; aria-disabled is enforced in the handlers. */}
-          <button
-            ref={searchRef}
-            type="submit"
-            className={styles.primary}
-            aria-disabled={!canSubmit}
-          >
-            {failed ? 'Try again' : 'Search sources'}
+      <section className={styles.chat} data-holo-chat="">
+        <header className={styles.chatBar}>
+          <h2 id={headingId} className={styles.chatTitle} tabIndex={-1}>
+            <span aria-hidden="true">Ask · source search</span>
+            <span className={styles.srOnly}>Ask about Owen’s work</span>
+          </h2>
+          <button type="button" className={styles.close} onClick={onClose}>
+            <svg
+              className={styles.icon}
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <path d="M6.5 6.5l11 11M17.5 6.5l-11 11" />
+            </svg>
+            <span className={styles.srOnly}>Close</span>
           </button>
-          <button
-            type="button"
-            className={styles.secondary}
-            aria-disabled={!busy}
-            onClick={onCancel}
+        </header>
+
+        <div className={styles.chatBody}>
+          {!asked && (
+            <p className={styles.intro}>
+              This searches Owen’s published portfolio sources and shows the
+              matching passages beside the robot. It does not write an answer.
+            </p>
+          )}
+
+          {asked && (
+            <p className={styles.bubble}>
+              <span className={styles.srOnly}>You asked: </span>
+              {asked}
+            </p>
+          )}
+
+          <p
+            className={styles.status}
+            role="status"
+            aria-live="polite"
+            data-searching={searching}
           >
-            Cancel
-          </button>
-          <p id={hintId} className={styles.hint}>
-            <span className={styles.hintKeys}>Ctrl or Cmd + Enter · </span>
-            {draft.length}/{ASSISTANT_DRAFT_LIMIT}
+            {status.main && (
+              <span className={styles.statusMain}>{status.main}</span>
+            )}
+            {status.meta && ' '}
+            {status.meta && (
+              <span className={styles.statusMeta}>{status.meta}</span>
+            )}
           </p>
-        </div>
-      </form>
+          {busy && (
+            <span className={styles.progress} aria-hidden="true">
+              <span className={styles.progressBeam} />
+            </span>
+          )}
 
-      <p className={styles.status} role="status" aria-live="polite">
-        {statusText(run)}
-      </p>
+          {failed && (
+            <div className={styles.error} role="alert">
+              <p className={styles.errorText}>
+                {run.notice ?? 'Something went wrong. Please try again.'}
+              </p>
+              <p className={styles.errorNote}>
+                Nothing is shown from the earlier search.
+              </p>
+              <button
+                type="button"
+                className={styles.retry}
+                aria-disabled={!run.question.trim()}
+                onClick={onRetry}
+              >
+                Try again
+              </button>
+            </div>
+          )}
 
-      {failed && (
-        <div className={styles.error} role="alert">
-          <p className={styles.errorText}>
-            {run.notice ?? 'Something went wrong. Please try again.'}
-          </p>
-          <p className={styles.errorNote}>
-            Nothing is shown from the earlier search.
-          </p>
-        </div>
-      )}
-
-      {showExamples && (
-        <div className={styles.examples}>
-          <p id={`${uid}-examples`} className={styles.label}>
-            Try asking
-          </p>
-          <ul aria-labelledby={`${uid}-examples`}>
-            {EXAMPLES.map((example) => (
-              <li key={example}>
-                <button
-                  type="button"
-                  className={styles.example}
-                  onClick={() => onExample(example)}
-                >
-                  {example}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      {run.question && run.phase !== 'idle' && (
-        <p className={styles.asked} data-repeats-draft={askedRepeatsDraft}>
-          <span className={styles.label}>You asked</span>
-          {run.question}
-        </p>
-      )}
-
-      {result === 'no-match' && (
-        <div className={styles.note}>
-          <p className={styles.label}>No matching sources</p>
-          <p>{NO_MATCH_NOTE}</p>
-        </div>
-      )}
-
-      {run.hits.length > 0 && (
-        <section className={styles.results} aria-labelledby={`${uid}-sources`}>
-          <div className={styles.chipRow}>
-            <h3 id={`${uid}-sources`} className={styles.label}>
-              Sources
-            </h3>
-            <ul className={styles.chips}>
-              {run.hits.map((view) => (
-                <li key={view.key}>
-                  <button
-                    id={chipId(view.rank)}
-                    type="button"
-                    className={styles.chip}
-                    data-run-id={run.runId ?? undefined}
-                    data-hit-key={view.key}
-                    aria-pressed={view.key === selected}
-                    aria-controls={rowId(view.rank)}
-                    aria-label={`Source ${view.rank}: ${view.hit.title}`}
-                    onClick={() => onChip(view.key)}
-                    onKeyDown={(event) => onChipKeyDown(event, view.key)}
-                  >
-                    {view.rank}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-
+          {result === 'no-match' && (
+            <p className={styles.note}>{NO_MATCH_NOTE}</p>
+          )}
           {result === 'sources' && (
             <p className={styles.note}>{SOURCES_NOTE}</p>
           )}
 
-          <ol className={styles.rows}>
-            {run.hits.map((view) => {
-              const open = view.key === selected
-              return (
-                <li
-                  key={view.key}
-                  id={rowId(view.rank)}
-                  className={styles.row}
-                  data-run-id={run.runId ?? undefined}
-                  data-hit-key={view.key}
-                  data-selected={open}
-                >
-                  <span className={styles.rank} aria-hidden="true">
-                    {pad(view.rank)}
-                  </span>
-                  <div className={styles.rowBody}>
-                    <a className={styles.sourceLink} href={view.hit.href}>
-                      {view.hit.title}
-                    </a>
-                    {view.hit.heading &&
-                      view.hit.heading !== view.hit.title && (
-                        <p className={styles.sourceHeading}>
-                          {view.hit.heading}
-                        </p>
-                      )}
-                    {/* The whole passage is always in the document. Closed
-                        rows only clamp it visually to three lines. */}
-                    <p
-                      id={passageId(view.rank)}
-                      className={styles.passage}
-                      data-open={open}
-                    >
-                      {view.hit.text}
-                    </p>
-                    <button
-                      id={toggleId(view.rank)}
-                      type="button"
-                      className={styles.toggle}
-                      aria-expanded={open}
-                      aria-controls={passageId(view.rank)}
-                      onClick={() => toggle(view.key)}
-                    >
-                      {open ? 'Hide' : 'Show'} passage {view.rank}
-                    </button>
-                  </div>
-                </li>
-              )
-            })}
-          </ol>
-        </section>
-      )}
+          {(result === 'sources' || result === 'no-match') && contactLink && (
+            <p className={styles.contact}>
+              For anything not covered here,{' '}
+              <a href={contactLink.href}>
+                email Owen at {contactLink.href.slice(MAILTO.length)}
+              </a>
+              .
+            </p>
+          )}
 
-      {(result === 'sources' || result === 'no-match') && contactLink && (
-        <p className={styles.contact}>
-          For anything not covered here,{' '}
-          <a href={contactLink.href}>
-            email Owen at {contactLink.href.slice(MAILTO.length)}
-          </a>
-          .
-        </p>
+          {showExamples && (
+            <div className={styles.examples}>
+              <p id={`${uid}-examples`} className={styles.label}>
+                Try asking
+              </p>
+              <ul aria-labelledby={`${uid}-examples`}>
+                {EXAMPLES.map((example) => (
+                  <li key={example}>
+                    <button
+                      type="button"
+                      className={styles.example}
+                      onClick={() => onExample(example)}
+                    >
+                      {example}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+
+        <form className={styles.composer} onSubmit={onSubmit} noValidate>
+          <label className={styles.srOnly} htmlFor={fieldId}>
+            Your question
+          </label>
+          <div className={styles.inputRow}>
+            <textarea
+              ref={field}
+              id={fieldId}
+              className={styles.question}
+              value={draft}
+              onChange={(event) =>
+                setDraft(event.target.value.slice(0, ASSISTANT_DRAFT_LIMIT))
+              }
+              onKeyDown={onFieldKeyDown}
+              rows={1}
+              maxLength={ASSISTANT_DRAFT_LIMIT}
+              enterKeyHint="search"
+              placeholder={
+                asked
+                  ? 'Ask another question…'
+                  : 'Ask a question…'
+              }
+              aria-describedby={hintId}
+            />
+            {busy && (
+              <button
+                type="button"
+                className={styles.cancel}
+                data-holo-cancel=""
+                onClick={onCancel}
+              >
+                Cancel
+              </button>
+            )}
+            {/* Never disabled or removed, so focus cannot fall out of Ask;
+                aria-disabled is enforced in the handlers. */}
+            <button
+              type="submit"
+              className={styles.send}
+              aria-disabled={!canSubmit}
+            >
+              <svg
+                className={styles.icon}
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+                focusable="false"
+              >
+                <path d="M5 12h13M12.5 6l6 6-6 6" />
+              </svg>
+              <span className={styles.srOnly}>Search sources</span>
+            </button>
+          </div>
+          <p id={hintId} className={styles.hint}>
+            Source search only · no generated answers · {draft.length}/
+            {ASSISTANT_DRAFT_LIMIT}
+          </p>
+        </form>
+      </section>
+
+      {run.hits.length > 0 && (
+        <HoloBoundary key={run.runId ?? 'none'} fallback={plainSources}>
+          <ul className={styles.cards} aria-label="Sources">
+            {run.hits.map(renderCard)}
+          </ul>
+        </HoloBoundary>
       )}
     </div>
   )

@@ -1,0 +1,362 @@
+{
+  "desktop-01-entry-closed": {
+    "cards": 0,
+    "active": "BODY",
+    "overflow": false,
+    "canvas": {
+      "engine": "three.js r187",
+      "studioInteractionEnabled": "true",
+      "studioYaw": "-4",
+      "studioPitch": "-6",
+      "studioEye": "-0.7,2.8,3.4",
+      "studioFov": "58",
+      "studioDpr": "1",
+      "studioRenderCount": "2",
+      "studioDrawCalls": "94",
+      "studioTriangles": "94512",
+      "studioGeometries": "38",
+      "studioTextures": "12",
+      "assistantRunId": "",
+      "assistantRevision": "0",
+      "assistantCardCount": "0"
+    },
+    "viewport": [
+      1440,
+      900
+    ]
+  },
+  "desktop-02-focus-entry": {
+    "cards": 0,
+    "active": "BUTTON",
+    "overflow": false,
+    "canvas": {
+      "engine": "three.js r187",
+      "studioInteractionEnabled": "true",
+      "studioYaw": "-4",
+      "studioPitch": "-6",
+      "studioEye": "-0.7,2.8,3.4",
+      "studioFov": "58",
+      "studioDpr": "1",
+      "studioRenderCount": "17",
+      "studioDrawCalls": "94",
+      "studioTriangles": "94512",
+      "studioGeometries": "38",
+      "studioTextures": "12",
+      "assistantRunId": "",
+      "assistantRevision": "0",
+      "assistantCardCount": "0"
+    },
+    "viewport": [
+      1440,
+      900
+    ]
+  },
+  "desktop-03-open-idle": {
+    "mode": "orbit",
+    "compact": "false",
+    "live": "true",
+    "result": "none",
+    "passageOpen": "false",
+    "cards": 0,
+    "status": "",
+    "active": "TEXTAREA",
+    "overflow": false,
+    "canvas": {
+      "engine": "three.js r187",
+      "studioInteractionEnabled": "false",
+      "studioYaw": "-4",
+      "studioPitch": "-6",
+      "studioEye": "-0.7,2.8,3.4",
+      "studioFov": "58",
+      "studioDpr": "1",
+      "studioRenderCount": "21",
+      "studioDrawCalls": "94",
+      "studioTriangles": "94512",
+      "studioGeometries": "38",
+      "studioTextures": "12",
+      "assistantRunId": "",
+      "assistantRevision": "0",
+      "assistantCardCount": "0"
+    },
+    "viewport": [
+      1440,
+      900
+    ]
+  },
+  "desktop-04-searching": {
+    "mode": "orbit",
+    "compact": "false",
+    "live": "true",
+    "result": "pending",
+    "passageOpen": "false",
+    "cards": 0,
+    "status": "Searching… Sending your question.",
+    "active": "TEXTAREA",
+    "overflow": false,
+    "canvas": {
+      "engine": "three.js r187",
+      "studioInteractionEnabled": "false",
+      "studioYaw": "-4",
+      "studioPitch": "-6",
+      "studioEye": "-0.7,2.8,3.4",
+      "studioFov": "58",
+      "studioDpr": "1",
+      "studioRenderCount": "34",
+      "studioDrawCalls": "94",
+      "studioTriangles": "94512",
+      "studioGeometries": "38",
+      "studioTextures": "12",
+      "assistantRunId": "01e221de-f733-40fb-a54c-c4653d3ac7b9:1",
+      "assistantRevision": "1",
+      "assistantCardCount": "0"
+    },
+    "viewport": [
+      1440,
+      900
+    ]
+  },
+  "desktop-05-four-sources": {
+    "mode": "orbit",
+    "compact": "false",
+    "live": "true",
+    "result": "sources",
+    "passageOpen": "false",
+    "cards": 4,
+    "status": "Found 4 matching sources Finished in 6 ms · sources only.",
+    "active": "TEXTAREA",
+    "overflow": false,
+    "canvas": {
+      "engine": "three.js r187",
+      "studioInteractionEnabled": "false",
+      "studioYaw": "-4",
+      "studioPitch": "-6",
+      "studioEye": "-0.7,2.8,3.4",
+      "studioFov": "58",
+      "studioDpr": "1",
+      "studioRenderCount": "64",
+      "studioDrawCalls": "98",
+      "studioTriangles": "94816",
+      "studioGeometries": "40",
+      "studioTextures": "12",
+      "assistantRunId": "01e221de-f733-40fb-a54c-c4653d3ac7b9:2",
+      "assistantRevision": "8",
+      "assistantCardCount": "4"
+    },
+    "viewport": [
+      1440,
+      900
+    ]
+  },
+  "frameTimingFourSources": {
+    "frames": 228,
+    "fps": 45.6,
+    "p50": 17.9,
+    "p95": 36,
+    "max": 36.8
+  },
+  "desktop-06-focus-card": {
+    "mode": "orbit",
+    "compact": "false",
+    "live": "true",
+    "result": "sources",
+    "passageOpen": "false",
+    "cards": 4,
+    "status": "Found 4 matching sources Finished in 6 ms · sources only.",
+    "active": "Source 1 of 4: LexisNexis Risk Solutions",
+    "overflow": false,
+    "canvas": {
+      "engine": "three.js r187",
+      "studioInteractionEnabled": "false",
+      "studioYaw": "-4",
+      "studioPitch": "-6",
+      "studioEye": "-0.7,2.8,3.4",
+      "studioFov": "58",
+      "studioDpr": "1",
+      "studioRenderCount": "64",
+      "studioDrawCalls": "98",
+      "studioTriangles": "94816",
+      "studioGeometries": "40",
+      "studioTextures": "12",
+      "assistantRunId": "01e221de-f733-40fb-a54c-c4653d3ac7b9:2",
+      "assistantRevision": "8",
+      "assistantCardCount": "4"
+    },
+    "viewport": [
+      1440,
+      900
+    ]
+  },
+  "desktop-07-selected-passage": {
+    "mode": "orbit",
+    "compact": "false",
+    "live": "true",
+    "result": "sources",
+    "passageOpen": "true",
+    "cards": 4,
+    "status": "Found 4 matching sources Finished in 6 ms · sources only.",
+    "active": "Source 1 of 4: LexisNexis Risk Solutions",
+    "overflow": false,
+    "canvas": {
+      "engine": "three.js r187",
+      "studioInteractionEnabled": "false",
+      "studioYaw": "-4",
+      "studioPitch": "-6",
+      "studioEye": "-0.7,2.8,3.4",
+      "studioFov": "58",
+      "studioDpr": "1",
+      "studioRenderCount": "69",
+      "studioDrawCalls": "98",
+      "studioTriangles": "94816",
+      "studioGeometries": "40",
+      "studioTextures": "12",
+      "assistantRunId": "01e221de-f733-40fb-a54c-c4653d3ac7b9:2",
+      "assistantRevision": "9",
+      "assistantCardCount": "4"
+    },
+    "viewport": [
+      1440,
+      900
+    ]
+  },
+  "frameTimingPassage": {
+    "frames": 283,
+    "fps": 56.6,
+    "p50": 17.7,
+    "p95": 18.4,
+    "max": 19.3
+  },
+  "desktop-08-no-match": {
+    "mode": "orbit",
+    "compact": "false",
+    "live": "true",
+    "result": "no-match",
+    "passageOpen": "false",
+    "cards": 0,
+    "status": "No matching sources Finished in 1 ms · not supported.",
+    "active": "TEXTAREA",
+    "overflow": false,
+    "canvas": {
+      "engine": "three.js r187",
+      "studioInteractionEnabled": "false",
+      "studioYaw": "-4",
+      "studioPitch": "-6",
+      "studioEye": "-0.7,2.8,3.4",
+      "studioFov": "58",
+      "studioDpr": "1",
+      "studioRenderCount": "94",
+      "studioDrawCalls": "94",
+      "studioTriangles": "94512",
+      "studioGeometries": "40",
+      "studioTextures": "12",
+      "assistantRunId": "01e221de-f733-40fb-a54c-c4653d3ac7b9:3",
+      "assistantRevision": "16",
+      "assistantCardCount": "0"
+    },
+    "viewport": [
+      1440,
+      900
+    ]
+  },
+  "desktop-09-error": {
+    "mode": "orbit",
+    "compact": "false",
+    "live": "true",
+    "result": "none",
+    "passageOpen": "false",
+    "cards": 0,
+    "status": "",
+    "alert": "The connection to the assistant failed. Check your connection and try again.Nothing is shown from the earlier search.Try again",
+    "active": "TEXTAREA",
+    "overflow": false,
+    "canvas": {
+      "engine": "three.js r187",
+      "studioInteractionEnabled": "false",
+      "studioYaw": "-4",
+      "studioPitch": "-6",
+      "studioEye": "-0.7,2.8,3.4",
+      "studioFov": "58",
+      "studioDpr": "1",
+      "studioRenderCount": "110",
+      "studioDrawCalls": "94",
+      "studioTriangles": "94512",
+      "studioGeometries": "40",
+      "studioTextures": "12",
+      "assistantRunId": "01e221de-f733-40fb-a54c-c4653d3ac7b9:4",
+      "assistantRevision": "18",
+      "assistantCardCount": "0"
+    },
+    "viewport": [
+      1440,
+      900
+    ]
+  },
+  "frameTimingClosed": {
+    "frames": 171,
+    "fps": 57,
+    "p50": 17.7,
+    "p95": 18.5,
+    "max": 26.1
+  },
+  "desktop-10-reduced-motion": {
+    "mode": "orbit",
+    "compact": "false",
+    "live": "true",
+    "result": "sources",
+    "passageOpen": "false",
+    "cards": 4,
+    "status": "Found 4 matching sources Finished in 1 ms · sources only.",
+    "active": "TEXTAREA",
+    "overflow": false,
+    "canvas": {
+      "engine": "three.js r187",
+      "studioInteractionEnabled": "false",
+      "studioYaw": "-4",
+      "studioPitch": "-6",
+      "studioEye": "-0.7,2.8,3.4",
+      "studioFov": "58",
+      "studioDpr": "1",
+      "studioRenderCount": "5",
+      "studioDrawCalls": "98",
+      "studioTriangles": "94816",
+      "studioGeometries": "40",
+      "studioTextures": "12",
+      "assistantRunId": "49ddc404-c34f-4374-9947-1ac48bd8b649:1",
+      "assistantRevision": "6",
+      "assistantCardCount": "4"
+    },
+    "viewport": [
+      1440,
+      900
+    ]
+  },
+  "desktop-reduced-animations": [],
+  "desktop-11-fallback-no-robot": {
+    "mode": "fallback",
+    "compact": "false",
+    "live": "true",
+    "result": "sources",
+    "passageOpen": "false",
+    "cards": 4,
+    "status": "Found 4 matching sources Finished in 2 ms · sources only.",
+    "active": "TEXTAREA",
+    "overflow": false,
+    "canvas": {
+      "engine": "three.js r187",
+      "studioInteractionEnabled": "false",
+      "studioYaw": "-4",
+      "studioPitch": "-6",
+      "studioEye": "-0.7,2.8,3.4",
+      "studioFov": "58",
+      "studioDpr": "1",
+      "studioRenderCount": "2",
+      "studioDrawCalls": "73",
+      "studioTriangles": "56836",
+      "studioGeometries": "17",
+      "studioTextures": "12"
+    },
+    "viewport": [
+      1440,
+      900
+    ]
+  }
+}

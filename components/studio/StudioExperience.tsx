@@ -17,6 +17,7 @@ import StudioShell from '@/app/studio/StudioShell'
 import { useAssistantRun } from '@/components/assistant/useAssistantRun'
 import { createPanelNavigation } from '@/app/studio/panel-navigation'
 import { lockPanelScroll } from '@/app/studio/panel-scroll'
+import { createAnchorChannel } from '@/lib/studio-anchors'
 import { studioProjects } from '@/lib/studio-content'
 import {
   projectAnchor,
@@ -93,9 +94,13 @@ export default function StudioExperience({
   const [reducedMotion, setReducedMotion] = useState(true)
   const [viewCommand, setViewCommand] = useState<StudioViewCommand | null>(null)
   const [projectsOpen, setProjectsOpen] = useState(false)
+  // One channel for the mount: the scene publishes the robot's screen anchors
+  // and Ask's glass windows follow them.
+  const [anchorChannel] = useState(createAnchorChannel)
   const dialogRef = useRef<HTMLDialogElement>(null)
   const askEntryRef = useRef<HTMLButtonElement>(null)
-  const askHeadingRef = useRef<HTMLHeadingElement>(null)
+  const askInputRef = useRef<HTMLTextAreaElement>(null)
+  const sceneViewportRef = useRef<HTMLDivElement>(null)
   const projectsToggleRef = useRef<HTMLButtonElement>(null)
   const panelScrollRef = useRef<HTMLDivElement>(null)
   const navigation = useRef<ReturnType<typeof createPanelNavigation> | null>(
@@ -250,7 +255,8 @@ export default function StudioExperience({
         if (!dialog.open) {
           // Root owns Ask's return-focus policy. Letting showModal remember an
           // invoker would make native close restore it even during navigation.
-          // Blur before opening; the heading receives focus in this same commit.
+          // Blur before opening; the question field receives focus in this
+          // same commit.
           if (
             panel.kind === 'assistant' &&
             document.activeElement instanceof HTMLElement
@@ -273,12 +279,12 @@ export default function StudioExperience({
         return
       }
       if (focusedPanel.current?.epoch !== panel.epoch) {
-        const heading =
+        const target =
           panel.kind === 'assistant'
-            ? askHeadingRef.current
+            ? askInputRef.current
             : document.getElementById(`panel-project-${panel.id}-heading`)
         if (panelScrollRef.current) panelScrollRef.current.scrollTop = 0
-        heading?.focus({ preventScroll: true })
+        target?.focus({ preventScroll: true })
         focusedPanel.current = panel
       }
       return
@@ -502,11 +508,14 @@ export default function StudioExperience({
             }
             onActivateAssistant={openAssistant}
             onAssistantHoverChange={setRobotHovered}
+            assistantAnchors={anchorChannel}
           />
         </SceneErrorBoundary>
       }
       evidence={evidence}
       dialogVariant={assistantVariant ? 'assistant' : 'project'}
+      assistantOpen={askOpen}
+      sceneViewportRef={sceneViewportRef}
       assistantEntry={
         enhanced ? (
           <AssistantEntry onOpen={openAssistant} buttonRef={askEntryRef} />
@@ -520,7 +529,12 @@ export default function StudioExperience({
             draft={draft}
             setDraft={setDraft}
             headingId={ASK_HEADING_ID}
-            headingRef={askHeadingRef}
+            inputRef={askInputRef}
+            onClose={closePanel}
+            anchors={anchorChannel}
+            sceneHostRef={sceneViewportRef}
+            reducedMotion={reducedMotion}
+            sceneReady={sceneStatus === 'ready'}
           />
         ) : null
       }

@@ -187,6 +187,65 @@ test('exact approved public bytes parse, retain authored values, place once, and
   } finally { h.restore(); }
 });
 
+test('night rig: the ceiling bar is the one shadow light, practicals clear bloom and light cards stay static, additive and batched', async () => {
+  const h = fixture();
+  try {
+    const asset = await h.load(new AbortController().signal);
+    const resourceModule = loadTs('./resources.ts', { three: THREE, 'three/addons/geometries/RoundedBoxGeometry.js': { RoundedBoxGeometry } });
+    const gradient = { addColorStop() {} };
+    const context = new Proxy({ createLinearGradient: () => gradient, createRadialGradient: () => gradient }, { get: (target, key) => target[key] ?? (() => {}) });
+    const textures = loadTs('./textures.ts', { three: THREE }, { document: { createElement: () => ({ getContext: () => context }) } });
+    const builder = loadTs('./build-studio.ts', { three: THREE, './resources': resourceModule, './textures': textures });
+    const resources = new resourceModule.SceneResources();
+    const model = builder.createStudio(resources, asset.root);
+    const luminance = (colour) => 0.2126 * colour.r + 0.7152 * colour.g + 0.0722 * colour.b;
+
+    const lights = [];
+    model.scene.traverse((object) => { if (object.isLight) lights.push(object); });
+    const casters = lights.filter((light) => light.castShadow);
+    assert.equal(casters.length, 1, 'Exactly one shadow-casting light');
+    assert.ok(casters[0].isSpotLight, 'The ceiling bar spot is the shadow caster');
+    assert.ok(casters[0].position.y > 3.8 && casters[0].target.parent === model.scene, 'The spot hangs under the bar and its target is in the scene');
+    assert.ok(lights.filter((light) => !light.isHemisphereLight && !light.isAmbientLight).length <= 5, 'At most five direct lights shade lit materials');
+    const fill = lights.filter((light) => light.isHemisphereLight || light.isAmbientLight);
+    assert.equal(fill.length, 1);
+    assert.ok(fill[0].intensity * luminance(fill[0].color) < 0.5, 'Fill stays low so shadows go deep');
+    assert.ok(fill[0].color.b > fill[0].color.r && luminance(fill[0].groundColor) < 0.01, 'Fill is cool with a near-black ground');
+
+    const users = new Map();
+    model.scene.traverse((object) => {
+      if (!object.isMesh) return;
+      const list = users.get(object.material.name) ?? [];
+      list.push(object);
+      users.set(object.material.name, list);
+    });
+    const only = (name) => { const list = users.get(name) ?? []; assert.equal(list.length, 1, `${name} renders in one batched draw`); return list[0]; };
+    for (const name of ['led strip', 'ceiling bar']) {
+      const mesh = only(name);
+      assert.ok(mesh.material.isMeshBasicMaterial && mesh.material.toneMapped, `${name} is an unlit, tone-mapped emitter`);
+      assert.ok(luminance(mesh.material.color) > 1, `${name} exceeds the bloom threshold of about 1.0 in linear HDR`);
+      assert.equal(mesh.castShadow, false);
+      assert.ok(model.occluders.includes(mesh), `${name} is an opaque blocker`);
+    }
+    assert.equal(only('led strip').count, 2, 'Shelf and desk strips share one instanced draw');
+    const glow = users.get('glow')[0].material;
+    assert.ok(luminance(glow.emissive) * glow.emissiveIntensity > 1, 'Wall triangles exceed the bloom threshold');
+    for (const name of ['warm wash', 'warm glow', 'ceiling haze']) {
+      const mesh = only(name);
+      const material = mesh.material;
+      assert.equal(material.blending, THREE.AdditiveBlending, `${name} adds light`);
+      assert.ok(material.transparent && !material.depthWrite && material.map, `${name} is a transparent, depth-free gradient card`);
+      assert.equal(material.map.colorSpace, THREE.NoColorSpace, `${name} uses a linear intensity mask`);
+      assert.ok(luminance(material.color) < 0.2, `${name} stays subtle`);
+      assert.ok(!mesh.castShadow && !mesh.receiveShadow && !model.occluders.includes(mesh), `${name} never shadows or blocks picking`);
+    }
+    assert.equal(users.get('night window')?.length, 1);
+    resources.dispose();
+    asset.dispose();
+    h.assertReleased();
+  } finally { h.restore(); }
+});
+
 for (const mode of ['metadata', 'map', 'oakMap', 'emissiveMap', 'emptyImage', 'transform', 'http', 'decode', 'accessor', 'material']) {
   test(`loader rejects ${mode} failure and releases partial imported resources`, async () => {
     const h = fixture({

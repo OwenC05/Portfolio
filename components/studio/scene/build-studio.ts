@@ -591,7 +591,7 @@ export function createStudio(resources: SceneResources, pilotRoot: THREE.Group |
   }));
   const warmWash = lightCard('warm wash', washMap, 0xffb25e, 0.16);
   const warmGlow = lightCard('warm glow', glowMap, 0xffa652, 0.14);
-  const coolHaze = lightCard('ceiling haze', washMap, 0xc9d8f0, 0.05);
+  const coolHaze = lightCard('ceiling haze', washMap, 0xc9d8f0, 0.1);
   function card(material: THREE.Material, position: XYZ, size: readonly [number, number], rotation: XYZ = [0, 0, 0]) {
     p.mesh(scene, p.plane, material, position, [size[0], size[1], 1], rotation, false).receiveShadow = false;
   }
@@ -603,15 +603,17 @@ export function createStudio(resources: SceneResources, pilotRoot: THREE.Group |
   // The wall triangles' halo on the plaster, and the haze hanging in the air in front of them.
   card(warmGlow, [0.53, 3.98, -2.105], [3, 2.5]);
   card(warmGlow, [0.53, 3.9, -1.5], [2.2, 1.7]);
-  // A faint cool haze curtain under the ceiling bar; it fades out above the central screen.
+  // A faint cool haze curtain under the ceiling bar that fades out above the central screen,
+  // and the bar's soft scallop on the back wall around the raised screen.
   card(coolHaze, [-1.6, 3.42, 0.3], [2.5, 1.1]);
+  card(coolHaze, [-1.6, 3.35, -2.11], [3.4, 2]);
 
   // Night balance: a low cool sky fill leaves shadows blue-black and the practicals carry the
   // room. Five lights shade lit materials, one fewer than the after-hours rig.
-  scene.add(new THREE.HemisphereLight(0x8796b3, 0x0b0f16, 0.55));
+  scene.add(new THREE.HemisphereLight(0x8a9bbb, 0x0b0f16, 1.1));
   // The single shadow caster is the ceiling bar itself: a soft cool-neutral cone over the desk
   // that grazes the back wall behind the raised screen and falls off before the music corner.
-  const bar = new THREE.SpotLight(0xe9eef7, 9, 0, 0.95, 0.75, 2);
+  const bar = new THREE.SpotLight(0xe9eef7, 12, 0, 0.95, 0.75, 2);
   bar.position.set(-1.6, 3.93, 0.3);
   bar.target.position.set(-1.6, 1.55, -0.35);
   bar.castShadow = true;
@@ -628,8 +630,8 @@ export function createStudio(resources: SceneResources, pilotRoot: THREE.Group |
   // Real point lights are kept only where a card cannot do the job: light that must shade
   // keycaps, the robot and the drum kit by their own normals.
   const practicals: Array<readonly [number, number, XYZ, number]> = [
-    [0x9fc2e8, 1.6, [-1.6, 2.25, 0.35], 3.8], // screen glow: cool light on the keyboard and desk front
-    [0xffa94d, 5, [0.53, 3.92, -1.55], 4.5], // triangular wall lights: warm wall pool and robot rim
+    [0x9fc2e8, 3, [-0.3, 2.55, 0.55], 4], // screen glow: cool on the keyboard, desk front and the robot's face
+    [0xffa94d, 5, [0.6, 3.85, -1.3], 4.5], // triangular wall lights: warm wall pool and the robot's rim
     [0xffcf96, 5.5, lampLight, 5.5], // music corner floor lamp
     [0x7f98c0, 2.2, [4.35, 3, 1.5], 6], // night window: faint moonlit counterpoint
   ];

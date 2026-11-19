@@ -59,6 +59,7 @@
   --holo-edge: #36d3e6;
   --holo-deep: #0b5e69;
   --holo-glass: rgba(10, 34, 42, 0.62);
+  --holo-card-fill: rgba(8, 28, 35, 0.88);
   --holo-glow: rgba(64, 226, 255, 0.45);
   --holo-text: #e9fdff;
   --holo-text-dim: #a6e7ee;
@@ -133,14 +134,29 @@
   background:
     linear-gradient(180deg, rgba(233, 253, 255, 0.11), transparent 34%),
     var(--holo-glass);
-  -webkit-backdrop-filter: blur(14px) saturate(1.25) brightness(0.55);
-  backdrop-filter: blur(14px) saturate(1.25) brightness(0.55);
   box-shadow:
     0 0 1.75rem rgba(64, 226, 255, 0.22),
     0 1.1rem 2.6rem rgba(0, 0, 0, 0.38),
     inset 0 1px 0 rgba(233, 253, 255, 0.24),
     inset 0 0 1.6rem rgba(64, 226, 255, 0.08);
   pointer-events: auto;
+}
+
+/* The chat window holds still, so it blurs and darkens the room behind it. */
+.chat {
+  -webkit-backdrop-filter: blur(14px) saturate(1.25) brightness(0.55);
+  backdrop-filter: blur(14px) saturate(1.25) brightness(0.55);
+}
+
+/*
+ * Cards move every frame. A backdrop filter on moving layers over the WebGL
+ * canvas halves the frame rate, and the full chain stalls frames on some GPUs,
+ * so cards use a denser tint that keeps text at 4.5:1 on its own.
+ */
+.card {
+  background:
+    linear-gradient(180deg, rgba(233, 253, 255, 0.1), transparent 34%),
+    var(--holo-card-fill);
 }
 
 /* Faint scanlines behind the text. */
@@ -198,12 +214,11 @@
   }
 }
 
-/* Without backdrop blur the fill alone must carry the contrast. */
+/* Without backdrop blur the chat's fill alone must carry the contrast. */
 @supports not (
   (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))
 ) {
-  .chat,
-  .card {
+  .chat {
     background: rgba(7, 24, 30, 0.92);
   }
 }
@@ -639,6 +654,10 @@
   width: var(--focus-w, 26rem);
   max-height: var(--focus-max-h, 80vh);
   border-color: var(--holo-core);
+  /* Long passages read over a near-solid tint. */
+  background:
+    linear-gradient(180deg, rgba(233, 253, 255, 0.1), transparent 30%),
+    rgba(6, 22, 28, 0.95);
   box-shadow:
     0 0 2.4rem rgba(64, 226, 255, 0.38),
     0 1.2rem 3rem rgba(0, 0, 0, 0.45),

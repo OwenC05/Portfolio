@@ -275,6 +275,73 @@ export function resolveCollisions(
   return work.map((box) => ({ x: box.x, y: box.y, w: box.w, h: box.h }))
 }
 
+/** Area of the intersection of two boxes, each grown by `gap`. */
+export function overlapArea(a: Box, b: Box, gap = 0): number {
+  const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) + gap
+  const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) + gap
+  return w > 0 && h > 0 ? w * h : 0
+}
+
+const REPAIR_STEP = 12
+
+/**
+ * Relaxation can run out of room: then it gives up on clearance and lets
+ * boxes overlap. This pass guarantees that cards never overlap each other or
+ * a `hard` box (the open passage) whenever any free spot exists. Each box that
+ * still collides, or covers a `soft` box (the robot), moves to the free grid
+ * spot nearest its target, preferring spots clear of the soft boxes. Deterministic: a fixed grid
+ * anchored to the region and fixed tie-breaks.
+ */
+export function repairOverlaps(
+  boxes: readonly Box[],
+  targets: readonly Box[],
+  region: Box,
+  hard: readonly Box[] = [],
+  soft: readonly Box[] = [],
+  gap = CARD_GAP
+): Box[] {
+  const placed: Box[] = []
+  const result: Box[] = []
+  boxes.forEach((box, i) => {
+    const blockers = hard.concat(placed)
+    const clear = (candidate: Box) =>
+      blockers.every((other) => !overlaps(candidate, other, gap))
+    let best: Box = box
+    if (!clear(box) || soft.some((other) => overlaps(box, other))) {
+      const target = targets[i] ?? box
+      let bestCost = Infinity
+      const maxX = region.x + region.w - box.w
+      const maxY = region.y + region.h - box.h
+      for (let y = region.y; y <= maxY + 0.5; y += REPAIR_STEP) {
+        for (let x = region.x; x <= maxX + 0.5; x += REPAIR_STEP) {
+          const candidate = {
+            x: Math.min(x, maxX),
+            y: Math.min(y, maxY),
+            w: box.w,
+            h: box.h,
+          }
+          let hardArea = 0
+          for (const other of blockers)
+            hardArea += overlapArea(candidate, other, gap)
+          let softArea = 0
+          for (const other of soft) softArea += overlapArea(candidate, other)
+          const cost =
+            hardArea * 1000 +
+            softArea * 2 +
+            Math.hypot(candidate.x - target.x, candidate.y - target.y)
+          if (cost < bestCost) {
+            bestCost = cost
+            best = candidate
+          }
+        }
+      }
+    }
+    placed.push(best)
+    result.push(best)
+  })
+  return result
+}
+
 export interface LayoutInput {
   readonly view: Viewport
   readonly mode: HoloMode
@@ -446,14 +513,19 @@ export function computeLayout(input: LayoutInput): LayoutResult {
   const targets = robot
     ? orbitTargets(view, slotCards, robot)
     : fallbackTargets(view, slotCards, region)
-  const obstacles: Box[] = robot ? [robotBox(robot)] : []
+  const soft: Box[] = robot ? [robotBox(robot)] : []
   let focusTarget: Box | null = null
-  if (expanded >= 0 && expanded < cards.length) {
+  if (expanded >= 0 && expanded < cards.length)
     focusTarget = focusBox(view, region, cards[expanded], robot)
-    obstacles.push(focusTarget)
-  }
+  const hard: Box[] = focusTarget ? [focusTarget] : []
   const others = targets.filter((_, i) => i !== expanded)
-  const placed = resolveCollisions(others, region, obstacles)
+  const placed = repairOverlaps(
+    resolveCollisions(others, region, soft.concat(hard)),
+    others,
+    region,
+    hard,
+    soft
+  )
   const boxes: Box[] = []
   for (let i = 0, k = 0; i < cards.length; i++)
     boxes.push(i === expanded && focusTarget ? focusTarget : placed[k++])

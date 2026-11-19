@@ -19,6 +19,8 @@ import {
   threadCurve,
   type Box,
   type HoloMode,
+  type LayoutInput,
+  type LayoutResult,
   type RobotPoints,
   type Size,
   type Viewport,
@@ -130,6 +132,8 @@ export function createHoloStage({
   let modeDecided = false
   let pendingMode: { mode: HoloMode; since: number } | null = null
   let lastTime = 0
+  let layoutKey = ''
+  let lastLayout: LayoutResult | null = null
   const cards = new Map<string, CardMotion>()
   const threads: Thread[] = []
   const written = new Map<string, string>()
@@ -320,14 +324,23 @@ export function createHoloStage({
       (card) => card.el.dataset.hitKey === state.selectedKey
     )
     const orbitRobot = mode === 'orbit' ? (robot ?? lastRobot) : null
-    const layout = computeLayout({
+    const input: LayoutInput = {
       view,
       mode,
       robot: orbitRobot,
       chat,
       cards: items.map((card): Size => ({ w: card.w, h: card.h })),
       expanded,
-    })
+    }
+    // Layout is pure, so reuse it while its inputs hold still.
+    const key = JSON.stringify(input, (_, v) =>
+      typeof v === 'number' ? Math.round(v * 2) / 2 : v
+    )
+    if (key !== layoutKey || !lastLayout) {
+      layoutKey = key
+      lastLayout = computeLayout(input)
+    }
+    const layout = lastLayout
     setVar('--focus-w', `${layout.focus.w}px`)
     setVar('--focus-max-h', `${layout.focus.maxH}px`)
 

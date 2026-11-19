@@ -86,16 +86,14 @@ const pad = (n: number) => String(n).padStart(2, '0')
 
 /**
  * The single polite status region: a short headline and a detail line.
- * Errors use the alert instead, so both are empty for them.
+ * Idle has nothing to announce, and errors use the alert instead.
  */
 export function statusLines(run: RunState): { main: string; meta: string } {
   const count = run.hits.length
   switch (run.phase) {
     case 'idle':
-      return {
-        main: 'Ready',
-        meta: 'Ask a question to search Owen’s published portfolio sources.',
-      }
+      // The intro already says what Ask does; nothing to announce yet.
+      return { main: '', meta: '' }
     case 'requesting':
       return { main: 'Searching…', meta: 'Sending your question.' }
     case 'retrieving':
@@ -430,7 +428,7 @@ export default function StudioAssistantPanel({
       ref={stageRef}
       className={styles.stage}
       data-assistant-result={result}
-      data-holo-mode="fallback"
+      data-passage-open={selected !== null}
       onKeyDown={onStageKeyDown}
       onFocus={(event) => {
         if (event.target !== event.currentTarget) cancelFocused.current = false
@@ -593,7 +591,7 @@ export default function StudioAssistantPanel({
               placeholder={
                 asked
                   ? 'Ask another question…'
-                  : 'Ask about a project, role, paper or interest…'
+                  : 'Ask a question…'
               }
               aria-describedby={hintId}
             />

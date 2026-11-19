@@ -2,11 +2,14 @@ import * as THREE from 'three';
 import type { StudioAssistantInput } from '@/lib/studio-contract';
 import profile from './runtime-profile.json';
 import { CARD_LAYOUT, createCards } from './cards';
+import { beatsBetween, readMotionState, HIDDEN_PHASES, type MotionState } from './motion/beats';
+import { createRig, MOTION, type PoseTransform } from './motion/rig';
 import type { RobotAsset, RobotPose, RobotPresentation } from './types';
 
-const POSE_MS = 250;
-const SELECTION_MS = 120;
-type Transform = { position: THREE.Vector3; rotation: THREE.Quaternion };
+/** Seconds the dismissal pose holds before the robot returns to neutral. */
+export const DISMISS_HOLD = 0.6;
+/** Longest frame step; a longer gap (a stalled tab) is treated as this. */
+const MAX_FRAME = 0.1;
 const moving = profile.bindings.filter((binding) => binding.moving);
 const poses = Object.fromEntries(Object.entries(profile.poses).map(([name, nodes]) => [name,
   moving.map((binding) => {
@@ -15,48 +18,42 @@ const poses = Object.fromEntries(Object.entries(profile.poses).map(([name, nodes
       || trs.scale.some((value) => value !== 1) || Math.abs(Math.hypot(...trs.rotationXyzw) - 1) > 1e-6) throw new Error('Invalid robot pose subset');
     return { position: new THREE.Vector3().fromArray(trs.translation), rotation: new THREE.Quaternion().fromArray(trs.rotationXyzw).normalize() };
   }),
-])) as Record<RobotPose, Transform[]>;
+])) as Record<RobotPose, PoseTransform[]>;
 
-/** Transform-only animator. No timer, transport, source text, material writes or RAF. */
-export function createPresentation(asset: RobotAsset): RobotPresentation {
+export interface PresentationOptions {
+  /** Seed for blinks and saccades; the default keeps runs reproducible. */
+  seed?: number;
+}
+
+/**
+ * Transform-only presentation: spring-driven poses, idle life, pointer gaze and
+ * beats, plus the tray projector. No timer, transport, source text or RAF; the
+ * only material writes are the projector's and shards' own brightness.
+ */
+export function createPresentation(asset: RobotAsset, options: PresentationOptions = {}): RobotPresentation {
   const owned = createCards(asset.bindings.get('APA_tray')!);
-  const nodes = moving.map((binding) => asset.bindings.get(binding.name)!);
+  let rig: ReturnType<typeof createRig>;
+  try { rig = createRig(asset, owned, moving.map((binding) => binding.name), options.seed); } catch (error) { owned.dispose(); throw error; }
   let latest: StudioAssistantInput | null = null;
+  let state: MotionState | null = null;
   let reduced = false;
   let disposed = false;
   let settledTarget: RobotPose = 'neutral';
-  let target: RobotPose = 'neutral';
-  let from: Transform[] | null = null;
-  let started: number | null = null;
   let dismissEpoch: number | null = null;
-  let selectionFrom: number[] | null = null;
-  let selectionStarted: number | null = null;
-  let selectionTarget = [0, 0, 0, 0];
-  let selection = [0, 0, 0, 0];
-  const head = asset.bindings.get('APA_head')!;
-  const tray = asset.bindings.get('APA_tray')!;
+  let dismissAt: number | null = null;
+  // A field, not a closure variable: V8 updates the double in place every frame.
+  const clock = { last: 0, synced: false };
 
-  function writePose(values: Transform[]) {
-    nodes.forEach((node, i) => { node.position.copy(values[i].position); node.quaternion.copy(values[i].rotation); });
-  }
-  function begin(pose: RobotPose) {
-    target = pose;
-    from = nodes.map((node) => ({ position: node.position.clone(), rotation: node.quaternion.clone().normalize() }));
-    started = null;
-  }
-  function writeSelection() {
-    owned.cards.forEach((card, i) => {
-      card.position.y = CARD_LAYOUT.baseY + selection[i] * CARD_LAYOUT.lift;
-      card.scale.setScalar(1 + selection[i] * (CARD_LAYOUT.selectedScale - 1));
-    });
-  }
+  function begin(pose: RobotPose) { rig.setPose(poses[pose]); }
   function settle() {
     if (disposed) return;
-    target = settledTarget;
-    dismissEpoch = null; from = null; started = null;
-    selectionFrom = null; selectionStarted = null;
-    selection = [...selectionTarget];
-    writePose(poses[target]); writeSelection();
+    dismissEpoch = null; dismissAt = null; clock.synced = false;
+    begin(settledTarget);
+    rig.settle();
+  }
+  function glanceToward(index: number) {
+    const yaw = THREE.MathUtils.degToRad(0.4 * (CARD_LAYOUT.angles[index] ?? 0));
+    return Math.max(-MOTION.glanceClamp, Math.min(MOTION.glanceClamp, yaw));
   }
   return {
     asset, cards: owned.cards,
@@ -67,72 +64,73 @@ export function createPresentation(asset: RobotAsset): RobotPresentation {
       const hits = snapshot.run.hits;
       if (hits.length > 4 || snapshot.count !== hits.length || new Set(hits.map((hit) => hit.key)).size !== hits.length
         || hits.some((hit, i) => hit.rank !== i + 1) || (hits.length > 0 && !snapshot.run.runId)) throw new Error('Invalid assistant marker snapshot');
-      const show = input.panelOpen && snapshot.tray === 'hits'
-        && !['idle', 'requesting', 'retrieving', 'cancelled', 'error'].includes(snapshot.run.phase);
+      const show = input.panelOpen && snapshot.tray === 'hits' && !HIDDEN_PHASES.includes(snapshot.run.phase);
       let replaced = false;
       owned.cards.forEach((card, i) => {
         const hit = show ? hits[i] : undefined;
         const identity = hit ? JSON.stringify([snapshot.run.runId, hit.key]) : null;
-        if (card.userData.identity !== identity) replaced = true;
+        if (card.userData.identity !== identity) {
+          replaced = true;
+          if (hit) rig.launchShard(i, i * CARD_LAYOUT.rise.stagger); else rig.restShard(i);
+        }
         card.visible = Boolean(hit);
         // Never retain passage text, score or source records in WebGL.
         card.userData = hit ? { identity, runId: snapshot.run.runId, key: hit.key, rank: hit.rank } : { identity: null };
       });
-      const nextSelection = owned.cards.map((card) => Number(card.visible && card.userData.key === snapshot.run.selectedKey));
-      if (nextSelection.some((value, i) => value !== selectionTarget[i])) {
-        selectionFrom = [...selection]; selectionStarted = null; selectionTarget = nextSelection;
-      }
-      if (replaced) { selection = [...selectionTarget]; selectionFrom = null; writeSelection(); }
+      owned.cards.forEach((card, i) => rig.setSelection(i, Number(card.visible && card.userData.key === snapshot.run.selectedKey), replaced));
       const previousTarget = settledTarget;
-      settledTarget = input.panelOpen ? (snapshot.pose === 'idle' || snapshot.pose === 'dismissal' ? 'neutral' : snapshot.pose)
+      // An open panel with no question yet is attention ("summoned"), not neutral.
+      settledTarget = input.panelOpen ? (snapshot.pose === 'idle' || snapshot.pose === 'dismissal' ? 'attention' : snapshot.pose)
         : input.attentionRequested ? 'attention' : 'neutral';
       const semanticChange = !previous || previous.panelOpen !== input.panelOpen
         || (dismissEpoch !== null && previous.presentationEpoch !== input.presentationEpoch)
         || previous.snapshot.run.runId !== snapshot.run.runId || previousTarget !== settledTarget;
+      const next = readMotionState(input);
+      const beats = beatsBetween(state, next);
+      state = next;
       latest = input;
+      rig.setState(next);
       if (semanticChange) {
         dismissEpoch = previous?.panelOpen && !input.panelOpen && settledTarget === 'neutral' ? input.presentationEpoch : null;
+        dismissAt = dismissEpoch === null ? null : rig.time + DISMISS_HOLD;
         begin(dismissEpoch === null ? settledTarget : 'dismissal');
       }
       // OFF is deliberately inert. Initial/late attachment and suspension adopt data settled.
-      if (!previous || forceSettle || reducedMotion || (reduced && !reducedMotion)) settle();
+      const settleNow = !previous || forceSettle || reducedMotion || (reduced && !reducedMotion);
       reduced = reducedMotion;
+      if (settleNow) { settle(); return; }
+      for (const beat of beats) rig.trigger(beat, beat === 'selection' ? glanceToward(next.selected) : 1);
     },
     settle,
     advance(now) {
       if (disposed) return false;
       if (!Number.isFinite(now)) { settle(); return false; }
-      if (from) {
-        started ??= now;
-        const t = THREE.MathUtils.clamp((now - started) / POSE_MS, 0, 1);
-        const eased = t * t * (3 - 2 * t);
-        nodes.forEach((node, i) => {
-          node.position.lerpVectors(from![i].position, poses[target][i].position, eased);
-          node.quaternion.slerpQuaternions(from![i].rotation, poses[target][i].rotation, eased).normalize();
-        });
-        if (t === 1) {
-          from = null; started = null;
-          if (target === 'dismissal' && dismissEpoch !== null && latest?.presentationEpoch === dismissEpoch && !latest.panelOpen) {
-            dismissEpoch = null; begin(settledTarget); started = now;
-          }
-        }
+      if (reduced || !latest) return false;
+      // The first frame after creation or a settle only syncs the clock, so it leaves the settled pose exact.
+      const dt = clock.synced ? Math.min(Math.max((now - clock.last) / 1000, 0), MAX_FRAME) : 0;
+      clock.last = now; clock.synced = true;
+      rig.advance(dt);
+      if (dismissAt !== null && rig.time >= dismissAt) {
+        dismissAt = null;
+        if (dismissEpoch !== null && latest.presentationEpoch === dismissEpoch && !latest.panelOpen) { dismissEpoch = null; begin(settledTarget); }
       }
-      if (selectionFrom) {
-        selectionStarted ??= now;
-        const t = THREE.MathUtils.clamp((now - selectionStarted) / SELECTION_MS, 0, 1);
-        selection = selectionFrom.map((value, i) => THREE.MathUtils.lerp(value, selectionTarget[i], t));
-        writeSelection();
-        if (t === 1) { selectionFrom = null; selectionStarted = null; }
-      }
-      return Boolean(from || selectionFrom);
+      // Idle life counts as motion: the robot animates while visible and motion is allowed.
+      return true;
     },
     setPointer(ndc) {
-      void ndc; // Contract stub: the robot-motion lane turns the pointer into gaze.
+      if (disposed) return;
+      if (!ndc || !Number.isFinite(ndc.x) || !Number.isFinite(ndc.y)) { rig.setPointer(0, 0, false); return; }
+      // Values exceed +/-1 outside the canvas; clamp to the visible frame.
+      rig.setPointer(Math.max(-1, Math.min(1, ndc.x)), Math.max(-1, Math.min(1, ndc.y)), true);
     },
     readAnchors(headOut, trayOut) {
-      head.getWorldPosition(headOut);
-      tray.getWorldPosition(trayOut);
+      rig.readAnchors(headOut, trayOut);
     },
-    dispose() { if (disposed) return; disposed = true; from = null; selectionFrom = null; owned.dispose(); },
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      dismissAt = null;
+      try { rig.dispose(); } finally { owned.dispose(); }
+    },
   };
 }

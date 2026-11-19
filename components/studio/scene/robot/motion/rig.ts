@@ -1,0 +1,346 @@
+import * as THREE from 'three';
+import type { CardsOwner } from '../cards';
+import type { RobotAsset } from '../types';
+import { BEATS, CHANNEL, CHANNEL_COUNT, CHANNEL_SPRINGS, type Beat, type BeatStep, type MotionState } from './beats';
+import { createBlinkClock, createSaccadeClock } from './noise';
+import { RotationSpring, Spring, Vec3Spring } from './spring';
+
+const TAU = Math.PI * 2;
+const deg = THREE.MathUtils.degToRad;
+
+/** Every amplitude the motion layer may add on top of the authored poses. */
+export const MOTION = {
+  /** World units; converted with the placement scale. The room is two units per metre. */
+  bobWorld: 0.03, bobPeriod: 3.5, bobSecondaryShare: 0.12, bobSecondaryPeriod: 1.9,
+  swayRoll: deg(2.5), swayRollPeriod: 6.2, swayYaw: deg(4), swayYawPeriod: 6.8,
+  gazeYaw: deg(14), gazePitch: deg(9),
+  /** Pupil travel inside the eye disc, eye-local units. */
+  pupilX: 0.009, pupilUp: 0.009, pupilDown: 0.006,
+  /** Idle head drift that follows the idle saccade, as a share of the gaze clamp. */
+  idleHeadShare: 0.3,
+  blinkLid: -0.11, blinkSquash: 0.86,
+  mittenSplay: deg(3), mittenSwing: deg(4), mittenFloat: 0.0025,
+  ribbonSwing: deg(5.5), ribbonFlick: 7, ribbonClamp: deg(28),
+  trayLagClamp: 0.012,
+  thinkTilt: deg(8), thinkPitch: deg(4), thinkYaw: deg(3.5),
+  shake: deg(7), bowRoot: deg(9), bowHead: deg(7), bowDip: 0.008, glancePitch: deg(12.5),
+  shrugSplay: deg(22), shrugLift: 0.006, glanceClamp: deg(14),
+  /** Projector levels are linear HDR multipliers; > 1 crosses the bloom threshold. */
+  projector: { closed: 0.16, open: 0.4, attention: 0.32, thinking: 1, presenting: 2, noMatch: 0.28, pulse: 0.6, pulseHz: 1.5 },
+  beam: { closed: 0.12, open: 0.3, thinking: 1, presenting: 0.7, noMatch: 0.1 },
+  spin: { idle: 0.2, thinking: 2.6, presenting: 0.6 },
+} as const;
+
+const POSE_SPRING = [10, 0.78] as const;
+const FACE_SPRING = [16, 0.85] as const;
+
+export interface PoseTransform { position: THREE.Vector3; rotation: THREE.Quaternion }
+
+export interface MotionRig {
+  readonly time: number;
+  setPose(transforms: readonly PoseTransform[]): void;
+  setState(state: MotionState): void;
+  trigger(beat: Beat, gain?: number): void;
+  launchShard(index: number, delay: number): void;
+  restShard(index: number): void;
+  setSelection(index: number, value: number, snap?: boolean): void;
+  setPointer(x: number, y: number, active: boolean): void;
+  advance(dt: number): void;
+  /** Zero every offset, snap every spring to its target and write exact poses. */
+  settle(): void;
+  readAnchors(head: THREE.Vector3, tray: THREE.Vector3): void;
+  dispose(): void;
+}
+
+interface Slot { steps: readonly BeatStep[] | null; start: number; index: number; gain: number }
+
+function clamp(value: number, limit: number) {
+  return value > limit ? limit : value < -limit ? -limit : value;
+}
+
+function centreOf(mesh: THREE.Object3D | undefined, out: THREE.Vector3) {
+  const geometry = mesh instanceof THREE.Mesh ? mesh.geometry : null;
+  const position = geometry?.getAttribute('position');
+  if (!position) return out.set(0, 0, 0);
+  return new THREE.Box3().setFromBufferAttribute(position as THREE.BufferAttribute).getCenter(out);
+}
+
+/**
+ * Transform-only animator: springs for pose targets, seeded idle life,
+ * pointer gaze and beat channels. All scratch objects are allocated here,
+ * once; advance() allocates nothing.
+ */
+export function createRig(asset: RobotAsset, owner: CardsOwner, names: readonly string[], seed = 0x5eed): MotionRig {
+  const node = (name: string) => {
+    const value = asset.bindings.get(name);
+    if (!value) throw new Error(`Studio robot: missing ${name}`);
+    return value;
+  };
+  const moving = names.map(node);
+  const at = (name: string) => names.indexOf(name);
+  const ROOT = at('APA_root'), HEAD = at('APA_head'), BODY = at('APA_body'), TRAY = at('APA_tray');
+  const PUPIL_L = at('APA_pupil_L'), PUPIL_R = at('APA_pupil_R'), LID_L = at('APA_lid_lower_L'), LID_R = at('APA_lid_lower_R');
+  const MITTEN_L = at('APA_mitten_L'), MITTEN_R = at('APA_mitten_R');
+  if ([ROOT, HEAD, BODY, TRAY, PUPIL_L, PUPIL_R, LID_L, LID_R, MITTEN_L, MITTEN_R].some((i) => i < 0)) throw new Error('Studio robot: moving set differs');
+  const eyeL = node('APA_eye_L'), eyeR = node('APA_eye_R'), ribbon = node('APA_bookmark_ribbon');
+  const face = node('APA_face'), trayMesh = node('APA_tray');
+  const visorCentre = centreOf(face, new THREE.Vector3());
+  const trayCentre = centreOf(trayMesh, new THREE.Vector3());
+  // The ribbon hangs from the top of its post; flutter pivots there.
+  const ribbonPivot = new THREE.Vector3(0.0277, 0.0951, -0.0012);
+  const placementScale = asset.root.scale.y > 0 ? asset.root.scale.y : 1;
+  const bob = MOTION.bobWorld / placementScale;
+
+  const tuning = (i: number) => (i === PUPIL_L || i === PUPIL_R || i === LID_L || i === LID_R ? FACE_SPRING : POSE_SPRING);
+  const position = moving.map((_, i) => new Vec3Spring(tuning(i)[0], tuning(i)[1]));
+  const rotation = moving.map((_, i) => new RotationSpring(tuning(i)[0], tuning(i)[1]));
+  moving.forEach((object, i) => {
+    position[i].value.copy(object.position); position[i].target.copy(object.position);
+    rotation[i].value.copy(object.quaternion); rotation[i].target.copy(object.quaternion);
+  });
+  const channel = CHANNEL_SPRINGS.map(([omega, zeta]) => new Spring(omega, zeta));
+  if (channel.length !== CHANNEL_COUNT) throw new Error('Studio robot: channel table differs');
+  const life = new Spring(2.6, 1);
+  const tilt = new Spring(5, 0.85), think = new Spring(6, 0.9);
+  const level = new Spring(7, 1, MOTION.projector.closed), beam = new Spring(5, 1, MOTION.beam.closed);
+  const pulse = new Spring(6, 1), spinRate = new Spring(4, 1, MOTION.spin.idle);
+  const gazeYaw = new Spring(6.5, 0.9), gazePitch = new Spring(6.5, 0.9);
+  const pupilX = new Spring(30, 0.82), pupilY = new Spring(30, 0.82);
+  const lagY = new Spring(5.5, 0.55), lagRoll = new Spring(5, 0.6), lagYaw = new Spring(5, 0.6);
+  const ribbonSpring = new Spring(10, 0.22);
+  const shardAge = [Infinity, Infinity, Infinity, Infinity];
+  const selection = [0, 1, 2, 3].map(() => new Spring(20, 1));
+  const slots: Slot[] = [0, 1, 2, 3].map(() => ({ steps: null, start: 0, index: 0, gain: 1 }));
+  const zeroed = [tilt, think, pulse, gazeYaw, gazePitch, pupilX, pupilY, lagY, lagRoll, lagYaw, ribbonSpring];
+  const blinks = createBlinkClock(seed);
+  const saccades = createSaccadeClock(seed ^ 0x9e3779b9);
+
+  // Per-frame scalars live on one object: V8 updates double fields in place, where
+  // closure variables would box a new heap number on every write.
+  const m = { time: 0, spin: 0, pointerX: 0, pointerY: 0, pointerActive: false, bobY: 0, swayRoll: 0, swayYaw: 0, rootY: 0, lastHeadMotion: 0, lastLift: 0 };
+  let camera: THREE.Camera | null = null;
+  let disposed = false;
+  // Scratch, reused every frame.
+  const euler = new THREE.Euler();
+  const offset = new THREE.Quaternion();
+  const cameraPosition = new THREE.Vector3(), headWorld = new THREE.Vector3(), ray = new THREE.Vector3(), aim = new THREE.Vector3();
+  const inverse = new THREE.Matrix4();
+
+  owner.projector.onBeforeRender = (_renderer, _scene, renderCamera) => { if (!disposed) camera = renderCamera; };
+
+  function rotate(object: THREE.Object3D, base: THREE.Quaternion, x: number, y: number, z: number, order: THREE.EulerOrder) {
+    euler.set(x, y, z, order);
+    offset.setFromEuler(euler);
+    object.quaternion.multiplyQuaternions(base, offset);
+  }
+
+  function runTimelines() {
+    for (let s = 0; s < slots.length; s++) {
+      const slot = slots[s], steps = slot.steps;
+      if (!steps) continue;
+      while (slot.index < steps.length && m.time >= slot.start + steps[slot.index].at) {
+        const step = steps[slot.index++], spring = channel[step.channel], gain = step.scaled ? slot.gain : 1;
+        if (step.target !== undefined) spring.target = step.target * gain;
+        if (step.impulse !== undefined) spring.velocity += step.impulse * gain;
+      }
+      if (slot.index >= steps.length) slot.steps = null;
+    }
+  }
+
+  /** Pointer to head angles. With the last render camera the head looks along the pointer ray; otherwise NDC maps directly. */
+  function pointerAim() {
+    if (!camera) { aim.set(m.pointerX, m.pointerY, 0); return; }
+    const head = moving[HEAD], root = moving[ROOT];
+    cameraPosition.setFromMatrixPosition(camera.matrixWorld);
+    headWorld.setFromMatrixPosition(head.matrixWorld);
+    ray.set(m.pointerX, m.pointerY, 0.5).unproject(camera).sub(cameraPosition).normalize();
+    const distance = cameraPosition.distanceTo(headWorld);
+    // A point halfway along the pointer ray: the cursor reads as being "between" visitor and robot.
+    aim.copy(cameraPosition).addScaledVector(ray, distance * 0.5).applyMatrix4(inverse.copy(root.matrixWorld).invert());
+    const dx = aim.x - position[HEAD].value.x, dy = aim.y - position[HEAD].value.y, dz = aim.z - position[HEAD].value.z;
+    const yaw = Math.atan2(dx, dz), pitch = Math.atan2(dy, Math.hypot(dx, dz));
+    if (!Number.isFinite(yaw) || !Number.isFinite(pitch)) { aim.set(m.pointerX, m.pointerY, 0); return; }
+    aim.set(clamp(yaw / MOTION.gazeYaw, 1), clamp(pitch / MOTION.gazePitch, 1), 0);
+  }
+
+  function write() {
+    const L = life.value;
+    const t = m.time;
+    const blink = L > 0 ? blinks.sample(t) * Math.min(L * 4, 1) : 0;
+    const c = channel;
+    const bow = c[CHANNEL.bow].value, shrug = c[CHANNEL.shrug].value;
+
+    const root = moving[ROOT];
+    root.position.copy(position[ROOT].value); root.position.y += m.rootY;
+    rotate(root, rotation[ROOT].value, MOTION.bowRoot * bow, m.swayYaw, m.swayRoll, 'YXZ');
+
+    const w = think.value, glancePitch = c[CHANNEL.glancePitch].value;
+    const headYaw = gazeYaw.value + c[CHANNEL.glanceYaw].value + MOTION.shake * c[CHANNEL.shake].value + MOTION.thinkYaw * w;
+    const headDown = -gazePitch.value + c[CHANNEL.nod].value + MOTION.glancePitch * glancePitch + MOTION.bowHead * bow - MOTION.thinkPitch * w;
+    const headRoll = tilt.value + 0.05 * shrug;
+    const head = moving[HEAD];
+    head.position.copy(position[HEAD].value);
+    rotate(head, rotation[HEAD].value, headDown, headYaw, headRoll, 'YXZ');
+
+    const px = pupilX.value, py = pupilY.value;
+    const pupilOffsetY = py >= 0 ? py * MOTION.pupilUp : py * MOTION.pupilDown;
+    for (let k = 0; k < 2; k++) {
+      const i = k === 0 ? PUPIL_L : PUPIL_R;
+      moving[i].position.copy(position[i].value);
+      moving[i].position.x += px * MOTION.pupilX; moving[i].position.y += pupilOffsetY;
+      moving[i].quaternion.copy(rotation[i].value);
+    }
+    const lidRaise = c[CHANNEL.smile].value + MOTION.blinkLid * blink;
+    for (let k = 0; k < 2; k++) {
+      const i = k === 0 ? LID_L : LID_R;
+      moving[i].position.copy(position[i].value);
+      rotate(moving[i], rotation[i].value, lidRaise, 0, 0, 'XYZ');
+    }
+    const squash = 1 - MOTION.blinkSquash * blink;
+    eyeL.scale.set(1 + 0.05 * blink, squash, 1); eyeR.scale.set(1 + 0.05 * blink, squash, 1);
+
+    const body = moving[BODY];
+    body.position.copy(position[BODY].value); body.quaternion.copy(rotation[BODY].value);
+
+    const splay = c[CHANNEL.mittens].value + MOTION.shrugSplay * shrug;
+    const driftL = L * MOTION.mittenSplay * Math.sin((TAU * t) / 4.3), driftR = L * MOTION.mittenSplay * Math.sin((TAU * t) / 4.9 + 1.7);
+    const swingL = L * MOTION.mittenSwing * Math.sin((TAU * t) / 5.1 + 0.4), swingR = L * MOTION.mittenSwing * Math.sin((TAU * t) / 5.7 + 2.3);
+    const mittenL = moving[MITTEN_L], mittenR = moving[MITTEN_R];
+    mittenL.position.copy(position[MITTEN_L].value); mittenL.position.y += L * MOTION.mittenFloat * Math.sin((TAU * t) / MOTION.bobPeriod - 0.9);
+    mittenR.position.copy(position[MITTEN_R].value); mittenR.position.y += L * MOTION.mittenFloat * Math.sin((TAU * t) / MOTION.bobPeriod - 1.2);
+    rotate(mittenL, rotation[MITTEN_L].value, swingL - 0.25 * shrug, 0, driftL + splay, 'XYZ');
+    rotate(mittenR, rotation[MITTEN_R].value, swingR - 0.25 * shrug, 0, -driftR - splay, 'XYZ');
+
+    // The tray trails the body: its offset is the lagged root motion minus the current one.
+    const tray = moving[TRAY];
+    tray.position.copy(position[TRAY].value);
+    tray.position.y += clamp(lagY.value - m.rootY, MOTION.trayLagClamp);
+    rotate(tray, rotation[TRAY].value, c[CHANNEL.trayTilt].value, lagYaw.value - m.swayYaw, lagRoll.value - m.swayRoll, 'XYZ');
+
+    // Ribbon flutter about its top attachment.
+    const flutterZ = clamp(L * MOTION.ribbonSwing * (Math.sin((TAU * t) / 1.25) + 0.45 * Math.sin((TAU * t) / 0.57 + 1.1)) + ribbonSpring.value, MOTION.ribbonClamp);
+    const flutterX = clamp(L * MOTION.ribbonSwing * 0.6 * Math.sin((TAU * t) / 1.6 + 0.5) + 0.4 * ribbonSpring.value, MOTION.ribbonClamp);
+    euler.set(flutterX, 0, flutterZ, 'XYZ');
+    ribbon.quaternion.setFromEuler(euler);
+    ribbon.position.copy(ribbonPivot).applyQuaternion(ribbon.quaternion).negate().add(ribbonPivot);
+
+    const pulseWave = 1 + MOTION.projector.pulse * pulse.value * Math.sin(TAU * MOTION.projector.pulseHz * t);
+    owner.writeProjector(level.value * pulseWave, beam.value * (1 + 0.25 * pulse.value * Math.sin(TAU * MOTION.projector.pulseHz * t + 0.8)), m.spin);
+    for (let i = 0; i < 4; i++) if (owner.cards[i].visible) owner.writeShard(i, shardAge[i], selection[i].value);
+  }
+
+  const rig: MotionRig = {
+    get time() { return m.time; },
+    setPose(transforms) {
+      transforms.forEach((transform, i) => {
+        position[i].target.copy(transform.position);
+        rotation[i].setTarget(transform.rotation);
+      });
+    },
+    setState(state) {
+      tilt.target = state.thinking ? MOTION.thinkTilt : 0;
+      think.target = state.thinking ? 1 : 0;
+      pulse.target = state.thinking ? 1 : 0;
+      const p = MOTION.projector, b = MOTION.beam;
+      level.target = state.presenting ? p.presenting : state.thinking ? p.thinking : state.noMatch ? p.noMatch
+        : state.open ? p.open : state.attention ? p.attention : p.closed;
+      beam.target = state.presenting ? b.presenting : state.thinking ? b.thinking : state.noMatch ? b.noMatch : state.open ? b.open : b.closed;
+      spinRate.target = state.thinking ? MOTION.spin.thinking : state.presenting ? MOTION.spin.presenting : MOTION.spin.idle;
+    },
+    trigger(beat, gain = 1) {
+      const steps = BEATS[beat];
+      let slot = slots.find((item) => item.steps === steps) ?? slots.find((item) => !item.steps);
+      if (!slot) slot = slots.reduce((oldest, item) => (item.start < oldest.start ? item : oldest));
+      slot.steps = steps; slot.start = m.time; slot.index = 0; slot.gain = Number.isFinite(gain) ? gain : 0;
+    },
+    launchShard(index, delay) { shardAge[index] = -Math.max(delay, 0); },
+    restShard(index) { shardAge[index] = Infinity; },
+    setSelection(index, value, snap = false) {
+      selection[index].target = value;
+      if (snap) selection[index].snap();
+    },
+    setPointer(x, y, active) { m.pointerX = x; m.pointerY = y; m.pointerActive = active; },
+    advance(dt) {
+      if (disposed) return;
+      const step = Number.isFinite(dt) && dt > 0 ? dt : 0;
+      m.time += step;
+      life.target = 1;
+      life.advance(step);
+      runTimelines();
+      for (let i = 0; i < channel.length; i++) channel[i].advance(step);
+      tilt.advance(step); think.advance(step); level.advance(step); beam.advance(step); pulse.advance(step);
+      m.spin += spinRate.advance(step) * step * life.value;
+      for (let i = 0; i < 4; i++) { if (shardAge[i] !== Infinity) shardAge[i] += step; selection[i].advance(step); }
+
+      // Gaze: pointer when present, idle saccades otherwise; pupils lead the head.
+      saccades.sample(m.time);
+      let headX: number, headY: number, eyeX: number, eyeY: number;
+      if (m.pointerActive) {
+        pointerAim();
+        headX = aim.x; headY = aim.y;
+        eyeX = clamp(0.45 * aim.x + 0.9 * (aim.x - gazeYaw.value / MOTION.gazeYaw), 1);
+        eyeY = clamp(0.45 * aim.y + 0.9 * (aim.y - gazePitch.value / MOTION.gazePitch), 1);
+      } else {
+        headX = saccades.x * MOTION.idleHeadShare; headY = saccades.y * MOTION.idleHeadShare;
+        eyeX = saccades.x; eyeY = saccades.y;
+      }
+      const w = think.value;
+      headX *= 1 - 0.6 * w; headY *= 1 - 0.6 * w;
+      eyeX += (0.75 - eyeX) * w; eyeY += (0.9 - eyeY) * w;
+      const glance = clamp(channel[CHANNEL.glancePitch].value, 1);
+      eyeY += (-1 - eyeY) * Math.max(glance, 0);
+      eyeX = clamp(eyeX + channel[CHANNEL.glanceYaw].value / MOTION.glanceClamp * 0.8, 1);
+      gazeYaw.target = clamp(headX, 1) * MOTION.gazeYaw * life.value;
+      gazePitch.target = clamp(headY, 1) * MOTION.gazePitch * life.value;
+      pupilX.target = clamp(eyeX, 1) * life.value; pupilY.target = clamp(eyeY, 1) * life.value;
+      gazeYaw.advance(step); gazePitch.advance(step); pupilX.advance(step); pupilY.advance(step);
+
+      for (let i = 0; i < moving.length; i++) { position[i].advance(step); rotation[i].advance(step); }
+
+      // Idle life, scaled by the life weight so it eases in after a settle.
+      const L = life.value, liftNow = channel[CHANNEL.lift].value;
+      m.bobY = L * bob * ((1 - MOTION.bobSecondaryShare) * Math.sin((TAU * m.time) / MOTION.bobPeriod)
+        + MOTION.bobSecondaryShare * Math.sin((TAU * m.time) / MOTION.bobSecondaryPeriod + 1.3));
+      m.swayRoll = L * MOTION.swayRoll * Math.sin((TAU * m.time) / MOTION.swayRollPeriod + 0.7);
+      m.swayYaw = L * MOTION.swayYaw * Math.sin((TAU * m.time) / MOTION.swayYawPeriod + 2.1);
+      m.rootY = m.bobY + liftNow + MOTION.shrugLift * channel[CHANNEL.shrug].value - MOTION.bowDip * channel[CHANNEL.bow].value;
+      // Secondary motion: the tray lags the root, the ribbon flicks against head motion.
+      lagY.target = m.rootY; lagRoll.target = m.swayRoll; lagYaw.target = m.swayYaw;
+      lagY.advance(step); lagRoll.advance(step); lagYaw.advance(step);
+      const headMotion = gazeYaw.value + channel[CHANNEL.shake].value * MOTION.shake + channel[CHANNEL.glanceYaw].value + tilt.value;
+      if (step > 0) ribbonSpring.velocity -= (headMotion - m.lastHeadMotion) * MOTION.ribbonFlick + (liftNow - m.lastLift) * MOTION.ribbonFlick * 6;
+      m.lastHeadMotion = headMotion; m.lastLift = liftNow;
+      ribbonSpring.advance(step);
+      write();
+    },
+    settle() {
+      if (disposed) return;
+      for (const slot of slots) slot.steps = null;
+      for (const spring of channel) { spring.target = 0; spring.snap(); }
+      life.jump(0);
+      for (const spring of zeroed) spring.jump(0);
+      m.bobY = 0; m.swayRoll = 0; m.swayYaw = 0; m.rootY = 0;
+      level.snap(); beam.snap(); spinRate.snap();
+      for (let i = 0; i < moving.length; i++) { position[i].snap(); rotation[i].snap(); }
+      for (let i = 0; i < 4; i++) { shardAge[i] = Infinity; selection[i].snap(); }
+      m.lastHeadMotion = 0; m.lastLift = 0;
+      write();
+      // write() leaves exact poses: every offset is zero once life and channels are zero.
+      eyeL.scale.set(1, 1, 1); eyeR.scale.set(1, 1, 1);
+      ribbon.position.set(0, 0, 0); ribbon.quaternion.identity();
+      for (let i = 0; i < moving.length; i++) { moving[i].position.copy(position[i].value); moving[i].quaternion.copy(rotation[i].value); }
+    },
+    readAnchors(headOut, trayOut) {
+      face.updateWorldMatrix(true, false);
+      headOut.copy(visorCentre).applyMatrix4(face.matrixWorld);
+      trayMesh.updateWorldMatrix(true, false);
+      trayOut.copy(trayCentre).applyMatrix4(trayMesh.matrixWorld);
+    },
+    dispose() {
+      disposed = true;
+      camera = null;
+      owner.projector.onBeforeRender = () => {};
+    },
+  };
+  return rig;
+}

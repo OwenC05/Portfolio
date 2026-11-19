@@ -1,0 +1,691 @@
+{
+  "label": "scissor",
+  "method": "CDP, headless Chrome, fresh browser context per run (cold HTTP cache), production build",
+  "runs": [
+    {
+      "run": 1,
+      "window": "desktop",
+      "viewport": "1440x900@2",
+      "webgl": "ANGLE (Intel, Intel(R) UHD Graphics (0x00009A60) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "start": {
+        "engine": "three.js r187",
+        "studioRenderPath": "post",
+        "studioRenderFallback": "",
+        "studioLoopMode": "continuous",
+        "studioInteractionEnabled": "true",
+        "studioYaw": "-4",
+        "studioPitch": "-6",
+        "studioFov": "58",
+        "studioEye": "-0.7,2.8,3.4",
+        "studioDpr": "1.5",
+        "studioRenderCount": "50",
+        "studioDrawCalls": "32",
+        "studioTriangles": "37687",
+        "studioGeometries": "40",
+        "studioTextures": "25",
+        "studioRoomRenders": "1",
+        "studioDim": "1.000",
+        "studioAssistantView": "0.000",
+        "assistantRunId": "",
+        "assistantRevision": "0",
+        "assistantCardCount": "0"
+      },
+      "idle": {
+        "phase": "idle",
+        "windowMs": 10653,
+        "frames": 358,
+        "fps": 33.6,
+        "requestDelayP95": 37.9,
+        "requestDelayMax": 45.9,
+        "callbackP95": 4.7,
+        "callbackMedian": 3.4,
+        "peakCalls": 32,
+        "peakTriangles": 37687,
+        "medianCalls": 32,
+        "loopModeSamples": {
+          "continuous": 40
+        }
+      },
+      "askSources": 4,
+      "ask": {
+        "phase": "ask",
+        "windowMs": 10587,
+        "frames": 377,
+        "fps": 35.6,
+        "requestDelayP95": 36.2,
+        "requestDelayMax": 83,
+        "callbackP95": 3.8,
+        "callbackMedian": 2.5,
+        "peakCalls": 113,
+        "peakTriangles": 94538,
+        "medianCalls": 36,
+        "loopModeSamples": {
+          "continuous": 39
+        }
+      },
+      "end": {
+        "engine": "three.js r187",
+        "studioRenderPath": "post",
+        "studioRenderFallback": "",
+        "studioLoopMode": "continuous",
+        "studioInteractionEnabled": "false",
+        "studioYaw": "14.61632691045278",
+        "studioPitch": "-1.0587727126912732",
+        "studioFov": "40",
+        "studioEye": "-0.7,2.8,3.4",
+        "studioDpr": "1.5",
+        "studioRenderCount": "787",
+        "studioDrawCalls": "36",
+        "studioTriangles": "37991",
+        "studioGeometries": "42",
+        "studioTextures": "25",
+        "studioRoomRenders": "5",
+        "studioDim": "0.550",
+        "studioAssistantView": "1.000",
+        "assistantRunId": "21177106-6796-4a05-827b-300a3c0db352:1",
+        "assistantRevision": "6",
+        "assistantCardCount": "4"
+      },
+      "peakAll": {
+        "calls": 144,
+        "triangles": 98902,
+        "loadPeakCalls": 144
+      },
+      "longTasks": [
+        {
+          "start": 135,
+          "duration": 77,
+          "phase": "load"
+        },
+        {
+          "start": 510.69999999925494,
+          "duration": 247,
+          "phase": "load"
+        },
+        {
+          "start": 818.8000000007451,
+          "duration": 120,
+          "phase": "load"
+        },
+        {
+          "start": 939.1999999992549,
+          "duration": 1913,
+          "phase": "load"
+        },
+        {
+          "start": 2994.89999999851,
+          "duration": 58,
+          "phase": "load"
+        },
+        {
+          "start": 15488.300000000745,
+          "duration": 68,
+          "phase": "ask"
+        },
+        {
+          "start": 15567.199999999255,
+          "duration": 258,
+          "phase": "ask"
+        },
+        {
+          "start": 15841.800000000745,
+          "duration": 385,
+          "phase": "ask"
+        }
+      ],
+      "encodedBytes": {
+        "html": 7789,
+        "css": 9993,
+        "js": 323042,
+        "other": 4969,
+        "glb": 875472,
+        "sceneJsAndAssets": 1198514,
+        "glbFiles": [
+          {
+            "file": "/studio/pilot-right-limit-v03.glb",
+            "encoded": 392354
+          },
+          {
+            "file": "/studio/assistant-apprentice-v03.glb",
+            "encoded": 483118
+          }
+        ],
+        "largestJs": [
+          {
+            "file": "b536a0f1.6b8cd45be2d3d889.js",
+            "encoded": 84350
+          },
+          {
+            "file": "bd904a5c.c5a6adda59322159.js",
+            "encoded": 69327
+          },
+          {
+            "file": "4bd1b696-c023c6e3521b1417.js",
+            "encoded": 54358
+          },
+          {
+            "file": "255-73938ce8a8eac1ad.js",
+            "encoded": 46707
+          },
+          {
+            "file": "503.ea80c9f3c87f58dc.js",
+            "encoded": 25713
+          },
+          {
+            "file": "684.6e532aedfd2fdd71.js",
+            "encoded": 14288
+          }
+        ]
+      }
+    },
+    {
+      "run": 1,
+      "window": "phone",
+      "viewport": "390x844@1.5",
+      "webgl": "ANGLE (Intel, Intel(R) UHD Graphics (0x00009A60) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "start": {
+        "engine": "three.js r187",
+        "studioRenderPath": "post",
+        "studioRenderFallback": "",
+        "studioLoopMode": "continuous",
+        "studioInteractionEnabled": "true",
+        "studioYaw": "17",
+        "studioPitch": "-8",
+        "studioFov": "64",
+        "studioEye": "-0.7,2.8,3.4",
+        "studioDpr": "1.5",
+        "studioRenderCount": "159",
+        "studioDrawCalls": "32",
+        "studioTriangles": "37687",
+        "studioGeometries": "40",
+        "studioTextures": "25",
+        "studioRoomRenders": "4",
+        "studioDim": "1.000",
+        "studioAssistantView": "0.000",
+        "assistantRunId": "",
+        "assistantRevision": "0",
+        "assistantCardCount": "0"
+      },
+      "idle": {
+        "phase": "idle",
+        "windowMs": 10556,
+        "frames": 634,
+        "fps": 60.1,
+        "requestDelayP95": 16.3,
+        "requestDelayMax": 17,
+        "callbackP95": 1.8,
+        "callbackMedian": 0.8,
+        "peakCalls": 32,
+        "peakTriangles": 37687,
+        "medianCalls": 32,
+        "loopModeSamples": {
+          "continuous": 40
+        }
+      },
+      "askSources": 4,
+      "ask": {
+        "phase": "ask",
+        "windowMs": 10650,
+        "frames": 626,
+        "fps": 58.8,
+        "requestDelayP95": 16.2,
+        "requestDelayMax": 68.2,
+        "callbackP95": 4,
+        "callbackMedian": 2.2,
+        "peakCalls": 98,
+        "peakTriangles": 89334,
+        "medianCalls": 36,
+        "loopModeSamples": {
+          "continuous": 40
+        }
+      },
+      "end": {
+        "engine": "three.js r187",
+        "studioRenderPath": "post",
+        "studioRenderFallback": "",
+        "studioLoopMode": "continuous",
+        "studioInteractionEnabled": "false",
+        "studioYaw": "22.56349367587804",
+        "studioPitch": "-10.92508784146418",
+        "studioFov": "48",
+        "studioEye": "-0.7,2.8,3.4",
+        "studioDpr": "1.5",
+        "studioRenderCount": "1420",
+        "studioDrawCalls": "36",
+        "studioTriangles": "37991",
+        "studioGeometries": "42",
+        "studioTextures": "25",
+        "studioRoomRenders": "37",
+        "studioDim": "0.550",
+        "studioAssistantView": "1.000",
+        "assistantRunId": "12af9405-3137-4166-af81-5ade926557a3:1",
+        "assistantRevision": "6",
+        "assistantCardCount": "4"
+      },
+      "peakAll": {
+        "calls": 125,
+        "triangles": 89334,
+        "loadPeakCalls": 125
+      },
+      "longTasks": [
+        {
+          "start": 187.69999999925494,
+          "duration": 76,
+          "phase": "load"
+        },
+        {
+          "start": 348.0999999977648,
+          "duration": 55,
+          "phase": "load"
+        },
+        {
+          "start": 403.5999999977648,
+          "duration": 69,
+          "phase": "load"
+        },
+        {
+          "start": 545.5,
+          "duration": 134,
+          "phase": "load"
+        },
+        {
+          "start": 679.5999999977648,
+          "duration": 729,
+          "phase": "load"
+        },
+        {
+          "start": 14738.199999999255,
+          "duration": 74,
+          "phase": "ask"
+        }
+      ],
+      "encodedBytes": {
+        "html": 7789,
+        "css": 9993,
+        "js": 323042,
+        "other": 4967,
+        "glb": 875472,
+        "sceneJsAndAssets": 1198514,
+        "glbFiles": [
+          {
+            "file": "/studio/pilot-right-limit-v03.glb",
+            "encoded": 392354
+          },
+          {
+            "file": "/studio/assistant-apprentice-v03.glb",
+            "encoded": 483118
+          }
+        ],
+        "largestJs": [
+          {
+            "file": "b536a0f1.6b8cd45be2d3d889.js",
+            "encoded": 84350
+          },
+          {
+            "file": "bd904a5c.c5a6adda59322159.js",
+            "encoded": 69327
+          },
+          {
+            "file": "4bd1b696-c023c6e3521b1417.js",
+            "encoded": 54358
+          },
+          {
+            "file": "255-73938ce8a8eac1ad.js",
+            "encoded": 46707
+          },
+          {
+            "file": "503.ea80c9f3c87f58dc.js",
+            "encoded": 25713
+          },
+          {
+            "file": "684.6e532aedfd2fdd71.js",
+            "encoded": 14288
+          }
+        ]
+      }
+    },
+    {
+      "run": 2,
+      "window": "desktop",
+      "viewport": "1440x900@2",
+      "webgl": "ANGLE (Intel, Intel(R) UHD Graphics (0x00009A60) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "start": {
+        "engine": "three.js r187",
+        "studioRenderPath": "post",
+        "studioRenderFallback": "",
+        "studioLoopMode": "continuous",
+        "studioInteractionEnabled": "true",
+        "studioYaw": "-4",
+        "studioPitch": "-6",
+        "studioFov": "58",
+        "studioEye": "-0.7,2.8,3.4",
+        "studioDpr": "1.5",
+        "studioRenderCount": "51",
+        "studioDrawCalls": "32",
+        "studioTriangles": "37687",
+        "studioGeometries": "40",
+        "studioTextures": "25",
+        "studioRoomRenders": "1",
+        "studioDim": "1.000",
+        "studioAssistantView": "0.000",
+        "assistantRunId": "",
+        "assistantRevision": "0",
+        "assistantCardCount": "0"
+      },
+      "idle": {
+        "phase": "idle",
+        "windowMs": 10556,
+        "frames": 438,
+        "fps": 41.5,
+        "requestDelayP95": 37.3,
+        "requestDelayMax": 55.7,
+        "callbackP95": 6.7,
+        "callbackMedian": 4.1,
+        "peakCalls": 32,
+        "peakTriangles": 37687,
+        "medianCalls": 32,
+        "loopModeSamples": {
+          "continuous": 39
+        }
+      },
+      "askSources": 4,
+      "ask": {
+        "phase": "ask",
+        "windowMs": 10726,
+        "frames": 345,
+        "fps": 32.2,
+        "requestDelayP95": 43.6,
+        "requestDelayMax": 425.1,
+        "callbackP95": 7.5,
+        "callbackMedian": 3.7,
+        "peakCalls": 113,
+        "peakTriangles": 94538,
+        "medianCalls": 36,
+        "loopModeSamples": {
+          "continuous": 39
+        }
+      },
+      "end": {
+        "engine": "three.js r187",
+        "studioRenderPath": "post",
+        "studioRenderFallback": "",
+        "studioLoopMode": "continuous",
+        "studioInteractionEnabled": "false",
+        "studioYaw": "14.61632691045278",
+        "studioPitch": "-1.0587727126912732",
+        "studioFov": "40",
+        "studioEye": "-0.7,2.8,3.4",
+        "studioDpr": "1.5",
+        "studioRenderCount": "836",
+        "studioDrawCalls": "36",
+        "studioTriangles": "37991",
+        "studioGeometries": "42",
+        "studioTextures": "25",
+        "studioRoomRenders": "6",
+        "studioDim": "0.550",
+        "studioAssistantView": "1.000",
+        "assistantRunId": "851b2ac9-08c6-4864-8cd5-8b7299c4333f:1",
+        "assistantRevision": "6",
+        "assistantCardCount": "4"
+      },
+      "peakAll": {
+        "calls": 144,
+        "triangles": 98902,
+        "loadPeakCalls": 144
+      },
+      "longTasks": [
+        {
+          "start": 195,
+          "duration": 65,
+          "phase": "load"
+        },
+        {
+          "start": 471.80000000074506,
+          "duration": 115,
+          "phase": "load"
+        },
+        {
+          "start": 586.9000000022352,
+          "duration": 597,
+          "phase": "load"
+        },
+        {
+          "start": 13568.70000000298,
+          "duration": 87,
+          "phase": "ask"
+        },
+        {
+          "start": 13672.800000000745,
+          "duration": 94,
+          "phase": "ask"
+        },
+        {
+          "start": 14229.900000002235,
+          "duration": 89,
+          "phase": "ask"
+        }
+      ],
+      "encodedBytes": {
+        "html": 7789,
+        "css": 9993,
+        "js": 323042,
+        "other": 4967,
+        "glb": 875472,
+        "sceneJsAndAssets": 1198514,
+        "glbFiles": [
+          {
+            "file": "/studio/pilot-right-limit-v03.glb",
+            "encoded": 392354
+          },
+          {
+            "file": "/studio/assistant-apprentice-v03.glb",
+            "encoded": 483118
+          }
+        ],
+        "largestJs": [
+          {
+            "file": "b536a0f1.6b8cd45be2d3d889.js",
+            "encoded": 84350
+          },
+          {
+            "file": "bd904a5c.c5a6adda59322159.js",
+            "encoded": 69327
+          },
+          {
+            "file": "4bd1b696-c023c6e3521b1417.js",
+            "encoded": 54358
+          },
+          {
+            "file": "255-73938ce8a8eac1ad.js",
+            "encoded": 46707
+          },
+          {
+            "file": "503.ea80c9f3c87f58dc.js",
+            "encoded": 25713
+          },
+          {
+            "file": "684.6e532aedfd2fdd71.js",
+            "encoded": 14288
+          }
+        ]
+      }
+    },
+    {
+      "run": 2,
+      "window": "phone",
+      "viewport": "390x844@1.5",
+      "webgl": "ANGLE (Intel, Intel(R) UHD Graphics (0x00009A60) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "start": {
+        "engine": "three.js r187",
+        "studioRenderPath": "post",
+        "studioRenderFallback": "",
+        "studioLoopMode": "continuous",
+        "studioInteractionEnabled": "true",
+        "studioYaw": "17",
+        "studioPitch": "-8",
+        "studioFov": "64",
+        "studioEye": "-0.7,2.8,3.4",
+        "studioDpr": "1.5",
+        "studioRenderCount": "155",
+        "studioDrawCalls": "32",
+        "studioTriangles": "37687",
+        "studioGeometries": "40",
+        "studioTextures": "25",
+        "studioRoomRenders": "4",
+        "studioDim": "1.000",
+        "studioAssistantView": "0.000",
+        "assistantRunId": "",
+        "assistantRevision": "0",
+        "assistantCardCount": "0"
+      },
+      "idle": {
+        "phase": "idle",
+        "windowMs": 10613,
+        "frames": 638,
+        "fps": 60.1,
+        "requestDelayP95": 15.8,
+        "requestDelayMax": 48.3,
+        "callbackP95": 3.1,
+        "callbackMedian": 1.5,
+        "peakCalls": 32,
+        "peakTriangles": 37687,
+        "medianCalls": 32,
+        "loopModeSamples": {
+          "continuous": 40
+        }
+      },
+      "askSources": 4,
+      "ask": {
+        "phase": "ask",
+        "windowMs": 10750,
+        "frames": 624,
+        "fps": 58,
+        "requestDelayP95": 15.9,
+        "requestDelayMax": 124.9,
+        "callbackP95": 3.6,
+        "callbackMedian": 1.4,
+        "peakCalls": 96,
+        "peakTriangles": 89330,
+        "medianCalls": 36,
+        "loopModeSamples": {
+          "continuous": 40
+        }
+      },
+      "end": {
+        "engine": "three.js r187",
+        "studioRenderPath": "post",
+        "studioRenderFallback": "",
+        "studioLoopMode": "continuous",
+        "studioInteractionEnabled": "false",
+        "studioYaw": "22.56349367587804",
+        "studioPitch": "-10.92508784146418",
+        "studioFov": "48",
+        "studioEye": "-0.7,2.8,3.4",
+        "studioDpr": "1.5",
+        "studioRenderCount": "1419",
+        "studioDrawCalls": "36",
+        "studioTriangles": "37991",
+        "studioGeometries": "42",
+        "studioTextures": "25",
+        "studioRoomRenders": "25",
+        "studioDim": "0.550",
+        "studioAssistantView": "1.000",
+        "assistantRunId": "51c00a0d-7faf-43cc-823f-92f25f17743d:1",
+        "assistantRevision": "6",
+        "assistantCardCount": "4"
+      },
+      "peakAll": {
+        "calls": 125,
+        "triangles": 89330,
+        "loadPeakCalls": 125
+      },
+      "longTasks": [
+        {
+          "start": 244.59999999776483,
+          "duration": 72,
+          "phase": "load"
+        },
+        {
+          "start": 451.69999999925494,
+          "duration": 65,
+          "phase": "load"
+        },
+        {
+          "start": 606.8999999985099,
+          "duration": 123,
+          "phase": "load"
+        },
+        {
+          "start": 729.8999999985099,
+          "duration": 1722,
+          "phase": "load"
+        },
+        {
+          "start": 15889,
+          "duration": 115,
+          "phase": "ask"
+        },
+        {
+          "start": 16021.39999999851,
+          "duration": 81,
+          "phase": "ask"
+        },
+        {
+          "start": 16148.599999997765,
+          "duration": 67,
+          "phase": "ask"
+        },
+        {
+          "start": 16318.300000000745,
+          "duration": 57,
+          "phase": "ask"
+        }
+      ],
+      "encodedBytes": {
+        "html": 7789,
+        "css": 9993,
+        "js": 323042,
+        "other": 4967,
+        "glb": 875472,
+        "sceneJsAndAssets": 1198514,
+        "glbFiles": [
+          {
+            "file": "/studio/pilot-right-limit-v03.glb",
+            "encoded": 392354
+          },
+          {
+            "file": "/studio/assistant-apprentice-v03.glb",
+            "encoded": 483118
+          }
+        ],
+        "largestJs": [
+          {
+            "file": "b536a0f1.6b8cd45be2d3d889.js",
+            "encoded": 84350
+          },
+          {
+            "file": "bd904a5c.c5a6adda59322159.js",
+            "encoded": 69327
+          },
+          {
+            "file": "4bd1b696-c023c6e3521b1417.js",
+            "encoded": 54358
+          },
+          {
+            "file": "255-73938ce8a8eac1ad.js",
+            "encoded": 46707
+          },
+          {
+            "file": "503.ea80c9f3c87f58dc.js",
+            "encoded": 25713
+          },
+          {
+            "file": "684.6e532aedfd2fdd71.js",
+            "encoded": 14288
+          }
+        ]
+      }
+    }
+  ],
+  "browser": "Chrome/157.0.8103.79"
+}

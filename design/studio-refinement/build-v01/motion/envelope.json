@@ -1,0 +1,224 @@
+{
+  "candidate": "65f1dea3b1d35a748bdfc2089dea0feed1d054cc8b0eb957645ea2d669578a12",
+  "method": "rig-enforced identity-centred rotation caps (< pi/2) and per-axis translation limits, eye-scale, curtain and shard bounds, recursive rotational displacement bounds (placedWorldUnits: the 8a8b7d1 padding; exactPerLevelWorldUnits: exact rotated-box extremes per level)",
+  "assumptions": [
+    "imported scales exactly one; eye scale and curtain height only as the rig writes them",
+    "the rig eases every summed transform into ENVELOPE before it is written (motion/limit.ts)",
+    "arbitrary finite retarget count, beats and spring states",
+    "card layout, shard bounds and projector exactly cards.ts",
+    "wrapper applied once"
+  ],
+  "envelope": {
+    "knee": 0.8,
+    "rotationCapsDegrees": {
+      "APA_lid_lower_L": 19,
+      "APA_lid_lower_R": 19,
+      "APA_bookmark_ribbon": 20,
+      "APA_head": 34,
+      "APA_mitten_L": 47,
+      "APA_mitten_R": 64,
+      "APA_tray": 18,
+      "APA_root": 10.5
+    },
+    "lidOpenDegrees": 8.5,
+    "pupilVisible": 0.5,
+    "beamScale": [
+      0.02,
+      1.3
+    ]
+  },
+  "localMetres": {
+    "min": [
+      -0.46702474480289174,
+      -0.4880886124755228,
+      -0.4616269425840969
+    ],
+    "max": [
+      0.4711876163083999,
+      0.762520273580396,
+      0.48625796225737417
+    ]
+  },
+  "placedWorldUnits": {
+    "min": [
+      -0.18899867134887194,
+      2.019058220039163,
+      -1.1691905097849489
+    ],
+    "max": [
+      1.7799890563041414,
+      4.020032437728633,
+      0.8081303275528409
+    ]
+  },
+  "maxAnglesRadians": {
+    "APA_seam": 0,
+    "APA_face_rim": 0,
+    "APA_face": 0,
+    "APA_highlight_L": 0,
+    "APA_pupil_L": 0,
+    "APA_eye_L": 0,
+    "APA_lid_lower_L": 0.33161255787892263,
+    "APA_highlight_R": 0,
+    "APA_pupil_R": 0,
+    "APA_eye_R": 0,
+    "APA_lid_lower_R": 0.33161255787892263,
+    "APA_bookmark_ribbon": 0.3490658503988659,
+    "APA_bookmark_post": 0,
+    "APA_head": 0.5934119456780721,
+    "APA_collar": 0,
+    "APA_body_cap": 0,
+    "APA_mitten_L": 0.8203047484373349,
+    "APA_mitten_R": 1.117010721276371,
+    "APA_body": 0,
+    "APA_tray_glow": 0,
+    "APA_tray": 0.3141592653589793,
+    "APA_root": 0.1832595714594046
+  },
+  "exactPerLevelWorldUnits": {
+    "min": [
+      0.08008066551133397,
+      2.186004674966588,
+      -0.9204645946244017
+    ],
+    "max": [
+      1.522235380246241,
+      3.670222394633887,
+      0.5134843289063795
+    ]
+  },
+  "oldProvedWorldUnits": {
+    "min": [
+      0.3756824067261831,
+      2.319820511151667,
+      -0.6183889351451409
+    ],
+    "max": [
+      1.2183757618372915,
+      3.470641877494001,
+      0.21951369788148173
+    ]
+  },
+  "growthWorldUnits": {
+    "min": [
+      0.5647,
+      0.3008,
+      0.5508
+    ],
+    "max": [
+      0.5616,
+      0.5494,
+      0.5886
+    ]
+  },
+  "exactPerLevelGrowthWorldUnits": {
+    "min": [
+      0.2956,
+      0.1338,
+      0.3021
+    ],
+    "max": [
+      0.3039,
+      0.1996,
+      0.294
+    ]
+  },
+  "approximateP2NeighbourComparison": {
+    "method": "conservative world AABB angular enclosure versus approximate P2 neighbour angles; not silhouette intersection",
+    "eye": [
+      -0.7,
+      2.8,
+      3.4
+    ],
+    "angularDegrees": {
+      "azimuth": [
+        6.381231628703084,
+        43.736311872216724
+      ],
+      "elevation": [
+        -16.46841120529892,
+        24.788679317952763
+      ]
+    },
+    "marginsDegrees": {
+      "typeforge": -10.578768371296917,
+      "wallLights": -16.908679317952764,
+      "speaker": -9.04841120529892
+    },
+    "exactPerLevelMarginsDegrees": {
+      "typeforge": -6.725238585656031,
+      "wallLights": -8.346992118193867,
+      "speaker": -4.184096410399178
+    },
+    "oldProvedMarginsDegrees": {
+      "typeforge": -1.97,
+      "wallLights": -3.42,
+      "speaker": -0.72
+    },
+    "sampledMarginsDegrees": {
+      "typeforge": -0.57,
+      "wallLights": -2.81,
+      "speaker": -0.46
+    }
+  },
+  "discreteSamples": 11400,
+  "sampledWorldMeshAabbUnion": {
+    "min": [
+      0.4610203074601624,
+      2.32296243579157,
+      -0.5462282425183619
+    ],
+    "max": [
+      1.1369077505078506,
+      3.450498155571106,
+      0.15500075316684966
+    ]
+  },
+  "sampledInsideOldProved": true,
+  "lowestPointWorldUnits": {
+    "sampled": 2.323,
+    "oldProved": 2.3198,
+    "newProved": 2.0191,
+    "exactPerLevel": 2.186
+  },
+  "maxQuaternionLengthError": 4.440892098500626e-16,
+  "eyeRule": {
+    "rule": "outside a blink each lower lid stays within lidOpen, so at least pupilVisible of each pupil shows; a blink widens the lid cap toward the full lid cap in proportion to the blink",
+    "continuousVisibleShare": {
+      "L": 0.512,
+      "R": 0.512
+    },
+    "visibleShareAtFullLidCap": {
+      "L": -0.217,
+      "R": -0.217
+    },
+    "observedMinVisibleShare": 0.862,
+    "maxOpenLidDegrees": 8.45,
+    "blinkSamples": 746,
+    "blinkSamplesPastLidOpen": 56
+  },
+  "cards": {
+    "maxVisible": 4,
+    "geometries": 2,
+    "materials": 5,
+    "trianglesAtFour": 72,
+    "maxPrimaryDraws": 5,
+    "supportRadiusMetres": 0.10681558526637952,
+    "trayInnerRadiusMetres": 0.11755819618701935,
+    "radialMarginMetres": 0.010742610920639828
+  },
+  "imported": {
+    "primaryDraws": 21,
+    "triangles": 37676,
+    "geometries": 21,
+    "materials": 7
+  },
+  "doesNotProve": [
+    "continuous mesh nonintersection",
+    "room or wall-light clearance",
+    "final placement",
+    "browser draw counts",
+    "mobile performance",
+    "appearance acceptance"
+  ]
+}

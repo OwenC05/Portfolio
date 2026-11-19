@@ -1615,7 +1615,8 @@ test('G2 late load adopts current snapshot settled and robot ready requires a vi
   assert.deepEqual(h.robotStatuses, ['loading']); assert.equal(h.frames.size, 0);
   h.document.hidden = false; h.document.dispatchEvent(new Event('visibilitychange')); await h.flush(1000);
   assert.deepEqual(h.robotStatuses, ['loading', 'ready']); assert.equal(h.canvas.dataset.assistantCardCount, '1');
-  assert.deepEqual(Array.from(h.renderers[0].robotFrames.at(-1)), ['["newer","key-0"]']); assert.equal(h.frames.size, 0);
+  assert.deepEqual(Array.from(h.renderers[0].robotFrames.at(-1)), ['["newer","key-0"]']);
+  assert.equal(h.frames.size, 1, 'idle life keeps exactly one frame queued while visible');
   controller.dispose(); h.assertReleased();
 });
 
@@ -1635,7 +1636,7 @@ test('G2 data replacement/clearing reaches first next frame even when attention 
   controller.dispose(); h.assertReleased();
 });
 
-test('G2 finite scheduler, live reduced-motion ON/OFF and all suspension modes resume settled', async () => {
+test('G2 idle scheduler, live reduced-motion ON/OFF and all suspension modes resume settled', async () => {
   for (const mode of ['hidden', 'offscreen', 'zero']) {
     const { h, controller, asset } = await robotHarness(robotTest.input());
     const result = robotTest.input({ count: 4, epoch: 2 });
@@ -1648,7 +1649,8 @@ test('G2 finite scheduler, live reduced-motion ON/OFF and all suspension modes r
     if (mode === 'hidden') { h.document.hidden = false; h.document.dispatchEvent(new Event('visibilitychange')); }
     if (mode === 'offscreen') h.observers[1].callback([{ target: h.host, isIntersecting: true }]);
     if (mode === 'zero') { h.rect.width = 900; h.observers[0].callback([]); }
-    await h.flush(1000); assert.equal(h.frames.size, 0); assert.equal(h.canvas.dataset.assistantCardCount, '0');
+    // The first resumed frame renders the newest data settled; idle life then resumes from that exact pose.
+    await h.flush(1000); assert.equal(h.frames.size, 1); assert.equal(h.canvas.dataset.assistantCardCount, '0');
     const expected = robotTest.profile.poses['no-match'].APA_head.rotationXyzw;
     assert.ok(asset.bindings.get('APA_head').quaternion.angleTo(new THREE.Quaternion().fromArray(expected).normalize()) < 1e-6);
     const next = robotTest.input({ count: 2, epoch: 4 });
@@ -1656,7 +1658,11 @@ test('G2 finite scheduler, live reduced-motion ON/OFF and all suspension modes r
     await update(h, controller, { assistant: next, reducedMotion: true }); assert.equal(h.frames.size, 0);
     controller.update({ selectedProjectId: null, reducedMotion: false, assistant: next }); assert.equal(h.frames.size, 0, 'OFF schedules nothing');
     await update(h, controller, { assistant: robotTest.input({ epoch: 5 }) });
-    await h.flush(1100); await h.flush(1400); assert.equal(h.frames.size, 0, 'finite animation stops');
+    const head = asset.bindings.get('APA_head'), before = head.quaternion.clone();
+    await h.flush(1100); await h.flush(1400); assert.equal(h.frames.size, 1, 'idle life continues while visible and motion is allowed');
+    assert.ok(head.quaternion.angleTo(before) > 1e-4, 'the robot is moving');
+    await update(h, controller, { assistant: robotTest.input({ epoch: 5 }), reducedMotion: true });
+    await h.flush(1500); assert.equal(h.frames.size, 0, 'reduced motion stops the loop');
     controller.dispose(); h.assertReleased();
   }
 });
@@ -1719,7 +1725,7 @@ async function feedbackRobotHarness() {
   };
   h.event('pointermove', point()); commitHover(); await h.flush(100); await h.flush(400);
   assert.equal(h.assistantHovers.at(-1), true);
-  assert.equal(h.frames.size, 0, 'hover attention has settled');
+  assert.equal(h.frames.size, 1, 'idle life keeps the hovered robot animating');
   return { ...loaded, commitHover, point, get assistant() { return assistant; } };
 }
 

@@ -1,0 +1,611 @@
+{
+  "base": "http://localhost:4212",
+  "page": "155ade5e-c291-47b6-ab8c-b4c0f9d23d5a",
+  "viewport": {
+    "width": 1440,
+    "height": 900,
+    "scale": 2
+  },
+  "crop": {
+    "x": 975,
+    "y": 180,
+    "w": 300,
+    "h": 300
+  },
+  "states": {
+    "idle": {
+      "title": "idle, panel closed: bob, sway, blink, saccades, ribbon (no pointer)",
+      "frames": [
+        {
+          "ms": 0,
+          "cards": "0",
+          "run": "",
+          "open": false,
+          "bytes": 41275
+        },
+        {
+          "ms": 1017,
+          "cards": "0",
+          "run": "",
+          "open": false,
+          "bytes": 41299
+        },
+        {
+          "ms": 1083,
+          "cards": "0",
+          "run": "",
+          "open": false,
+          "bytes": 41347
+        },
+        {
+          "ms": 1150,
+          "cards": "0",
+          "run": "",
+          "open": false,
+          "bytes": 41275
+        },
+        {
+          "ms": 1217,
+          "cards": "0",
+          "run": "",
+          "open": false,
+          "bytes": 41247
+        },
+        {
+          "ms": 1350,
+          "cards": "0",
+          "run": "",
+          "open": false,
+          "bytes": 41163
+        },
+        {
+          "ms": 1567,
+          "cards": "0",
+          "run": "",
+          "open": false,
+          "bytes": 41103
+        },
+        {
+          "ms": 1867,
+          "cards": "0",
+          "run": "",
+          "open": false,
+          "bytes": 39939
+        },
+        {
+          "ms": 2117,
+          "cards": "0",
+          "run": "",
+          "open": false,
+          "bytes": 41047
+        }
+      ]
+    },
+    "gaze": {
+      "title": "pointer gaze: pointer sweeps left to right (high), head and pupils follow, pupils lead",
+      "frames": [
+        {
+          "ms": 0,
+          "cards": "0",
+          "run": "",
+          "open": false,
+          "bytes": 40551
+        },
+        {
+          "ms": 300,
+          "cards": "0",
+          "run": "",
+          "open": false,
+          "bytes": 40399
+        },
+        {
+          "ms": 550,
+          "cards": "0",
+          "run": "",
+          "open": false,
+          "bytes": 40603
+        },
+        {
+          "ms": 800,
+          "cards": "0",
+          "run": "",
+          "open": false,
+          "bytes": 40507
+        },
+        {
+          "ms": 1050,
+          "cards": "0",
+          "run": "",
+          "open": false,
+          "bytes": 40375
+        },
+        {
+          "ms": 1250,
+          "cards": "0",
+          "run": "",
+          "open": false,
+          "bytes": 40939
+        },
+        {
+          "ms": 1500,
+          "cards": "0",
+          "run": "",
+          "open": false,
+          "bytes": 40599
+        },
+        {
+          "ms": 1800,
+          "cards": "0",
+          "run": "",
+          "open": false,
+          "bytes": 40775
+        }
+      ]
+    },
+    "summoned": {
+      "title": "summoned: panel opens, small hop into attention, mittens",
+      "frames": [
+        {
+          "ms": 0,
+          "cards": "0",
+          "run": "",
+          "open": true,
+          "bytes": 40627
+        },
+        {
+          "ms": 1050,
+          "cards": "0",
+          "run": "",
+          "open": true,
+          "bytes": 40139
+        },
+        {
+          "ms": 2117,
+          "cards": "0",
+          "run": "",
+          "open": true,
+          "bytes": 39939
+        },
+        {
+          "ms": 2200,
+          "cards": "0",
+          "run": "",
+          "open": true,
+          "bytes": 39691
+        },
+        {
+          "ms": 2283,
+          "cards": "0",
+          "run": "",
+          "open": true,
+          "bytes": 39879
+        },
+        {
+          "ms": 2366,
+          "cards": "0",
+          "run": "",
+          "open": true,
+          "bytes": 40019
+        },
+        {
+          "ms": 3433,
+          "cards": "0",
+          "run": "",
+          "open": true,
+          "bytes": 40223
+        },
+        {
+          "ms": 3533,
+          "cards": "0",
+          "run": "",
+          "open": true,
+          "bytes": 40139
+        },
+        {
+          "ms": 3600,
+          "cards": "0",
+          "run": "",
+          "open": true,
+          "bytes": 40075
+        },
+        {
+          "ms": 3683,
+          "cards": "0",
+          "run": "",
+          "open": true,
+          "bytes": 40195
+        }
+      ]
+    },
+    "thinking": {
+      "title": "thinking (request held 3.2 s): head tilt, eyes up and aside, projector pulses",
+      "frames": [
+        {
+          "ms": 0,
+          "cards": "0",
+          "run": "9e8740d9-2f67-4e77-88c5-26c717a522d6:1",
+          "open": true,
+          "bytes": 39435
+        },
+        {
+          "ms": 250,
+          "cards": "0",
+          "run": "9e8740d9-2f67-4e77-88c5-26c717a522d6:1",
+          "open": true,
+          "bytes": 39239
+        },
+        {
+          "ms": 500,
+          "cards": "0",
+          "run": "9e8740d9-2f67-4e77-88c5-26c717a522d6:1",
+          "open": true,
+          "bytes": 38983
+        },
+        {
+          "ms": 667,
+          "cards": "0",
+          "run": "9e8740d9-2f67-4e77-88c5-26c717a522d6:1",
+          "open": true,
+          "bytes": 39055
+        },
+        {
+          "ms": 917,
+          "cards": "0",
+          "run": "9e8740d9-2f67-4e77-88c5-26c717a522d6:1",
+          "open": true,
+          "bytes": 39299
+        },
+        {
+          "ms": 1167,
+          "cards": "0",
+          "run": "9e8740d9-2f67-4e77-88c5-26c717a522d6:1",
+          "open": true,
+          "bytes": 38819
+        },
+        {
+          "ms": 1333,
+          "cards": "0",
+          "run": "9e8740d9-2f67-4e77-88c5-26c717a522d6:1",
+          "open": true,
+          "bytes": 39039
+        },
+        {
+          "ms": 1583,
+          "cards": "0",
+          "run": "9e8740d9-2f67-4e77-88c5-26c717a522d6:1",
+          "open": true,
+          "bytes": 39443
+        },
+        {
+          "ms": 1800,
+          "cards": "0",
+          "run": "9e8740d9-2f67-4e77-88c5-26c717a522d6:1",
+          "open": true,
+          "bytes": 38823
+        },
+        {
+          "ms": 1983,
+          "cards": "0",
+          "run": "9e8740d9-2f67-4e77-88c5-26c717a522d6:1",
+          "open": true,
+          "bytes": 39191
+        }
+      ]
+    },
+    "presenting": {
+      "title": "presenting: hits arrive, tray tilts, mittens open, shards rise and fade, bright steady ring",
+      "frames": [
+        {
+          "ms": 0,
+          "cards": "3",
+          "run": "9e8740d9-2f67-4e77-88c5-26c717a522d6:1",
+          "open": true,
+          "bytes": 40035
+        },
+        {
+          "ms": 250,
+          "cards": "3",
+          "run": "9e8740d9-2f67-4e77-88c5-26c717a522d6:1",
+          "open": true,
+          "bytes": 39943
+        },
+        {
+          "ms": 417,
+          "cards": "3",
+          "run": "9e8740d9-2f67-4e77-88c5-26c717a522d6:1",
+          "open": true,
+          "bytes": 39927
+        },
+        {
+          "ms": 667,
+          "cards": "3",
+          "run": "9e8740d9-2f67-4e77-88c5-26c717a522d6:1",
+          "open": true,
+          "bytes": 40095
+        },
+        {
+          "ms": 833,
+          "cards": "3",
+          "run": "9e8740d9-2f67-4e77-88c5-26c717a522d6:1",
+          "open": true,
+          "bytes": 40103
+        },
+        {
+          "ms": 1083,
+          "cards": "3",
+          "run": "9e8740d9-2f67-4e77-88c5-26c717a522d6:1",
+          "open": true,
+          "bytes": 39807
+        },
+        {
+          "ms": 1250,
+          "cards": "3",
+          "run": "9e8740d9-2f67-4e77-88c5-26c717a522d6:1",
+          "open": true,
+          "bytes": 39871
+        },
+        {
+          "ms": 1417,
+          "cards": "3",
+          "run": "9e8740d9-2f67-4e77-88c5-26c717a522d6:1",
+          "open": true,
+          "bytes": 39947
+        },
+        {
+          "ms": 1667,
+          "cards": "3",
+          "run": "9e8740d9-2f67-4e77-88c5-26c717a522d6:1",
+          "open": true,
+          "bytes": 40083
+        },
+        {
+          "ms": 1833,
+          "cards": "3",
+          "run": "9e8740d9-2f67-4e77-88c5-26c717a522d6:1",
+          "open": true,
+          "bytes": 40119
+        }
+      ]
+    },
+    "selection": {
+      "title": "selection: source 3 chosen, glance toward its shard and nod",
+      "frames": [
+        {
+          "ms": 0,
+          "cards": "3",
+          "run": "9e8740d9-2f67-4e77-88c5-26c717a522d6:1",
+          "open": true,
+          "bytes": 40171
+        },
+        {
+          "ms": 250,
+          "cards": "3",
+          "run": "9e8740d9-2f67-4e77-88c5-26c717a522d6:1",
+          "open": true,
+          "bytes": 39987
+        },
+        {
+          "ms": 417,
+          "cards": "3",
+          "run": "9e8740d9-2f67-4e77-88c5-26c717a522d6:1",
+          "open": true,
+          "bytes": 39555
+        },
+        {
+          "ms": 667,
+          "cards": "3",
+          "run": "9e8740d9-2f67-4e77-88c5-26c717a522d6:1",
+          "open": true,
+          "bytes": 40011
+        },
+        {
+          "ms": 833,
+          "cards": "3",
+          "run": "9e8740d9-2f67-4e77-88c5-26c717a522d6:1",
+          "open": true,
+          "bytes": 39823
+        },
+        {
+          "ms": 1000,
+          "cards": "3",
+          "run": "9e8740d9-2f67-4e77-88c5-26c717a522d6:1",
+          "open": true,
+          "bytes": 39539
+        },
+        {
+          "ms": 1250,
+          "cards": "3",
+          "run": "9e8740d9-2f67-4e77-88c5-26c717a522d6:1",
+          "open": true,
+          "bytes": 40075
+        },
+        {
+          "ms": 1416,
+          "cards": "3",
+          "run": "9e8740d9-2f67-4e77-88c5-26c717a522d6:1",
+          "open": true,
+          "bytes": 40035
+        }
+      ]
+    },
+    "no-match": {
+      "title": "no-match: glance down, shrug, two head shakes",
+      "frames": [
+        {
+          "ms": 0,
+          "cards": "0",
+          "run": "9e8740d9-2f67-4e77-88c5-26c717a522d6:2",
+          "open": true,
+          "bytes": 40075
+        },
+        {
+          "ms": 1066,
+          "cards": "0",
+          "run": "9e8740d9-2f67-4e77-88c5-26c717a522d6:2",
+          "open": true,
+          "bytes": 40007
+        },
+        {
+          "ms": 1166,
+          "cards": "0",
+          "run": "9e8740d9-2f67-4e77-88c5-26c717a522d6:2",
+          "open": true,
+          "bytes": 40239
+        },
+        {
+          "ms": 1249,
+          "cards": "0",
+          "run": "9e8740d9-2f67-4e77-88c5-26c717a522d6:2",
+          "open": true,
+          "bytes": 40331
+        },
+        {
+          "ms": 1333,
+          "cards": "0",
+          "run": "9e8740d9-2f67-4e77-88c5-26c717a522d6:2",
+          "open": true,
+          "bytes": 40675
+        },
+        {
+          "ms": 1400,
+          "cards": "0",
+          "run": "9e8740d9-2f67-4e77-88c5-26c717a522d6:2",
+          "open": true,
+          "bytes": 40687
+        },
+        {
+          "ms": 1483,
+          "cards": "0",
+          "run": "9e8740d9-2f67-4e77-88c5-26c717a522d6:2",
+          "open": true,
+          "bytes": 40747
+        },
+        {
+          "ms": 1583,
+          "cards": "0",
+          "run": "9e8740d9-2f67-4e77-88c5-26c717a522d6:2",
+          "open": true,
+          "bytes": 40819
+        },
+        {
+          "ms": 1666,
+          "cards": "0",
+          "run": "9e8740d9-2f67-4e77-88c5-26c717a522d6:2",
+          "open": true,
+          "bytes": 40827
+        },
+        {
+          "ms": 1749,
+          "cards": "0",
+          "run": "9e8740d9-2f67-4e77-88c5-26c717a522d6:2",
+          "open": true,
+          "bytes": 40839
+        }
+      ]
+    },
+    "goodbye": {
+      "title": "goodbye: panel closes, bow on dismissal, then neutral",
+      "frames": [
+        {
+          "ms": 0,
+          "cards": "0",
+          "run": "",
+          "open": false,
+          "bytes": 40603
+        },
+        {
+          "ms": 250,
+          "cards": "0",
+          "run": "",
+          "open": false,
+          "bytes": 41115
+        },
+        {
+          "ms": 500,
+          "cards": "0",
+          "run": "",
+          "open": false,
+          "bytes": 39811
+        },
+        {
+          "ms": 667,
+          "cards": "0",
+          "run": "",
+          "open": false,
+          "bytes": 40059
+        },
+        {
+          "ms": 917,
+          "cards": "0",
+          "run": "",
+          "open": false,
+          "bytes": 39339
+        },
+        {
+          "ms": 1167,
+          "cards": "0",
+          "run": "",
+          "open": false,
+          "bytes": 39555
+        },
+        {
+          "ms": 1333,
+          "cards": "0",
+          "run": "",
+          "open": false,
+          "bytes": 39747
+        },
+        {
+          "ms": 1583,
+          "cards": "0",
+          "run": "",
+          "open": false,
+          "bytes": 39751
+        },
+        {
+          "ms": 1767,
+          "cards": "0",
+          "run": "",
+          "open": false,
+          "bytes": 39771
+        },
+        {
+          "ms": 2000,
+          "cards": "0",
+          "run": "",
+          "open": false,
+          "bytes": 39923
+        }
+      ]
+    }
+  },
+  "dpr": "1.5",
+  "idleRendersOver2s": {
+    "ms": 2000,
+    "renders": 29
+  },
+  "reducedMotion": {
+    "matches": true,
+    "rendersOver2s": {
+      "ms": 2000,
+      "renders": 0
+    },
+    "stillSha256": [
+      "fba7de9f3a61bdbe5cec2ebeb6bf6376f0477b914f724c44864e707381965824",
+      "fba7de9f3a61bdbe5cec2ebeb6bf6376f0477b914f724c44864e707381965824"
+    ],
+    "identical": true
+  },
+  "afterReducedOff": {
+    "rendersOver2s": {
+      "ms": 2000,
+      "renders": 0
+    }
+  },
+  "afterInvalidation": {
+    "rendersOver2s": {
+      "ms": 2000,
+      "renders": 31
+    }
+  }
+}

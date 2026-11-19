@@ -17,8 +17,47 @@ export function loadTs(file, modules, globals = {}, transform = (source) => sour
   return exports;
 }
 export const resources = loadTs('./resources.ts', { three: THREE });
-export const cardsModule = loadTs('./cards.ts', { three: THREE });
-export const presentationModule = loadTs('./presentation.ts', { three: THREE, './runtime-profile.json': profile, './cards': cardsModule });
+export const limitModule = loadTs('./motion/limit.ts', {});
+export const cardsModule = loadTs('./cards.ts', { three: THREE, './motion/limit': limitModule });
+export const springModule = loadTs('./motion/spring.ts', { three: THREE });
+export const noiseModule = loadTs('./motion/noise.ts', {});
+export const beatsModule = loadTs('./motion/beats.ts', {});
+export const rigModule = loadTs('./motion/rig.ts', { three: THREE, './beats': beatsModule, './limit': limitModule, './noise': noiseModule, './spring': springModule });
+export const presentationModules = { three: THREE, './runtime-profile.json': profile, './cards': cardsModule, './motion/beats': beatsModule, './motion/rig': rigModule };
+export const presentationModule = loadTs('./presentation.ts', presentationModules);
+/** Every authored pose as the presentation hands it to the rig: one transform per moving binding. */
+export const poseSet = Object.values(profile.poses).map((nodes) => profile.bindings.filter((binding) => binding.moving).map((binding) => ({
+  position: new THREE.Vector3().fromArray(nodes[binding.name].translation), rotation: new THREE.Quaternion().fromArray(nodes[binding.name].rotationXyzw).normalize(),
+})));
+/**
+ * The real presentation over a recording rig: which pose it targets, which beats it fires and
+ * when it settles, read exactly, with no spring maths in the way. `rig.time` is the rig clock.
+ */
+export function recordingPresentation() {
+  const log = { poses: [], beats: [], settles: 0, states: [], pointer: [] };
+  let names = [];
+  const poseName = (transforms) => Object.keys(profile.poses).find((name) => names.every((binding, i) => {
+    const trs = profile.poses[name][binding];
+    // Component-wise: angleTo goes through acos, which is too coarse near identity.
+    return transforms[i].position.distanceTo(new THREE.Vector3().fromArray(trs.translation)) < 1e-12
+      && Math.abs(Math.abs(transforms[i].rotation.dot(new THREE.Quaternion().fromArray(trs.rotationXyzw).normalize())) - 1) < 1e-12;
+  })) ?? 'unknown';
+  const rig = {
+    time: 0,
+    // Records changes of target; re-targeting the same pose (apply, then settle) is one entry.
+    setPose(transforms) { const name = poseName(transforms); if (log.poses.at(-1) !== name) log.poses.push(name); },
+    setState(state) { log.states.push(state); },
+    trigger(beat, gain) { log.beats.push(beat === 'selection' ? [beat, gain] : beat); },
+    launchShard() {}, restShard() {}, setSelection() {},
+    setPointer(x, y, active) { log.pointer.push([x, y, active]); },
+    advance(dt) { rig.time += dt; },
+    settle() { log.settles++; },
+    readAnchors() {}, dispose() {},
+  };
+  const rigStub = { MOTION: rigModule.MOTION, createRig(asset, owner, movingNames) { names = movingNames; return rig; } };
+  const presenter = loadTs('./presentation.ts', { ...presentationModules, './motion/rig': rigStub });
+  return { presenter, log, rig };
+}
 export function loaderModule(globals = {}, transform, Loader = GLTFLoader) {
   return loadTs('./load-robot.ts', { three: THREE, 'three/addons/loaders/GLTFLoader.js': { GLTFLoader: Loader }, './runtime-profile.json': profile, './resources': resources }, {
     fetch: async () => ({ ok: true, arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) }), ...globals,

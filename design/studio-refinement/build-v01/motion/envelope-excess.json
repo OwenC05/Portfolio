@@ -1,0 +1,86 @@
+{
+  "samples": 11400,
+  "interruptionChain": {
+    "samples": 5000,
+    "outsideProvedWorldBox": 31
+  },
+  "outsideProvedWorldBox": 78,
+  "bindingsOverProvedCap": {
+    "APA_root": {
+      "provedCapDeg": 0,
+      "observedDeg": 9.66
+    },
+    "APA_head": {
+      "provedCapDeg": 13.03,
+      "observedDeg": 32.71
+    },
+    "APA_lid_lower_L": {
+      "provedCapDeg": 4.67,
+      "observedDeg": 17.93
+    },
+    "APA_lid_lower_R": {
+      "provedCapDeg": 4.67,
+      "observedDeg": 17.93
+    },
+    "APA_mitten_L": {
+      "provedCapDeg": 24,
+      "observedDeg": 45.08
+    },
+    "APA_mitten_R": {
+      "provedCapDeg": 32,
+      "observedDeg": 61.92
+    },
+    "APA_tray": {
+      "provedCapDeg": 14,
+      "observedDeg": 16.17
+    }
+  },
+  "provedWorld": {
+    "min": [
+      0.3756824067261831,
+      2.319820511151667,
+      -0.6183889351451409
+    ],
+    "max": [
+      1.2183757618372915,
+      3.470641877494001,
+      0.21951369788148173
+    ]
+  },
+  "sampledWorld": {
+    "min": [
+      0.46041071738285044,
+      2.3008159850972474,
+      -0.5462282425183619
+    ],
+    "max": [
+      1.1376255059739764,
+      3.4204981555711056,
+      0.15579459793836495
+    ]
+  },
+  "sampledBeyondProved": {
+    "min": [
+      0,
+      0.019,
+      0
+    ],
+    "max": [
+      0,
+      0,
+      0
+    ]
+  },
+  "p2NeighbourMarginsDeg": {
+    "provedBox": {
+      "typeforge": -1.97,
+      "wallLights": -3.42,
+      "speaker": -0.72
+    },
+    "sampledBox": {
+      "typeforge": -0.57,
+      "wallLights": -2.33,
+      "speaker": -0.82
+    }
+  }
+}

@@ -1,0 +1,112 @@
+{
+  "buildId": "next dev",
+  "checks": [
+    {
+      "name": "Studio has one canvas and one native dialog",
+      "passed": true
+    },
+    {
+      "name": "Desktop has no horizontal overflow",
+      "passed": true
+    },
+    {
+      "name": "Corrected native pointer click reaches the Ask button",
+      "passed": true
+    },
+    {
+      "name": "Ask opens the assistant overlay and focuses the question field",
+      "passed": true
+    },
+    {
+      "name": "Ask does not add a URL or history fragment",
+      "passed": true
+    },
+    {
+      "name": "Real same-origin source-only request completes",
+      "passed": true
+    },
+    {
+      "name": "Glass cards, card buttons and rendered tray cards have the same real count",
+      "passed": true
+    },
+    {
+      "name": "Rendered cards and glass cards use the same current run",
+      "passed": true
+    },
+    {
+      "name": "Every card is labelled by its rank and title and holds its full passage",
+      "passed": true
+    },
+    {
+      "name": "Enter expands the first card in place with its passage and source link",
+      "passed": true
+    },
+    {
+      "name": "The expanded passage stays inside the viewport",
+      "passed": true
+    },
+    {
+      "name": "Escape collapses the passage first, keeps Ask open and returns focus to the card",
+      "passed": true
+    },
+    {
+      "name": "390px chat is a bottom sheet within the viewport, at most 55% tall",
+      "passed": true
+    },
+    {
+      "name": "390px cards stay on screen above the sheet without overlapping",
+      "passed": true
+    },
+    {
+      "name": "390px question field is visible in the sheet and compact",
+      "passed": true
+    },
+    {
+      "name": "320px chat is a bottom sheet within the viewport, at most 55% tall",
+      "passed": true
+    },
+    {
+      "name": "320px cards stay on screen above the sheet without overlapping",
+      "passed": true
+    },
+    {
+      "name": "320px question field is visible in the sheet and compact",
+      "passed": true
+    },
+    {
+      "name": "Edited long phone draft scrolls in the field and keeps the asked question and current results without submitting",
+      "passed": true
+    },
+    {
+      "name": "Draft edits never submit on their own",
+      "passed": true
+    },
+    {
+      "name": "390px closed Studio keeps a visible 44px HTML Ask entry",
+      "passed": true
+    },
+    {
+      "name": "320px closed Studio keeps a visible 44px HTML Ask entry",
+      "passed": true
+    },
+    {
+      "name": "Escape closes and returns focus to the HTML Ask entry",
+      "passed": true
+    },
+    {
+      "name": "Closing clears rendered cards and preserves the URL",
+      "passed": true
+    },
+    {
+      "name": "Corrected native pointer click reaches the Ask button",
+      "passed": true
+    },
+    {
+      "name": "Reopening retains the draft with no previous result and focuses the field",
+      "passed": true
+    }
+  ],
+  "limits": [
+    "Desktop and phone source-search smoke with real retrieval; cancel, failure, no-match and navigation are in verify-studio-assistant-lifecycle.mjs."
+  ]
+}

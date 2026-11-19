@@ -825,7 +825,8 @@
 
 @media (max-width: 640px), (pointer: coarse) {
   .stage {
-    --card-w: 9.5rem;
+    /* Two columns fit inside the 10px margins with a 14px gap, even at 320px. */
+    --card-w: min(9.5rem, calc((100vw - 34px) / 2));
   }
 
   .chat {

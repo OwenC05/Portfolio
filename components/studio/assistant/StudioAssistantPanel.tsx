@@ -381,7 +381,13 @@ export default function StudioAssistantPanel({
           >
             <p className={styles.passageText}>{hit.text}</p>
             <div className={styles.passageActions}>
-              <a className={styles.openSource} href={hit.href}>
+              {/* An explicit name: the hidden suffix alone gets a stray
+                  space before its colon in Chrome's computed name. */}
+              <a
+                className={styles.openSource}
+                href={hit.href}
+                aria-label={`Open source: ${hit.title}`}
+              >
                 Open source
                 <span className={styles.srOnly}>: {hit.title}</span>
                 <svg

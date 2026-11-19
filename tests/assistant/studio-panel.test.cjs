@@ -525,6 +525,7 @@ test('a card selects by current runId/key and reveals its passage; pressing agai
   assert.equal(link.length, 1)
   assert.equal(link[0].props.href, '/work#1')
   assert.equal(m.text(link[0]), 'Open source: Title 2')
+  assert.equal(link[0].props['aria-label'], 'Open source: Title 2')
   assert.equal(stage(m).props['data-passage-open'], true)
   cards(m)[1].props.onClick()
   m.render()

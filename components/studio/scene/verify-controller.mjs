@@ -116,7 +116,7 @@ function harness(options = {}) {
       const builder = loadTs('./build-studio.ts', { three: THREE, './resources': resourceModule, './textures': textures, './view-config': { STUDIO_VIEW: view } });
       builtModel = builder.createStudio(resources, pilotRoot);
       for (const ledger of [resources.geometries, resources.materials, resources.textures, resources.instances]) ledger.forEach(track);
-      builtModel.scene.traverse((object) => { if (object instanceof THREE.DirectionalLight) builtModel.light = object; });
+      builtModel.scene.traverse((object) => { if (object instanceof THREE.Light && object.castShadow) builtModel.light = object; });
       return builtModel;
     }
     const geometry = resources.geometry(track(new THREE.PlaneGeometry(1.2, 1.2)));

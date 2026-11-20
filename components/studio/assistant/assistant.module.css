@@ -728,6 +728,8 @@
   font-size: 1rem;
   font-weight: 600;
   line-height: 1.3;
+  /* Lines break between words; a word breaks only when it is longer than the whole line. */
+  overflow-wrap: break-word;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
@@ -881,30 +883,51 @@
     border-radius: 18px;
   }
 
-  /* Phone cards stand beside the robot (holo/layout.ts compactOrbit), so they are short:
-     the number beside the lead line, then the smaller line. The excerpt stays in the
-     document for assistive technology and shows in full once the card opens. */
+  /* Phone cards stand beside the robot (holo/layout.ts compactOrbit), so they are narrow and
+     short: a small number and the smaller line share the top row, and the lead line takes
+     the card's whole text width below them, up to two lines broken between words. The
+     excerpt stays in the document for assistive technology and shows in full once the card
+     opens. */
   .cardFace {
     grid-template-columns: auto minmax(0, 1fr);
-    align-items: center;
-    column-gap: 0.5rem;
+    align-items: baseline;
+    column-gap: 0.45rem;
     row-gap: 0.2rem;
-    padding: 0.55rem 0.65rem 0.6rem;
+    padding: 0.55rem 0.5rem 0.6rem;
   }
 
   .numeral {
-    font-size: 1.375rem;
-  }
-
-  .cardTitle {
+    grid-row: 1;
+    grid-column: 1;
     font-size: 0.8125rem;
-    overflow-wrap: anywhere;
+    text-shadow: 0 0 0.6rem var(--holo-glow);
   }
 
   .cardHeading {
-    grid-column: 1 / -1;
+    grid-row: 1;
+    grid-column: 2;
+    min-width: 0;
     font-size: 0.625rem;
     letter-spacing: 0.06em;
+  }
+
+  /* The lead line is sized from the card's width so that 14 letters fit on a line: the card
+     less its two 1px borders and 0.5rem side paddings, over 14 letters of 0.62em each (the
+     widest phone monospace, on iOS). Every word in today's titles is at most 13 letters, so
+     each stays whole with room for the ellipsis. Cards under about 114px keep the 11px floor
+     and fit fewer letters; only there can a long word break. The line height is fixed, so a
+     card's height follows its line count alone and never grows as the card widens, which
+     keeps the layout's choice of width (it reads these heights) from flipping. */
+  .cardTitle {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    font-size: clamp(0.6875rem, calc((var(--card-w) - 1rem - 2px) / 8.68), 0.8125rem);
+    line-height: 1rem;
+  }
+
+  /* The open card is as wide as the sheet, so its lead line keeps the full size. */
+  .card[data-expanded='true'] .cardTitle {
+    font-size: 0.8125rem;
   }
 
   .excerpt {
@@ -950,10 +973,26 @@
       font-size: 1.25rem;
     }
 
+    /* One heading line, or two (broken between words) when the stage finds the whole stack
+       still fits at two lines (holo/layout.ts shortHeadingLines). The card heights there
+       follow these sizes; a test keeps them in step. */
     .cardTitle {
       font-size: 0.875rem;
       -webkit-line-clamp: 1;
       line-clamp: 1;
+    }
+
+    .stage[data-holo-heading-lines='2'] .cardTitle,
+    .card[data-expanded='true'] .cardTitle {
+      -webkit-line-clamp: 2;
+      line-clamp: 2;
+    }
+
+    /* The column is too narrow and too short to read a passage in, so the selected card
+       takes the chat's place (holo/layout.ts shortLayout), as it takes the sheet's place on
+       a phone. Only once the stage places the cards: the static grid keeps the chat. */
+    .stage[data-holo-live='true'][data-passage-open='true'] .chat {
+      visibility: hidden;
     }
 
     .cardHeading,

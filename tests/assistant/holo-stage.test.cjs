@@ -473,6 +473,7 @@ test('stage: a failure hands the windows back to the static layout and stops the
     const holo = s.mount()
     s.runTo(1500)
     assert.ok(s.cardEls[0].style.transform)
+    assert.equal(s.stage.dataset.holoHeadingLines, '2')
     s.threadEls[0].parts.glow.setAttribute = () => {
       throw new Error('broken thread')
     }
@@ -486,6 +487,7 @@ test('stage: a failure hands the windows back to the static layout and stops the
     assert.deepEqual(errors.map((error) => error.message), ['broken thread'], 'reported, not thrown')
     assert.equal(s.stage.dataset.holoLive, undefined)
     assert.equal(s.stage.dataset.holoMode, undefined)
+    assert.equal(s.stage.dataset.holoHeadingLines, undefined, 'the static grid keeps one line')
     assert.equal(s.cardEls[0].style.transform, '')
     assert.equal(s.cardEls[0].style.opacity, '')
     assert.equal(s.frames.size, 0, 'no frame queued')
@@ -570,4 +572,91 @@ test('stage: a short window stacks compact cards clear of the robot, at once, wi
     assert.ok(Math.abs(at.y + 23 - (box.y + box.h / 2)) < 0.5, `card ${i} y`)
   })
   holo.dispose()
+})
+
+test("stage: a short window says how many lines a heading may take, and seats the open card in the chat's place", () => {
+  const robot = { head: { x: 523, y: 156 }, tray: { x: 520, y: 234 }, pxPerUnit: 130 }
+  const view = { w: 844, h: 390, compact: false, short: true, bottomInset: 0 }
+  // Four closed cards fit the 348px between the margins with two lines each.
+  const s = setup({ w: 844, h: 390, short: true, cards: 4, card: { w: 192, h: 53 } })
+  s.publish(robot, { settling: true })
+  const holo = s.mount()
+  assert.equal(s.stage.dataset.holoHeadingLines, '2')
+  // An open card sits where the chat sits (the stylesheet hides the chat meanwhile) and may
+  // grow to the chat's height; the three left in the column close ranks and keep two lines.
+  const place = L.chatPlacement(view, 'fallback', s.chatHeight)
+  s.cardEls[1].offsetHeight = 300
+  holo.update(s.state({ selectedKey: 'hit-2' }))
+  assert.equal(s.vars['--focus-w'], `${place.w}px`)
+  assert.equal(s.vars['--focus-max-h'], `${place.maxH}px`)
+  assert.equal(s.vars['--chat-x'], `${place.x}px`, 'the chat keeps its place underneath')
+  assert.equal(s.stage.dataset.holoHeadingLines, '2')
+  const layout = L.computeLayout({
+    view,
+    mode: 'fallback',
+    robot,
+    chat: { x: place.x, y: place.y, w: place.w, h: Math.min(s.chatHeight, place.maxH) },
+    cards: [53, 300, 53, 53].map((h) => ({ w: 192, h })),
+    expanded: 1,
+  })
+  assert.deepEqual(layout.boxes[1], { x: place.x, y: place.y, w: place.w, h: 300 })
+  s.runTo(4000)
+  s.cardEls.forEach((el, i) => {
+    const at = translate(el)
+    // Centred on its box (the fake card keeps its own width; the browser applies the
+    // chat's width to the open card and --card-w to the others). Each box is as tall as
+    // its card, so the tops meet.
+    const box = layout.boxes[i]
+    assert.ok(Math.abs(at.x + 96 - (box.x + box.w / 2)) < 0.5, `card ${i} x`)
+    assert.ok(Math.abs(at.y - box.y) < 0.5, `card ${i} y`)
+  })
+  // Closing it hands the place back and restacks all four.
+  s.cardEls[1].offsetHeight = 53
+  holo.update(s.state())
+  assert.equal(s.vars['--card-w'], `${layout.cardW}px`)
+  assert.equal(s.stage.dataset.holoHeadingLines, '2')
+  holo.dispose()
+
+  // Text large enough that four two-line cards outgrow the window: one line each, until a
+  // card opens and three remain. The size is read from the root element.
+  const big = setup({ w: 844, h: 390, short: true, cards: 4, card: { w: 192, h: 46 } })
+  const rootEl = {}
+  let fontSize = '26px'
+  big.stage.ownerDocument.documentElement = rootEl
+  big.win.getComputedStyle = (el) => {
+    assert.equal(el, rootEl)
+    return { fontSize }
+  }
+  big.publish(robot, { settling: true })
+  const large = big.mount()
+  assert.equal(big.stage.dataset.holoHeadingLines, '1')
+  large.update(big.state({ selectedKey: 'hit-1' }))
+  assert.equal(big.stage.dataset.holoHeadingLines, '2')
+  large.update(big.state())
+  assert.equal(big.stage.dataset.holoHeadingLines, '1')
+  // Back at the usual size (read again when the window changes), two lines fit; a size
+  // that cannot be read counts as 16px.
+  for (const size of ['16px', '']) {
+    fontSize = '26px'
+    big.win.emit('resize')
+    big.flush(big.clock.t + 16)
+    assert.equal(big.stage.dataset.holoHeadingLines, '1')
+    fontSize = size
+    big.win.emit('resize')
+    big.flush(big.clock.t + 16)
+    assert.equal(big.stage.dataset.holoHeadingLines, '2', `root font size "${size}"`)
+  }
+  large.dispose()
+
+  // Every other layout always allows two.
+  const desktop = setup({ cards: 2 })
+  desktop.publish(FRAMED)
+  const wide = desktop.mount()
+  assert.equal(desktop.stage.dataset.holoHeadingLines, '2')
+  wide.dispose()
+  const phone = setup({ w: 390, h: 844, compact: true, cards: 2, card: PHONE_CARD })
+  phone.publish({ head: { x: 200, y: 170 }, tray: { x: 196, y: 260 }, pxPerUnit: 160 })
+  const narrow = phone.mount()
+  assert.equal(phone.stage.dataset.holoHeadingLines, '2')
+  narrow.dispose()
 })

@@ -164,7 +164,7 @@ export function createHoloStage({
   let disposed = false
   let failed = false
   let measureDirty = true
-  let view: Viewport = { w: 0, h: 0, compact: false, bottomInset: 0 }
+  let view: Viewport = { w: 0, h: 0, compact: false, bottomInset: 0, rem: 16 }
   let hostBox: Box = { x: 0, y: 0, w: 0, h: 0 }
   let chatEl: HTMLElement | null = null
   let chatHeight = 0
@@ -250,6 +250,7 @@ export function createHoloStage({
     delete stage.dataset.holoLive
     delete stage.dataset.holoMode
     delete stage.dataset.holoPlaced
+    delete stage.dataset.holoHeadingLines
     cards.forEach((card) => {
       card.el.style.transform = ''
       card.el.style.opacity = ''
@@ -266,6 +267,11 @@ export function createHoloStage({
     const compact = compactQuery
       ? compactQuery.matches
       : isCompactLayout(win.innerWidth, win.innerHeight)
+    // The root font size, which scales the stylesheet's rem-based card heights.
+    const rem =
+      (typeof win.getComputedStyle === 'function' &&
+        parseFloat(win.getComputedStyle(stage.ownerDocument.documentElement).fontSize)) ||
+      16
     const next: Viewport = {
       w: win.innerWidth,
       h: win.innerHeight,
@@ -276,6 +282,7 @@ export function createHoloStage({
         (shortQuery
           ? shortQuery.matches
           : isShortLayout(win.innerWidth, win.innerHeight)),
+      rem,
     }
     // Keep the same object while nothing changed, so cached placements hold.
     if (
@@ -283,7 +290,8 @@ export function createHoloStage({
       next.h !== view.h ||
       next.compact !== view.compact ||
       next.bottomInset !== view.bottomInset ||
-      next.short !== view.short
+      next.short !== view.short ||
+      next.rem !== view.rem
     )
       view = next
     setPx('--kb-inset', bottomInset)
@@ -550,6 +558,8 @@ export function createHoloStage({
       written.delete('--card-w')
       stage.style.removeProperty('--card-w')
     }
+    // A short window's stack lets headings wrap to two lines only while the stack still fits.
+    setData('holoHeadingLines', String(layout.headingLines))
     setPx('--focus-w', layout.focus.w)
     setPx('--focus-max-h', layout.focus.maxH)
 

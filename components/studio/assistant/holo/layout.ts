@@ -39,6 +39,8 @@ export interface Viewport {
    * they stack as compact cards beside the robot, and the chat spans the height.
    */
   readonly short?: boolean
+  /** The root font size in CSS px (16 unless the reader changed it); scales rem-based sizes. */
+  readonly rem?: number
 }
 
 /** The robot's anchors in viewport pixels. */
@@ -412,6 +414,11 @@ export interface LayoutResult {
   readonly focus: { readonly w: number; readonly maxH: number }
   /** Card width the layout chose (short windows only); null keeps the stylesheet's width. */
   readonly cardW: number | null
+  /**
+   * Lines a card heading may take. Two everywhere but a short window, where the stack keeps
+   * one line unless two-line headings still fit (shortHeadingLines).
+   */
+  readonly headingLines: 1 | 2
 }
 
 /** The region cards may use: inside the margins and clear of the chat. */
@@ -742,6 +749,7 @@ function compactOrbit(
     avoid: robotBody(robot),
     focus,
     cardW: w,
+    headingLines: 2,
   }
 }
 
@@ -751,10 +759,40 @@ export const SHORT_CARD_MAX_W = 260
 /** Gap between stacked compact cards. */
 export const SHORT_CARD_GAP = 8
 
+/** Least height of a card's face in px: the touch target the stylesheet gives every card. */
+export const CARD_FACE_MIN_H = 44
+
+/**
+ * Height of a collapsed short-window card whose heading takes `lines` lines, from the
+ * stylesheet's short block: a 1px border top and bottom around a face of 0.45rem of padding top
+ * and bottom and one row holding the 1.25rem numeral (line-height 1) beside the 0.875rem
+ * heading (line-height 1.3), and never less than CARD_FACE_MIN_H. A test keeps these numbers
+ * in step with the stylesheet.
+ */
+export function shortCardHeight(lines: 1 | 2, rem = 16): number {
+  const face = rem * (2 * 0.45 + Math.max(1.25, lines * 0.875 * 1.3))
+  return Math.ceil(2 + Math.max(CARD_FACE_MIN_H, face))
+}
+
+/**
+ * Lines a heading may take in a short window's stack of `count` collapsed cards within
+ * `height` px: two when the whole stack still fits with every heading on two lines, otherwise
+ * one. The rule uses that worst case, so whether a heading actually wraps never feeds back
+ * into the decision.
+ */
+export function shortHeadingLines(height: number, count: number, rem = 16): 1 | 2 {
+  const cards = Math.max(0, count)
+  const stack =
+    cards * shortCardHeight(2, rem) + Math.max(0, cards - 1) * SHORT_CARD_GAP
+  return stack <= height ? 2 : 1
+}
+
 /**
  * Short windows: one column of compact cards on the roomier side of the robot (between the
  * chat and the robot, or between the robot and the right edge), vertically centred. The
- * expanded card keeps its place in the stack and takes the height the others leave.
+ * column is too narrow and too short to read a passage in, so the expanded card takes the
+ * chat's place (the chat hides while a passage is open), as it takes the sheet's place on a
+ * phone, and the others close ranks in the column.
  */
 function shortLayout(input: LayoutInput): LayoutResult {
   const { view, chat, cards, expanded, robot } = input
@@ -777,18 +815,22 @@ function shortLayout(input: LayoutInput): LayoutResult {
   const x = band[0] === left ? band[0] : band[1] - w
   const height = Math.max(0, bottom - top)
   const n = cards.length
-  const gaps = Math.max(0, n - 1) * SHORT_CARD_GAP
-  let others = 0
-  for (let i = 0; i < n; i++) if (i !== expanded) others += cards[i].h
-  const maxH = Math.max(0, Math.floor(height - others - gaps))
-  const heights = cards.map((card, i) =>
-    i === expanded ? Math.min(card.h, maxH) : card.h
-  )
-  const total = heights.reduce((sum, h) => sum + h, 0) + gaps
+  const open = expanded >= 0 && expanded < n
+  // The chat's place: a short window is never compact, so this is a window, not a sheet.
+  const place = chatPlacement(view, 'fallback')
+  const seat =
+    place.kind === 'window'
+      ? { x: place.x, y: place.y, w: place.w, maxH: place.maxH }
+      : { x, y: top, w, maxH: height }
+  const stacked = open ? n - 1 : n
+  let total = Math.max(0, stacked - 1) * SHORT_CARD_GAP
+  for (let i = 0; i < n; i++) if (i !== expanded) total += cards[i].h
   let y = top + Math.max(0, (height - total) / 2)
-  const boxes: Box[] = heights.map((h) => {
-    const box = { x, y, w, h }
-    y += h + SHORT_CARD_GAP
+  const boxes: Box[] = cards.map((card, i) => {
+    if (open && i === expanded)
+      return { x: seat.x, y: seat.y, w: seat.w, h: Math.min(card.h, seat.maxH) }
+    const box = { x, y, w, h: card.h }
+    y += card.h + SHORT_CARD_GAP
     return box
   })
   return {
@@ -796,8 +838,9 @@ function shortLayout(input: LayoutInput): LayoutResult {
     boxes,
     origin: null,
     avoid: null,
-    focus: { w, maxH: Math.max(0, maxH) },
+    focus: { w: seat.w, maxH: seat.maxH },
     cardW: w,
+    headingLines: shortHeadingLines(height, stacked, view.rem),
   }
 }
 
@@ -844,6 +887,7 @@ export function computeLayout(input: LayoutInput): LayoutResult {
     avoid: robot ? robotBody(robot) : null,
     focus,
     cardW: null,
+    headingLines: 2,
   }
 }
 

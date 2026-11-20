@@ -599,28 +599,184 @@ test('short windows: compact cards stack beside the robot, clear of it, the chat
       for (const part of keepOut)
         assert.equal(L.overlaps(chat, part, -0.5), false, `${w}x${h}: the chat clears the robot`)
       for (const expanded of [-1, 0, 3]) {
-        const cards = [0, 1, 2, 3].map((i) => ({ w: 192, h: i === expanded ? 600 : 40 }))
-        const result = L.computeLayout({ view, mode, robot, chat, cards, expanded })
-        const label = `${w}x${h} ${mode} expanded ${expanded}`
-        assert.equal(result.mode, 'fallback', label)
-        assert.ok(result.cardW >= L.SHORT_CARD_MIN_W && result.cardW <= L.SHORT_CARD_MAX_W, label)
-        assertNoOverlaps(result.boxes, label, L.SHORT_CARD_GAP)
-        for (const box of result.boxes) {
-          assert.equal(box.w, result.cardW, label)
-          assert.ok(inside(box, screen), `${label}: inside the window`)
-          assert.equal(L.overlaps(box, chat, -0.5), false, `${label}: clear of the chat`)
-          for (const part of keepOut)
-            assert.equal(L.overlaps(box, part, -0.5), false, `${label}: clear of the robot`)
-        }
-        if (expanded >= 0) {
-          // The open card takes the height the others leave, and no more.
-          const open = result.boxes[expanded]
-          assert.equal(open.h, result.focus.maxH, label)
-          assert.equal(result.focus.w, result.cardW, label)
+        // The open card as measured: taller than the window, then shorter than it.
+        for (const openH of expanded >= 0 ? [600, 200] : [0]) {
+          const cards = [0, 1, 2, 3].map((i) => ({ w: 192, h: i === expanded ? openH : 40 }))
+          const result = L.computeLayout({ view, mode, robot, chat, cards, expanded })
+          const label = `${w}x${h} ${mode} expanded ${expanded} (${openH})`
+          assert.equal(result.mode, 'fallback', label)
+          assert.ok(result.cardW >= L.SHORT_CARD_MIN_W && result.cardW <= L.SHORT_CARD_MAX_W, label)
+          assertNoOverlaps(result.boxes, label, L.SHORT_CARD_GAP)
+          // The collapsed cards: one column, centred in the height, clear of everything.
+          const stack = result.boxes.filter((_, i) => i !== expanded)
+          for (const box of stack) {
+            assert.deepEqual([box.x, box.w], [stack[0].x, result.cardW], label)
+            assert.ok(inside(box, screen), `${label}: inside the window`)
+            assert.equal(L.overlaps(box, chat, -0.5), false, `${label}: clear of the chat`)
+            for (const part of keepOut)
+              assert.equal(L.overlaps(box, part, -0.5), false, `${label}: clear of the robot`)
+          }
+          const last = stack.at(-1)
+          assert.ok(
+            Math.abs(stack[0].y - m - (h - m - (last.y + last.h))) < 0.5,
+            `${label}: the stack is centred`
+          )
+          for (let i = 1; i < stack.length; i++)
+            assert.equal(
+              stack[i].y - (stack[i - 1].y + stack[i - 1].h),
+              L.SHORT_CARD_GAP,
+              `${label}: ${L.SHORT_CARD_GAP}px between cards`
+            )
+          if (expanded < 0) continue
+          // The open card takes the chat's place, as it takes the sheet's on a phone: its
+          // width, its top-left corner, and no more than its height. The column stays put.
+          assert.deepEqual(
+            result.boxes[expanded],
+            { x: p.x, y: p.y, w: p.w, h: Math.min(openH, p.maxH) },
+            label
+          )
+          assert.deepEqual(result.focus, { w: p.w, maxH: p.maxH }, label)
+          const closed = L.computeLayout({
+            view, mode, robot, chat, expanded: -1,
+            cards: cards.map(() => ({ w: 192, h: 40 })),
+          })
+          assert.equal(stack[0].x, closed.boxes[0].x, `${label}: the column does not move`)
+          assert.equal(result.cardW, closed.cardW, label)
         }
       }
     }
   }
+})
+
+// ---------- Card headings: the sizes the layout relies on, read from the stylesheet ----------
+
+/** A media block's text, from its opening line to the brace that closes it. */
+function block(open) {
+  const start = css.indexOf(open)
+  assert.ok(start >= 0, `${open} exists`)
+  let depth = 0
+  for (let i = css.indexOf('{', start); i < css.length; i++) {
+    if (css[i] === '{') depth++
+    else if (css[i] === '}' && --depth === 0) return css.slice(start, i + 1)
+  }
+  return assert.fail(`${open} is never closed`)
+}
+/** A declaration's value in the first rule of `source` whose whole selector is `selector`. */
+function declared(source, selector, property) {
+  const rule = new RegExp(`(?:^|\\n)[ \\t]*${escape(selector)} \\{([^}]*)\\}`).exec(source)
+  assert.ok(rule, `${selector} rule exists`)
+  const value = new RegExp(`(?:^|[\\s;])${escape(property)}:\\s*([^;]+);`).exec(rule[1])
+  assert.ok(value, `${selector} declares ${property}`)
+  return value[1].trim().replace(/\s+/g, ' ')
+}
+const inRem = (value) => {
+  const m = /^(-?[\d.]+)rem$/.exec(value)
+  assert.ok(m, `${value} is in rem`)
+  return Number(m[1])
+}
+const SHORT_BLOCK = '@media not all and (max-width: 640px) {'
+
+test('short windows: the card heights the layout assumes are the stylesheet\'s', () => {
+  const short = block(SHORT_BLOCK)
+  const border = Number(/^(\d+)px solid/.exec(declared(css, '.card', 'border'))[1])
+  const minFace = Number(/^(\d+)px$/.exec(declared(css, '.cardFace', 'min-height'))[1])
+  assert.equal(L.CARD_FACE_MIN_H, minFace)
+  // One row: the numeral (line-height 1) beside the heading, inside the face's padding.
+  const [padY] = declared(short, '.cardFace', 'padding').split(' ').map(inRem)
+  const numeral = inRem(declared(short, '.numeral', 'font-size'))
+  assert.equal(declared(css, '.numeral', 'line-height'), '1')
+  const title = inRem(declared(short, '.cardTitle', 'font-size'))
+  const leading = Number(declared(css, '.cardTitle', 'line-height'))
+  assert.match(declared(short, '.cardFace', 'grid-template-columns'), /^auto /)
+  for (const rem of [16, 20, 24])
+    for (const lines of [1, 2]) {
+      const face = rem * (2 * padY + Math.max(numeral, lines * title * leading))
+      assert.equal(
+        L.shortCardHeight(lines, rem),
+        Math.ceil(2 * border + Math.max(minFace, face)),
+        `${lines} line(s) at a ${rem}px root size`
+      )
+    }
+  // As measured in the browser at 667 x 375: 46px with one line, 53px with two.
+  assert.deepEqual([L.shortCardHeight(1), L.shortCardHeight(2)], [46, 53])
+  // One line by default; two when the stage says the stack fits, and always in the open card.
+  assert.equal(declared(short, '.cardTitle', '-webkit-line-clamp'), '1')
+  assert.match(
+    short,
+    /\.stage\[data-holo-heading-lines='2'\] \.cardTitle,\s*\.card\[data-expanded='true'\] \.cardTitle \{\s*-webkit-line-clamp: 2;\s*line-clamp: 2;\s*\}/
+  )
+  // A selected passage takes the chat's place, so the chat hides, but only once the stage
+  // places the cards: the static grid keeps it.
+  assert.equal(
+    declared(short, ".stage[data-holo-live='true'][data-passage-open='true'] .chat", 'visibility'),
+    'hidden'
+  )
+  // Lines break between words at every size; a word breaks only when it is longer than the
+  // line. The base rule says so, and no size overrides it.
+  assert.equal(declared(css, '.cardTitle', 'overflow-wrap'), 'break-word')
+  const titleRules = css.match(/\.cardTitle[^{}]*\{[^}]*\}/g) ?? []
+  assert.ok(titleRules.length >= 4, 'the base, phone and short rules')
+  assert.equal(
+    titleRules.filter((rule) => /overflow-wrap|word-break|hyphens/.test(rule)).length,
+    1,
+    'only the base rule decides how a heading breaks'
+  )
+})
+
+test('short windows: headings take two lines only while the whole stack still fits', () => {
+  // The three landscape phones: four two-line cards need 4 x 53 + 3 x 8 = 236px, and all
+  // three windows have more between their margins, with a card open or not.
+  for (const [w, h, height] of [
+    [667, 375, 341],
+    [844, 390, 348],
+    [932, 430, 384],
+  ]) {
+    const view = { w, h, compact: false, short: true, bottomInset: 0 }
+    assert.equal(h - 2 * L.edgeMargin(view), height, `${w}x${h}`)
+    assert.equal(L.shortHeadingLines(height, 4), 2, `${w}x${h}`)
+    const p = L.chatPlacement(view, 'fallback', 2000)
+    const chat = { x: p.x, y: p.y, w: p.w, h: p.maxH }
+    for (const expanded of [-1, 0, 3]) {
+      const cards = [0, 1, 2, 3].map((i) => ({ w: 192, h: i === expanded ? 600 : 53 }))
+      const lines = (extra) =>
+        L.computeLayout({
+          view: { ...view, ...extra }, mode: 'fallback', robot: shortRobot(w, h), chat, cards, expanded,
+        }).headingLines
+      assert.equal(lines({}), 2, `${w}x${h} expanded ${expanded}`)
+      // The on-screen keyboard takes the height away: back to one line.
+      assert.equal(lines({ bottomInset: 240 }), 1, `${w}x${h} expanded ${expanded}, keyboard up`)
+      // So does text large enough that four two-line cards outgrow the window.
+      assert.equal(lines({ rem: 32 }), expanded < 0 ? 1 : 2, `${w}x${h} expanded ${expanded}, 32px root`)
+    }
+  }
+  // The boundary, and the count: an open card leaves the stack, so three remain.
+  assert.equal(L.shortHeadingLines(236, 4), 2)
+  assert.equal(L.shortHeadingLines(235, 4), 1)
+  assert.equal(L.shortHeadingLines(235, 3), 2)
+  assert.equal(L.shortHeadingLines(53, 1), 2)
+  assert.equal(L.shortHeadingLines(52, 1), 1)
+  assert.equal(L.shortHeadingLines(0, 0), 2, 'nothing to fit')
+  // The root font size scales the cards: 24px still fits 348px, 26px does not.
+  assert.equal(L.shortHeadingLines(348, 4, 24), 2)
+  assert.equal(L.shortHeadingLines(348, 4, 26), 1)
+  // Everywhere else the heading always has two lines.
+  const card = [CARD, CARD]
+  const desktop = L.chatPlacement(DESKTOP, 'orbit', 400)
+  for (const mode of ['orbit', 'fallback'])
+    assert.equal(
+      L.computeLayout({
+        view: DESKTOP, mode, robot: FRAMED, expanded: -1, cards: card,
+        chat: { x: desktop.x, y: desktop.y, w: desktop.w, h: 400 },
+      }).headingLines,
+      2
+    )
+  assert.equal(
+    L.computeLayout({
+      view: PHONE, mode: 'orbit', robot: PHONE_ROBOT, expanded: -1,
+      chat: { x: 10, y: 414, w: 370, h: 420 }, cards: [PHONE_CARD, PHONE_CARD],
+    }).headingLines,
+    2
+  )
 })
 
 // The phone Ask capture (390 x 844): head and tray anchors as drawn, 140 px apart.
@@ -668,6 +824,57 @@ test('phones: no card covers the robot, mittens included, and the sheet keeps it
     { x: 233, y: 263, w: 152, h: 127 },
   ]
   for (const box of before) assert.ok(parts.some((p) => L.overlaps(box, p, 0)), 'the old placement fails this test')
+})
+
+test('phones: the lead line is sized so whole words fit, at every width the layout picks', () => {
+  const phone = block(`@media ${L.COMPACT_QUERY} {`)
+  const border = Number(/^(\d+)px solid/.exec(declared(css, '.card', 'border'))[1])
+  const [, padX] = declared(phone, '.cardFace', 'padding').split(' ').map(inRem)
+  // The number and the smaller line share the first row; the lead line has the second to itself.
+  assert.deepEqual(
+    ['.numeral', '.cardHeading', '.cardTitle'].map((s) => [
+      declared(phone, s, 'grid-row'),
+      declared(phone, s, 'grid-column'),
+    ]),
+    [['1', '1'], ['1', '2'], ['2', '1 / -1']]
+  )
+  const size = declared(phone, '.cardTitle', 'font-size')
+  const m = /^clamp\(([\d.]+)rem, calc\(\(var\(--card-w\) - ([\d.]+)rem - (\d+)px\) \/ ([\d.]+)\), ([\d.]+)rem\)$/.exec(size)
+  assert.ok(m, size)
+  const [min, pad, edges, divisor, max] = m.slice(1).map(Number)
+  // The formula takes off exactly what the card spends on its borders and side padding, and
+  // divides by 14 letters of the widest phone monospace (0.62em a letter; SF Mono is 0.618em).
+  const LETTER = 0.62
+  assert.equal(pad, 2 * padX)
+  assert.equal(edges, 2 * border)
+  assert.ok(Math.abs(divisor - 14 * LETTER) < 1e-9, String(divisor))
+  const text = (w) => w - pad * 16 - edges
+  const font = (w) => L.clamp(text(w) / divisor, min * 16, max * 16)
+  const letters = (w) => Math.floor(text(w) / (LETTER * font(w)) + 1e-9)
+  const widest = inRem(/^min\(([\d.]+rem),/.exec(declared(phone, '.stage', '--card-w'))[1]) * 16
+  assert.equal(widest, 152)
+  let before = { font: 0, letters: 0 }
+  for (let w = L.COMPACT_CARD_MIN_W; w <= widest; w++) {
+    // 14 letters from 114px, 13 from 107px, and never fewer than 12: the longest words in
+    // today's titles are 13 letters, so they stay whole on a 360px-wide phone (108px cards)
+    // and keep room for the ellipsis from 375px (122px cards).
+    assert.ok(letters(w) >= (w >= 114 ? 14 : w >= 107 ? 13 : 12), `${w}px fits ${letters(w)} letters`)
+    // A wider card never fits fewer letters or shrinks its text, so a heading never gains a
+    // line as its card widens.
+    assert.ok(font(w) >= before.font && letters(w) >= before.letters, `${w}px`)
+    before = { font: font(w), letters: letters(w) }
+  }
+  assert.deepEqual([100, 108, 122, 124, 152].map(letters), [12, 13, 14, 14, 16])
+  assert.deepEqual([100, 108, 122, 152].map((w) => +font(w).toFixed(2)), [11, 11, 11.98, 13])
+  // The line height is absolute, so a card's height follows its line count alone; with the
+  // above, a wider card is never taller, and the layout's width search cannot flip.
+  assert.equal(declared(phone, '.cardTitle', 'line-height'), '1rem')
+  assert.equal(declared(css, '.cardTitle', '-webkit-line-clamp'), '2')
+  // The open card is as wide as the sheet and keeps the full size.
+  assert.equal(
+    declared(phone, ".card[data-expanded='true'] .cardTitle", 'font-size'),
+    `${max}rem`
+  )
 })
 
 test('anchors: a reused store is written in place, and left alone when the anchors go', () => {

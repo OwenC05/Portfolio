@@ -70,6 +70,7 @@ function harness(options = {}) {
     devicePixelRatio: 3,
     requestAnimationFrame(callback) { frames.set(++nextFrame, callback); return nextFrame; },
     cancelAnimationFrame(id) { frames.delete(id); },
+    ...(options.matchMedia ? { matchMedia: options.matchMedia } : {}),
   });
   const document = new TrackedTarget();
   Object.assign(document, { hidden: false, defaultView: window });
@@ -2253,11 +2254,56 @@ test('R6 loop: a living robot outside the camera frustum renders on demand; turn
   phone.controller.dispose(); phone.h.assertReleased();
 });
 
+test('R8 frame cost: data-* hooks change only with their values, gaze measures the canvas once per layout change, and a pixel-ratio change resizes', async () => {
+  const queries = [];
+  const matchMedia = (media) => { const query = new TrackedTarget(); Object.assign(query, { media, matches: true }); queries.push(query); return query; };
+  const { h, controller } = await movingRobot(robotTest.input({ panelOpen: false }), { matchMedia });
+  assert.deepEqual(queries.map((query) => [query.media, query.listenerCount]), [['(resolution: 3dppx)', 1]], 'watches the current ratio');
+
+  // Hooks: a living robot under a still camera rewrites only the render counter (and the loop mode when it flips).
+  const writes = [];
+  const dataset = h.canvas.dataset;
+  h.canvas.dataset = new Proxy(dataset, { set(target, key, value) { writes.push(key); target[key] = value; return true; } });
+  const counted = Number(dataset.studioRenderCount);
+  for (const step of [1, 2, 3, 4]) await h.flush(5000 + step * 50);
+  const rendered = Number(dataset.studioRenderCount) - counted;
+  assert.ok(rendered >= 3, 'the idle robot keeps rendering');
+  assert.equal(writes.filter((key) => key === 'studioRenderCount').length, rendered);
+  assert.deepEqual(writes.filter((key) => key !== 'studioRenderCount' && key !== 'studioLoopMode'), [], 'unchanged hooks are not rewritten');
+
+  // Gaze: one canvas measurement serves every pointer move until a scroll or resize.
+  let rects = 0;
+  const measure = h.canvas.getBoundingClientRect;
+  h.canvas.getBoundingClientRect = () => { rects++; return measure(); };
+  const move = (dx) => h.event('pointermove', { x: h.rect.left + dx, y: h.rect.top + 40 }, {}, h.window);
+  move(10); move(20); move(30);
+  assert.equal(rects, 1, 'pointer moves reuse the measured rect');
+  h.window.dispatchEvent(new Event('scroll')); move(40);
+  assert.equal(rects, 2, 'a scroll re-measures');
+  h.observers[0].callback([]); move(50);
+  assert.equal(rects, 3, 'a resize re-measures');
+  await h.flush(5400);
+
+  // Density: moving to a 1x display re-arms the watch for the new ratio and resizes the renderer.
+  h.window.devicePixelRatio = 1;
+  queries[0].dispatchEvent(new Event('change'));
+  assert.deepEqual(queries.map((query) => [query.media, query.listenerCount]), [['(resolution: 3dppx)', 0], ['(resolution: 1dppx)', 1]]);
+  assert.equal(h.frames.size, 1, 'the change requests a frame');
+  await h.flush(5420);
+  assert.equal(h.renderers[0].dpr, 1);
+  assert.equal(dataset.studioDpr, '1');
+  controller.dispose();
+  assert.equal(queries[1].listenerCount, 0, 'disposal removes the density watch');
+  h.assertReleased();
+});
+
 test('R7 anchors: published every rendered frame with that frame camera, withdrawn whenever the robot or scene goes away', async () => {
   const anchorsModule = loadTs('../../../lib/studio-anchors.ts', {}, { queueMicrotask });
   const channel = anchorsModule.createAnchorChannel();
-  const seen = [];
-  const unsubscribe = channel.subscribe((value) => seen.push(value));
+  // The controller rewrites one anchors object every frame (no per-frame allocation), so a
+  // subscriber that keeps history copies each publish.
+  const seen = []; const refs = new Set();
+  const unsubscribe = channel.subscribe((value) => { if (value) refs.add(value); seen.push(value && structuredClone(value)); });
   const closed = robotTest.input({ panelOpen: false });
   const open = robotTest.input({ panelOpen: true });
   const { h, controller, state } = await movingRobot(closed, { assistantAnchors: channel });
@@ -2281,13 +2327,14 @@ test('R7 anchors: published every rendered frame with that frame camera, withdra
     assert.equal(anchors.visible, true, label);
     return anchors;
   };
-  const visitor = check('visitor view');
+  const visitor = structuredClone(check('visitor view'));
 
   const before = seen.length;
   await update(h, controller, { assistant: open });
   for (const step of [1, 2, 3, 4]) await h.flush(5000 + step * LOOK.transitions.assistantMs / 4);
   assert.equal(seen.length - before, 5, 'one publish per rendered frame through the transition');
   assert.equal(new Set(seen.slice(before).map((anchors) => anchors.head.x)).size, 5, 'each publish follows the moving camera');
+  assert.equal(refs.size, 1, 'every frame rewrites the same anchors object');
   const framed = check('assistant view');
   assert.ok(framed.pxPerUnit > visitor.pxPerUnit, 'the narrower assistant FOV magnifies the robot');
 

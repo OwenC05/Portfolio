@@ -90,6 +90,30 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
   const anchorTray = new THREE.Vector3();
   const anchorProbe = new THREE.Vector3();
   let anchorsLive = false;
+  const published = { visible: false, head: { x: 0, y: 0 }, tray: { x: 0, y: 0 }, pxPerUnit: 0, hostWidth: 0, hostHeight: 0 };
+  const pointerNdc = { x: 0, y: 0 };
+  const eyeHooked = new THREE.Vector3(NaN, NaN, NaN);
+  let canvasRect: DOMRect | null = null;
+  // data-* hooks are written only when their value changes; numbers are compared before they
+  // are formatted, so an unchanged hook costs no string.
+  const hookText = new Map<string, string>();
+  const hookNumber = new Map<string, number>();
+  function setHook(key: string, value: string) {
+    if (hookText.get(key) === value) return;
+    hookText.set(key, value);
+    canvas.dataset[key] = value;
+  }
+  function setNumberHook(key: string, value: number, digits?: number) {
+    if (hookNumber.get(key) === value) return;
+    hookNumber.set(key, value);
+    setHook(key, digits === undefined ? String(value) : value.toFixed(digits));
+  }
+  function clearHook(key: string) {
+    if (!(key in canvas.dataset) && !hookText.has(key)) return;
+    hookText.delete(key);
+    hookNumber.delete(key);
+    delete canvas.dataset[key];
+  }
   // Assistant framing: 0 is the visitor's own pose, 1 the art-directed assistant view. The
   // visitor's yaw/pitch are never overwritten, so closing returns exactly to them.
   let mobile = false;
@@ -178,42 +202,52 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
     anchorChannel?.publish(null);
   }
 
-  function toScreen(world: THREE.Vector3) {
+  /** Projects `world` into host CSS pixels, written into `out`; returns whether it is in front. */
+  function toScreen(world: THREE.Vector3, out: { x: number; y: number }) {
     anchorProbe.copy(world).project(camera);
-    const inFront = anchorProbe.z > -1 && anchorProbe.z < 1;
-    return { x: ((anchorProbe.x + 1) / 2) * width, y: ((1 - anchorProbe.y) / 2) * height, inFront };
+    out.x = ((anchorProbe.x + 1) / 2) * width;
+    out.y = ((1 - anchorProbe.y) / 2) * height;
+    return anchorProbe.z > -1 && anchorProbe.z < 1;
   }
+
+  const insideHost = (point: { x: number; y: number }) => point.x >= 0 && point.x <= width && point.y >= 0 && point.y <= height;
 
   /**
    * Projects the robot's head and tray into host CSS pixels after each rendered frame, using
    * the anchors read for that frame and the camera (pose and field of view) it was drawn with.
+   * One anchors object is reused and rewritten every frame, so the loop allocates nothing here:
+   * it is valid until the next publish, and a subscriber that keeps history must copy it.
    */
   function publishAnchors() {
     if (!anchorChannel) return;
     if (!robot || width <= 0 || height <= 0) { withdrawAnchors(); return; }
-    const head = toScreen(anchorHead);
-    const tray = toScreen(anchorTray);
+    const headInFront = toScreen(anchorHead, published.head);
+    const trayInFront = toScreen(anchorTray, published.tray);
     anchorProbe.copy(anchorHead).applyMatrix4(camera.matrixWorldInverse);
     const depth = -anchorProbe.z;
     const pxPerUnit = depth > camera.near ? height / (2 * depth * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)) : 0;
-    const inside = (point: { x: number; y: number }) => point.x >= 0 && point.x <= width && point.y >= 0 && point.y <= height;
+    published.visible = headInFront && trayInFront && pxPerUnit > 0 && insideHost(published.head) && insideHost(published.tray);
+    published.pxPerUnit = pxPerUnit;
+    published.hostWidth = width;
+    published.hostHeight = height;
     anchorsLive = true;
-    anchorChannel.publish({
-      visible: head.inFront && tray.inFront && pxPerUnit > 0 && inside(head) && inside(tray),
-      head: { x: head.x, y: head.y },
-      tray: { x: tray.x, y: tray.y },
-      pxPerUnit,
-      hostWidth: width,
-      hostHeight: height,
-    });
+    anchorChannel.publish(published);
+  }
+
+  /** The canvas rect for gaze, measured once per resize or scroll rather than per pointer move. */
+  function gazeRect() {
+    canvasRect ??= canvas.getBoundingClientRect();
+    return canvasRect;
   }
 
   function trackPointer(event: PointerEvent) {
     if (!robot || disposed) return;
-    const rect = canvas.getBoundingClientRect();
+    const rect = gazeRect();
     if (rect.width <= 0 || rect.height <= 0) return;
     // Values exceed +/-1 outside the canvas; the presentation clamps.
-    robot.setPointer({ x: ((event.clientX - rect.left) / rect.width) * 2 - 1, y: 1 - ((event.clientY - rect.top) / rect.height) * 2 });
+    pointerNdc.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+    pointerNdc.y = 1 - ((event.clientY - rect.top) / rect.height) * 2;
+    robot.setPointer(pointerNdc);
     // Gaze follows the pointer at the display rate, not the idle rate. A settled robot gets one
     // frame to take the new target; advance() decides whether the loop continues. A robot out of
     // view keeps the new target for the next frame that shows it, and under reduced motion the
@@ -393,7 +427,7 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
 
   function invalidate(resize = false) {
     if (disposed) return;
-    if (resize) { zeroSized = false; cancelPointer(); }
+    if (resize) { zeroSized = false; canvasRect = null; cancelPointer(); }
     dirty = true;
     sizeDirty = sizeDirty || resize;
     schedule();
@@ -428,7 +462,7 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
           applyPose();
           pendingCommands.splice(0).forEach(applyCommand);
         }
-        canvas.dataset.studioDpr = String(dpr);
+        setNumberHook('studioDpr', dpr);
         sizeDirty = false;
       }
       // Idle-only motion may run below the display rate; anything else draws now.
@@ -468,29 +502,31 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
       lastFrameAt = now;
       canvas.dataset.studioRenderCount = String(++renderCount);
       // Totals for every pass of this frame: room cache, composite, live layer, bloom and grade.
-      canvas.dataset.studioDrawCalls = String(renderer.info.render.calls);
-      canvas.dataset.studioTriangles = String(renderer.info.render.triangles);
-      canvas.dataset.studioGeometries = String(renderer.info.memory.geometries);
-      canvas.dataset.studioTextures = String(renderer.info.memory.textures);
-      canvas.dataset.studioRenderPath = pipeline.path;
-      canvas.dataset.studioRenderFallback = pipeline.fallback;
-      canvas.dataset.studioRoomRenders = String(pipeline.roomRenders);
-      canvas.dataset.studioDim = request.dim.toFixed(3);
-      canvas.dataset.studioAssistantView = viewMix.toFixed(3);
+      setNumberHook('studioDrawCalls', renderer.info.render.calls);
+      setNumberHook('studioTriangles', renderer.info.render.triangles);
+      setNumberHook('studioGeometries', renderer.info.memory.geometries);
+      setNumberHook('studioTextures', renderer.info.memory.textures);
+      setHook('studioRenderPath', pipeline.path);
+      setHook('studioRenderFallback', pipeline.fallback);
+      setNumberHook('studioRoomRenders', pipeline.roomRenders);
+      setNumberHook('studioDim', request.dim, 3);
+      setNumberHook('studioAssistantView', viewMix, 3);
       robotPendingFrame = false;
       try { publishAnchors(); } catch { robotFailed(); }
       // After the first frame of the room, and of each robot, warm every material's program, so
       // objects the camera has not reached yet do not compile mid-transition.
       if (warmedFor !== robot) { warmedFor = robot; pipeline.precompile(model.scene, camera); }
       if (robot) {
-        canvas.dataset.assistantRunId = assistant?.snapshot.run.runId ?? '';
-        canvas.dataset.assistantRevision = String(assistant?.snapshot.run.revision ?? 0);
-        canvas.dataset.assistantCardCount = String(robot.cards.filter((card) => card.visible).length);
+        setHook('assistantRunId', assistant?.snapshot.run.runId ?? '');
+        setNumberHook('assistantRevision', assistant?.snapshot.run.revision ?? 0);
+        let shown = 0;
+        for (const card of robot.cards) if (card.visible) shown++;
+        setNumberHook('assistantCardCount', shown);
         if (!robotReady) { robotReady = true; props.onRobotStatusChange?.('ready'); }
       } else {
-        delete canvas.dataset.assistantRunId;
-        delete canvas.dataset.assistantRevision;
-        delete canvas.dataset.assistantCardCount;
+        clearHook('assistantRunId');
+        clearHook('assistantRevision');
+        clearHook('assistantCardCount');
       }
       if (!ready) {
         ready = true;
@@ -508,7 +544,7 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
           try { robot.settle(); } catch { robotFailed(); }
         }
       } else robotInView = true;
-      canvas.dataset.studioRobotInView = String(robotInView);
+      setHook('studioRobotInView', robotInView ? 'true' : 'false');
       animating = (robotMoving && robotInView) || viewMoving;
       const idleOnly = LOOK.loop.idleFps > 0 && !viewMoving && now >= beatUntil;
       setLoopMode(animating ? (idleOnly ? 'idle-throttled' : 'continuous') : 'on-demand');
@@ -566,10 +602,13 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
       camera.updateMatrixWorld(true);
       roomDirty = true;
     }
-    canvas.dataset.studioYaw = String(effectiveYaw);
-    canvas.dataset.studioPitch = String(effectivePitch);
-    canvas.dataset.studioFov = String(camera.fov);
-    canvas.dataset.studioEye = camera.position.toArray().join(',');
+    setNumberHook('studioYaw', effectiveYaw);
+    setNumberHook('studioPitch', effectivePitch);
+    setNumberHook('studioFov', camera.fov);
+    if (!eyeHooked.equals(camera.position)) {
+      eyeHooked.copy(camera.position);
+      setHook('studioEye', `${eyeHooked.x},${eyeHooked.y},${eyeHooked.z}`);
+    }
   }
 
   function applyPose() {
@@ -808,8 +847,8 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
     // Draw calls and triangles are summed over every pass of a frame, then reset.
     renderer.info.autoReset = false;
     pipeline = createRenderPipeline(renderer);
-    canvas.dataset.studioRenderPath = pipeline.path;
-    canvas.dataset.studioRenderFallback = pipeline.fallback;
+    setHook('studioRenderPath', pipeline.path);
+    setHook('studioRenderFallback', pipeline.fallback);
     canvas.dataset.studioLoopMode = loopMode;
     host.appendChild(canvas);
     listen(canvas, 'pointerdown', pointerDown as EventListener);
@@ -829,7 +868,23 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
     listen(window, 'pointermove', trackPointer as EventListener);
     listen(document, 'pointerout', pointerExit as EventListener);
     listen(window, 'resize', () => invalidate(true));
-    listen(window, 'scroll', cancelPointer);
+    listen(window, 'scroll', () => { canvasRect = null; cancelPointer(); });
+    // Moving the window to a display with another pixel ratio, or browser zoom, fires no resize
+    // on the host, so the canvas would keep its old backing size. A query for the current ratio
+    // stops matching when it changes; re-arm it for the new ratio and resize.
+    let dprQuery: MediaQueryList | null = null;
+    const dprChanged = () => { watchDpr(); invalidate(true); };
+    const watchDpr = () => {
+      dprQuery?.removeEventListener('change', dprChanged);
+      dprQuery = null;
+      if (disposed || typeof window.matchMedia !== 'function') return;
+      const query = window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
+      if (typeof query?.addEventListener !== 'function') return;
+      query.addEventListener('change', dprChanged);
+      dprQuery = query;
+    };
+    watchDpr();
+    cleanups.push(() => { dprQuery?.removeEventListener('change', dprChanged); dprQuery = null; });
     listen(window, 'blur', blur);
     if (typeof ResizeObserver !== 'undefined') {
       const observer = new ResizeObserver(() => invalidate(true));

@@ -1,0 +1,173 @@
+[
+  {
+    "name": "laptop-half",
+    "width": 720,
+    "height": 900,
+    "dpr": 1,
+    "touch": false,
+    "idle": {
+      "fov": "64",
+      "yaw": "-13",
+      "loop": "on-demand",
+      "inView": "false"
+    },
+    "ask": {
+      "fov": "48",
+      "yaw": "22.580128162157802",
+      "loop": "continuous",
+      "inView": "true"
+    },
+    "ui": {
+      "coarse": false,
+      "compactQuery": true,
+      "holoCompact": "true",
+      "holoMode": "orbit",
+      "chat": [
+        10,
+        511,
+        700,
+        379
+      ],
+      "cards": [
+        [
+          119,
+          238,
+          152,
+          128
+        ],
+        [
+          114,
+          95,
+          152,
+          128
+        ],
+        [
+          455,
+          102,
+          152,
+          128
+        ],
+        [
+          456,
+          240,
+          152,
+          128
+        ]
+      ]
+    }
+  },
+  {
+    "name": "tablet",
+    "width": 1180,
+    "height": 820,
+    "dpr": 1,
+    "touch": true,
+    "idle": {
+      "fov": "58",
+      "yaw": "-4",
+      "loop": "continuous",
+      "inView": "true"
+    },
+    "ask": {
+      "fov": "40",
+      "yaw": "15.425904685653581",
+      "loop": "continuous",
+      "inView": "true"
+    },
+    "ui": {
+      "coarse": true,
+      "compactQuery": false,
+      "holoCompact": "false",
+      "holoMode": "orbit",
+      "chat": [
+        71,
+        107,
+        320,
+        481
+      ],
+      "cards": [
+        [
+          418,
+          314,
+          216,
+          193
+        ],
+        [
+          501,
+          25,
+          216,
+          214
+        ],
+        [
+          744,
+          27,
+          216,
+          214
+        ],
+        [
+          836,
+          309,
+          216,
+          214
+        ]
+      ]
+    }
+  },
+  {
+    "name": "phone-landscape",
+    "width": 844,
+    "height": 390,
+    "dpr": 2,
+    "touch": true,
+    "idle": {
+      "fov": "58",
+      "yaw": "-4",
+      "loop": "continuous",
+      "inView": "true"
+    },
+    "ask": {
+      "fov": "40",
+      "yaw": "11.890391809496428",
+      "loop": "continuous",
+      "inView": "true"
+    },
+    "ui": {
+      "coarse": true,
+      "compactQuery": false,
+      "holoCompact": "false",
+      "holoMode": "orbit",
+      "chat": [
+        51,
+        51,
+        320,
+        318
+      ],
+      "cards": [
+        [
+          578,
+          72,
+          216,
+          193
+        ],
+        [
+          394,
+          151,
+          216,
+          214
+        ],
+        [
+          388,
+          12,
+          216,
+          214
+        ],
+        [
+          608,
+          159,
+          216,
+          214
+        ]
+      ]
+    }
+  }
+]

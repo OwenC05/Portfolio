@@ -486,7 +486,7 @@ for (const n of [1, 2, 3, 4])
     assert.match(m.allText(), /They do not confirm a premise/)
     for (const [i, face] of faces.entries()) {
       assert.equal(face.props.type, 'button')
-      assert.equal(face.props['aria-label'], `Source ${i + 1} of ${n}: Title ${i + 1}`)
+      assert.equal(face.props['aria-label'], `Source ${i + 1} of ${n}: Title ${i + 1}, Heading ${i + 1}`)
       assert.equal(face.props['aria-expanded'], false)
       assert.equal(face.props['aria-controls'], `uid-passage-${i + 1}`)
       assert.equal(face.props.tabIndex, undefined)
@@ -790,9 +790,21 @@ test('independent: same-source chunks retain exact order, full Unicode excerpts,
     list.map((hit) => hit.text)
   )
   for (const [i, face] of cards(m).entries()) {
-    assert.equal(face.props['aria-label'], `Source ${i + 1} of 4: Shared title`)
+    // The name stays complete; the visible lead is the section, since the title repeats.
+    assert.equal(
+      face.props['aria-label'],
+      `Source ${i + 1} of 4: Shared title, Heading ${i + 1}`
+    )
     assert.equal(face.props.tabIndex, undefined)
   }
+  assert.deepEqual(
+    m.find((n) => n.props.className === 'cardTitle').map(m.text),
+    ['Heading 1', 'Heading 2', 'Heading 3', 'Heading 4']
+  )
+  assert.deepEqual(
+    m.find((n) => n.props.className === 'cardHeading').map(m.text),
+    ['Shared title', 'Shared title', 'Shared title', 'Shared title']
+  )
   cards(m)[2].props.onClick()
   m.render()
   assert.equal(m.ui.run.selectedKey, before.hits[2].key)

@@ -21,6 +21,8 @@ export const CARD_LAYOUT = {
 export const PROJECTOR = {
   y: 0.012, radius: 0.088, band: 0.0045, halo: 0.012, dashRadius: 0.07, dashWidth: 0.0028,
   beamHeight: 0.09, segments: 48, dashes: 3, dashArc: 40, dashSegments: 8,
+  /** Curtain rows as fractions of its height, its brightness at the foot, and its ray count. */
+  beamRows: [0, 0.1, 0.24, 0.42, 0.66, 1], beamFoot: 0.5, rays: 6,
   /** The curtain's height scale eases into [minBeam, maxBeam]; the rig asks for at most 1.25. */
   minBeam: 0.02, maxBeam: 1.3,
 } as const;
@@ -132,9 +134,20 @@ function projectorGeometry() {
       index.push(a, c, e, a, e, b);
     }
   }
-  // Light curtain rising from the ring; its height is the mesh's y scale.
-  const bottom = ring(p.radius, 0, 0.2, 0.5), top = ring(p.radius, p.beamHeight, 0, 0);
-  band(bottom, top);
+  // Light curtain rising from the ring; its height is the mesh's y scale. A cubic falloff over
+  // several rows keeps the light at the foot and leaves the upper half nearly clear, and faint
+  // rays around the rim break the shell up, so it reads as a beam rather than a frosted solid.
+  const ray = (a: number) => 0.55 + 0.45 * (0.5 + 0.5 * Math.cos(a * p.rays)) ** 3;
+  let below = -1;
+  for (const t of p.beamRows) {
+    const fade = (1 - t) ** 3, first = positions.length / 3;
+    for (let i = 0; i < p.segments; i++) {
+      const a = (i / p.segments) * Math.PI * 2;
+      vertex(Math.sin(a) * p.radius, p.beamHeight * t, Math.cos(a) * p.radius, 0.25 * fade, p.beamFoot * fade * ray(a));
+    }
+    if (below >= 0) band(below, first);
+    below = first;
+  }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));

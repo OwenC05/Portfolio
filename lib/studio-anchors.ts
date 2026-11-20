@@ -24,6 +24,13 @@ export interface AssistantAnchors {
   /** Scene host size in CSS pixels. */
   readonly hostWidth: number
   readonly hostHeight: number
+  /**
+   * True while the camera eases between the visitor and assistant framings, so the anchors
+   * are still moving towards where the robot will rest. The overlay waits for it to clear
+   * (within a time limit) before its first placement, so the chat never slides across the
+   * robot. Optional: a publisher that omits it means the framing has settled.
+   */
+  readonly settling?: boolean
 }
 
 export type AnchorListener = (anchors: AssistantAnchors | null) => void

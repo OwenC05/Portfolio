@@ -56,8 +56,9 @@ export const ENVELOPE = {
   /** Room beyond the authored pose interval, [below xyz, above xyz], robot-local units. */
   translation: {
     APA_root: [[0, 0.007, 0], [0, 0.05, 0]],
-    APA_pupil_L: [[0.0095, 0.0065, 0], [0.0095, 0.0095, 0]],
-    APA_pupil_R: [[0.0095, 0.0065, 0], [0.0095, 0.0095, 0]],
+    // z: pupils come forward as they ride the eye white's dome (EYE_DOME).
+    APA_pupil_L: [[0.0095, 0.0065, 0.006], [0.0095, 0.0095, 0.006]],
+    APA_pupil_R: [[0.0095, 0.0065, 0.006], [0.0095, 0.0095, 0.006]],
     APA_mitten_L: [[0, 0.003, 0], [0, 0.003, 0]],
     APA_mitten_R: [[0, 0.003, 0], [0, 0.003, 0]],
     APA_tray: [[0, 0.0045, 0], [0, 0.0125, 0]],
@@ -123,6 +124,26 @@ export interface MotionRig {
 }
 
 interface Slot { steps: readonly BeatStep[] | null; start: number; index: number; gain: number }
+
+/**
+ * Each eye white is a dome tilted to follow the visor. Eye-local, its front surface is about
+ * z = c + tilt·x − curve·(x² + (y − crownY)²), with the tilt falling outward: −tilt for the
+ * left eye and +tilt for the right (measured on the asset; verify-envelope checks the result
+ * against the meshes). The pupil is a disc of `pupilRadius` just in front of it. The authored
+ * poses slide each pupil along that surface, but gaze moves it flat across eye-local x and y,
+ * which sank the pupil looking inward behind its own eye white until only a crescent showed.
+ */
+export const EYE_DOME = { tilt: 0.36, curve: 4.5, crownY: 0.007, pupilRadius: 0.0151, soften: 0.002 };
+
+/**
+ * How far forward a pupil centred at (x, y) must sit, up to a constant, to stay in front of
+ * its eye white: the surface under its centre, plus the rise of the curved surface under the
+ * edge of the disc nearest the crown (2·curve·r·distance), softened at the crown.
+ */
+export function domeDepth(x: number, y: number, side: -1 | 1) {
+  const { tilt, curve, crownY, pupilRadius, soften } = EYE_DOME, dy = y - crownY;
+  return side * tilt * x - curve * (x * x + dy * dy) + 2 * curve * pupilRadius * Math.sqrt(x * x + dy * dy + soften * soften);
+}
 
 function clamp(value: number, limit: number) {
   return value > limit ? limit : value < -limit ? -limit : value;
@@ -285,9 +306,11 @@ export function createRig(asset: RobotAsset, owner: CardsOwner, names: readonly 
     const px = pupilX.value, py = pupilY.value;
     const pupilOffsetY = py >= 0 ? py * MOTION.pupilUp : py * MOTION.pupilDown;
     for (let k = 0; k < 2; k++) {
-      const i = k === 0 ? PUPIL_L : PUPIL_R;
-      moving[i].position.copy(position[i].value);
-      moving[i].position.x += px * MOTION.pupilX; moving[i].position.y += pupilOffsetY;
+      const i = k === 0 ? PUPIL_L : PUPIL_R, side = k === 0 ? -1 : 1, pose = position[i].value;
+      const p = moving[i].position.copy(pose);
+      p.x += px * MOTION.pupilX; p.y += pupilOffsetY;
+      // Ride the eye white: come forward with its surface from where the pose put the pupil.
+      p.z += domeDepth(p.x, p.y, side) - domeDepth(pose.x, pose.y, side);
       moving[i].quaternion.copy(rotation[i].value);
     }
     const lidRaise = c[CHANNEL.smile].value + MOTION.blinkLid * blink;

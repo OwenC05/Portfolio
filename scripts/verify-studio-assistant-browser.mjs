@@ -80,7 +80,7 @@ try {
   check('Real same-origin source-only request completes', hits && sources.trace.at(-1)?.type === 'done' && !sources.trace.some((event) => event.type === 'generation'))
   check('Glass cards, card buttons and rendered tray cards have the same real count', sources.cards.length === hits.length && sources.faces === hits.length && Number(sources.canvas.assistantCardCount) === hits.length)
   check('Rendered cards and glass cards use the same current run', sources.cards.every((card) => card.run === sources.canvas.assistantRunId))
-  check('Every card is labelled by its rank and title and holds its full passage', hits.every((hit, index) => sources.cards[index].label === `Source ${index + 1} of ${hits.length}: ${hit.title}` && sources.cards[index].text.includes(hit.text)))
+  check('Every card is labelled by its rank, title and section and holds its full passage', hits.every((hit, index) => sources.cards[index].label === `Source ${index + 1} of ${hits.length}: ${hit.heading && hit.heading.trim() && hit.heading.trim() !== hit.title ? `${hit.title}, ${hit.heading.trim()}` : hit.title}` && sources.cards[index].text.includes(hit.text)))
   writeFileSync(`${output}/real-sources.json`, JSON.stringify(sources, null, 2))
   capture('desktop-sources')
   // The stage springs cards into place; give it time to settle before measuring.

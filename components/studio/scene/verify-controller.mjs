@@ -27,6 +27,7 @@ function loadTs(path, modules, globals = {}) {
 }
 
 const contract = loadTs('../../../lib/studio-contract.ts', {});
+const layoutRule = loadTs('../../../lib/studio-layout.ts', {});
 const picking = loadTs('./picking.ts', { three: THREE, '@/lib/studio-contract': contract });
 // Deliberately synthetic mechanics fixture, not production art/framing values.
 const fixtureView = {
@@ -69,6 +70,7 @@ function harness(options = {}) {
     devicePixelRatio: 3,
     requestAnimationFrame(callback) { frames.set(++nextFrame, callback); return nextFrame; },
     cancelAnimationFrame(id) { frames.delete(id); },
+    ...(options.matchMedia ? { matchMedia: options.matchMedia } : {}),
   });
   const document = new TrackedTarget();
   Object.assign(document, { hidden: false, defaultView: window });
@@ -275,6 +277,7 @@ function harness(options = {}) {
   const controllerModules = {
     three: { ...THREE, WebGLRenderer: Renderer },
     '@/lib/studio-contract': contract,
+    '@/lib/studio-layout': layoutRule,
     './build-studio': { createStudio },
     './resources': resourceModule,
     './view-config': { STUDIO_VIEW: view, ASSISTANT_VIEW: options.assistantView ?? assistantView },
@@ -1848,7 +1851,8 @@ const visitorPose = (h) => ({ yaw: datasetNumber(h, 'studioYaw'), pitch: dataset
 
 /**
  * Robot attached through the real presentation, with a setPointer spy. The motion lane's robot
- * idles while it is visible and motion is allowed, so its advance() keeps the loop running;
+ * idles while it is visible (inside the camera frustum; the off-screen R6 case covers the rest)
+ * and motion is allowed, so its advance() keeps the loop running;
  * `state.settled` is a settling stub that stands in for a robot at rest, for the checks that are
  * about the pipeline rather than the robot's life.
  */
@@ -2034,11 +2038,25 @@ test('R3 exactly one shadow light is asserted; lights reach both layers; the rob
   const { h, controller, asset } = await movingRobot(closed);
   asset.root.traverse((object) => assert.equal(object.layers.mask, LIVE_MASK, object.name));
   const hologram = new THREE.Group(); asset.root.add(hologram);
+  // Joined as they are added, with no per-frame walk: a shard added to a piece that was
+  // itself added later, and a subtree built before it is attached, are live at once.
+  const shard = new THREE.Mesh(); hologram.add(shard);
+  const built = new THREE.Group(); built.add(new THREE.Mesh()); hologram.add(built);
+  for (const piece of [hologram, shard, built, built.children[0]])
+    assert.equal(piece.layers.mask, LIVE_MASK, 'pieces join the live layer when added, before any frame');
   h.renderers[0].shadowMap.needsUpdate = true;
   await update(h, controller, { assistant: closed, selectedProjectId: 'copilot' });
   assert.equal(hologram.layers.mask, LIVE_MASK, 'pieces added under the robot join the live layer on their first frame');
   assert.deepEqual(h.renderers[0].shadowMasks, [ROOM_MASK, ROOM_MASK], 'a refresh with the robot attached still excludes it');
+  // A removed piece is no longer watched: what is added under it later stays as it was made.
+  built.removeFromParent(); const stray = new THREE.Mesh(); built.add(stray);
+  assert.equal(stray.layers.mask, ROOM_MASK, 'removed pieces stop being watched');
   hologram.removeFromParent(); controller.dispose(); h.assertReleased();
+  const late = new THREE.Mesh(); asset.root.add(late);
+  assert.equal(late.layers.mask, ROOM_MASK, 'releasing the robot stops the watch');
+  let listening = 0;
+  asset.root.traverse((node) => { listening += (node._listeners?.childadded?.length ?? 0) + (node._listeners?.childremoved?.length ?? 0); });
+  assert.equal(listening, 0, 'no listener is left on the robot');
 });
 
 test('R4 opening eases yaw, pitch and FOV to the assistant framing and dims the room; closing restores the visitor pose', async () => {
@@ -2171,9 +2189,11 @@ test('R6 loop: continuous while the living robot is visible and motion is allowe
   controller.update({ assistant: closed, selectedProjectId: 'copilot', reducedMotion: true });
   await h.flush(now += 16); await h.flush(now += 16);
   assert.equal(h.frames.size, 0, 'reduced motion renders on demand'); assert.equal(h.canvas.dataset.studioLoopMode, 'on-demand');
+  const reducedFrames = h.renderers[0].renderCount;
   h.event('pointermove', { x: h.rect.left + 30, y: h.rect.top + 30 }, {}, h.window);
+  assert.equal(h.frames.size, 0, 'under reduced motion the gaze holds still, so a pointer move draws nothing');
   await h.flush(now += 16); await h.flush(now += 16);
-  assert.equal(h.frames.size, 0, 'a gaze change under reduced motion is one frame, not a loop');
+  assert.equal(h.renderers[0].renderCount, reducedFrames);
   controller.update({ assistant: closed, selectedProjectId: 'copilot', reducedMotion: false });
   assert.equal(h.frames.size, 1, 'turning reduced motion off schedules a frame');
   await h.flush(now += 16);
@@ -2182,11 +2202,123 @@ test('R6 loop: continuous while the living robot is visible and motion is allowe
   controller.dispose(); h.assertReleased();
 });
 
+test('R6 loop: a living robot outside the camera frustum renders on demand; turning back to it resumes the continuous loop', async () => {
+  const closed = robotTest.input({ panelOpen: false });
+  const { h, controller, state } = await movingRobot(closed);
+  const renderer = h.renderers[0];
+  let settles = 0;
+  const settle = state.presentation.settle;
+  state.presentation.settle = () => { settles++; settle.call(state.presentation); };
+  let now = 5000;
+  let sequence = 0;
+  await h.flush(now += 16);
+  assert.equal(h.canvas.dataset.studioRobotInView, 'true', 'the desktop home view shows the robot');
+  assert.equal(h.frames.size, 1); assert.equal(h.canvas.dataset.studioLoopMode, 'continuous');
+
+  // Turn away until the robot leaves the frustum. Camera moves still draw their own frames.
+  const rooms = datasetNumber(h, 'studioRoomRenders');
+  for (let i = 0; i < 4; i++) {
+    await update(h, controller, { assistant: closed, viewCommand: { action: 'left', sequence: ++sequence } });
+    await h.flush(now += 16);
+  }
+  assert.ok(datasetNumber(h, 'studioRoomRenders') > rooms, 'each camera move redraws the room');
+  assert.equal(h.canvas.dataset.studioRobotInView, 'false', 'the robot is out of view');
+  assert.equal(h.frames.size, 0, 'an off-screen robot does not keep the loop running');
+  assert.equal(h.canvas.dataset.studioLoopMode, 'on-demand');
+  assert.equal(state.settled, false, 'the robot itself is still alive');
+  assert.equal(settles, 1, 'leaving the view settles the robot once, as suspension does');
+  const parked = renderer.renderCount;
+  for (let i = 0; i < 10; i++) await h.flush(now += 16);
+  assert.equal(renderer.renderCount, parked, 'no frames while nothing on screen moves');
+  const gazes = state.pointers.length;
+  h.event('pointermove', { x: h.rect.left + 40, y: h.rect.top + 40 }, {}, h.window);
+  assert.equal(h.frames.size, 0, 'gaze changes wait for a frame that shows the robot');
+  assert.equal(state.pointers.length, gazes + 1, 'the gaze target is still taken');
+
+  // A camera move back brings it into view: the next frame resumes its time-based idle life.
+  await update(h, controller, { assistant: closed, viewCommand: { action: 'reset', sequence: ++sequence } });
+  assert.equal(renderer.renderCount, parked + 1, 'the camera move requested its own frame');
+  assert.equal(h.canvas.dataset.studioRobotInView, 'true');
+  assert.equal(h.frames.size, 1, 'back in view, the robot keeps the loop running');
+  assert.equal(h.canvas.dataset.studioLoopMode, 'continuous');
+  for (let i = 1; i <= 3; i++) { await h.flush(now += 16); assert.equal(renderer.renderCount, parked + 1 + i); }
+
+  // And away again, both ways round.
+  for (let i = 0; i < 4; i++) {
+    await update(h, controller, { assistant: closed, viewCommand: { action: 'left', sequence: ++sequence } });
+    await h.flush(now += 16);
+  }
+  assert.equal(h.frames.size, 0); assert.equal(h.canvas.dataset.studioLoopMode, 'on-demand');
+  controller.dispose(); h.assertReleased();
+
+  // On a phone the narrow frustum loses the robot sooner (production's phone home already does).
+  // Opening the assistant frames it, so the loop runs through the transition and stays on after.
+  const phone = await movingRobot(closed, { mobile: true });
+  await update(phone.h, phone.controller, { assistant: closed, viewCommand: { action: 'left', sequence: 1 } });
+  await phone.h.flush(5016); await phone.h.flush(5032);
+  assert.equal(phone.h.canvas.dataset.studioRobotInView, 'false', 'the robot is out of the phone view');
+  assert.equal(phone.h.frames.size, 0); assert.equal(phone.h.canvas.dataset.studioLoopMode, 'on-demand');
+  const open = robotTest.input({ panelOpen: true });
+  await update(phone.h, phone.controller, { assistant: open });
+  await phone.h.flush(5100);
+  assert.equal(phone.h.canvas.dataset.studioLoopMode, 'continuous', 'the framing transition runs');
+  await phone.h.flush(5100 + LOOK.transitions.assistantMs); await phone.h.flush(5116 + LOOK.transitions.assistantMs);
+  assert.equal(phone.h.canvas.dataset.studioAssistantView, '1.000');
+  assert.equal(phone.h.canvas.dataset.studioRobotInView, 'true', 'the assistant framing shows the robot');
+  assert.equal(phone.h.frames.size, 1); assert.equal(phone.h.canvas.dataset.studioLoopMode, 'continuous');
+  phone.controller.dispose(); phone.h.assertReleased();
+});
+
+test('R8 frame cost: data-* hooks change only with their values, gaze measures the canvas once per layout change, and a pixel-ratio change resizes', async () => {
+  const queries = [];
+  const matchMedia = (media) => { const query = new TrackedTarget(); Object.assign(query, { media, matches: true }); queries.push(query); return query; };
+  const { h, controller } = await movingRobot(robotTest.input({ panelOpen: false }), { matchMedia });
+  assert.deepEqual(queries.map((query) => [query.media, query.listenerCount]), [['(resolution: 3dppx)', 1]], 'watches the current ratio');
+
+  // Hooks: a living robot under a still camera rewrites only the render counter (and the loop mode when it flips).
+  const writes = [];
+  const dataset = h.canvas.dataset;
+  h.canvas.dataset = new Proxy(dataset, { set(target, key, value) { writes.push(key); target[key] = value; return true; } });
+  const counted = Number(dataset.studioRenderCount);
+  for (const step of [1, 2, 3, 4]) await h.flush(5000 + step * 50);
+  const rendered = Number(dataset.studioRenderCount) - counted;
+  assert.ok(rendered >= 3, 'the idle robot keeps rendering');
+  assert.equal(writes.filter((key) => key === 'studioRenderCount').length, rendered);
+  assert.deepEqual(writes.filter((key) => key !== 'studioRenderCount' && key !== 'studioLoopMode'), [], 'unchanged hooks are not rewritten');
+
+  // Gaze: one canvas measurement serves every pointer move until a scroll or resize.
+  let rects = 0;
+  const measure = h.canvas.getBoundingClientRect;
+  h.canvas.getBoundingClientRect = () => { rects++; return measure(); };
+  const move = (dx) => h.event('pointermove', { x: h.rect.left + dx, y: h.rect.top + 40 }, {}, h.window);
+  move(10); move(20); move(30);
+  assert.equal(rects, 1, 'pointer moves reuse the measured rect');
+  h.window.dispatchEvent(new Event('scroll')); move(40);
+  assert.equal(rects, 2, 'a scroll re-measures');
+  h.observers[0].callback([]); move(50);
+  assert.equal(rects, 3, 'a resize re-measures');
+  await h.flush(5400);
+
+  // Density: moving to a 1x display re-arms the watch for the new ratio and resizes the renderer.
+  h.window.devicePixelRatio = 1;
+  queries[0].dispatchEvent(new Event('change'));
+  assert.deepEqual(queries.map((query) => [query.media, query.listenerCount]), [['(resolution: 3dppx)', 0], ['(resolution: 1dppx)', 1]]);
+  assert.equal(h.frames.size, 1, 'the change requests a frame');
+  await h.flush(5420);
+  assert.equal(h.renderers[0].dpr, 1);
+  assert.equal(dataset.studioDpr, '1');
+  controller.dispose();
+  assert.equal(queries[1].listenerCount, 0, 'disposal removes the density watch');
+  h.assertReleased();
+});
+
 test('R7 anchors: published every rendered frame with that frame camera, withdrawn whenever the robot or scene goes away', async () => {
   const anchorsModule = loadTs('../../../lib/studio-anchors.ts', {}, { queueMicrotask });
   const channel = anchorsModule.createAnchorChannel();
-  const seen = [];
-  const unsubscribe = channel.subscribe((value) => seen.push(value));
+  // The controller rewrites one anchors object every frame (no per-frame allocation), so a
+  // subscriber that keeps history copies each publish.
+  const seen = []; const refs = new Set();
+  const unsubscribe = channel.subscribe((value) => { if (value) refs.add(value); seen.push(value && structuredClone(value)); });
   const closed = robotTest.input({ panelOpen: false });
   const open = robotTest.input({ panelOpen: true });
   const { h, controller, state } = await movingRobot(closed, { assistantAnchors: channel });
@@ -2210,13 +2342,16 @@ test('R7 anchors: published every rendered frame with that frame camera, withdra
     assert.equal(anchors.visible, true, label);
     return anchors;
   };
-  const visitor = check('visitor view');
+  const visitor = structuredClone(check('visitor view'));
 
   const before = seen.length;
   await update(h, controller, { assistant: open });
   for (const step of [1, 2, 3, 4]) await h.flush(5000 + step * LOOK.transitions.assistantMs / 4);
   assert.equal(seen.length - before, 5, 'one publish per rendered frame through the transition');
   assert.equal(new Set(seen.slice(before).map((anchors) => anchors.head.x)).size, 5, 'each publish follows the moving camera');
+  assert.equal(refs.size, 1, 'every frame rewrites the same anchors object');
+  assert.deepEqual(seen.slice(before).map((anchors) => anchors.settling), [true, true, true, true, false], 'settling while the framing eases, not once it lands');
+  assert.equal(seen[before - 1].settling, false, 'the visitor view was at rest');
   const framed = check('assistant view');
   assert.ok(framed.pxPerUnit > visitor.pxPerUnit, 'the narrower assistant FOV magnifies the robot');
 

@@ -20,6 +20,7 @@ import type {
 } from '@/lib/assistant/run-state'
 import type { AnchorChannel } from '@/lib/studio-anchors'
 import { studioProfile } from '@/lib/studio-content'
+import { cardLabels, cardName } from './card-labels'
 import { createHoloStage, type HoloStage, type StageState } from './holo/stage'
 import styles from './assistant.module.css'
 
@@ -336,10 +337,13 @@ export default function StudioAssistantPanel({
   const status = statusLines(run)
   const asked = run.question && run.phase !== 'idle' ? run.question : ''
 
-  const renderCard = (view: HitView) => {
+  // Distinct lead lines within the set: repeated titles lead with their section.
+  const labels = cardLabels(run.hits.map((view) => view.hit))
+
+  const renderCard = (view: HitView, index: number) => {
     const open = view.key === selected
     const { hit } = view
-    const heading = hit.heading && hit.heading !== hit.title ? hit.heading : ''
+    const { lead, sub } = labels[index]
     return (
       <li
         key={view.key}
@@ -359,15 +363,15 @@ export default function StudioAssistantPanel({
           data-hit-key={view.key}
           aria-expanded={open}
           aria-controls={passageId(view.rank)}
-          aria-label={`Source ${view.rank} of ${total}: ${hit.title}`}
+          aria-label={`Source ${view.rank} of ${total}: ${cardName(hit)}`}
           onClick={() => toggle(view.key)}
           onKeyDown={(event) => onCardKeyDown(event, view.key)}
         >
           <span className={styles.numeral} aria-hidden="true">
             {pad(view.rank)}
           </span>
-          <span className={styles.cardTitle}>{hit.title}</span>
-          {heading && <span className={styles.cardHeading}>{heading}</span>}
+          <span className={styles.cardTitle}>{lead}</span>
+          {sub && <span className={styles.cardHeading}>{sub}</span>}
           {/* The whole passage stays in the document; a collapsed card clamps
               it to a short excerpt. */}
           <span className={styles.excerpt}>{hit.text}</span>

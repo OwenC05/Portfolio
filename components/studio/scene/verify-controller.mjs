@@ -2335,6 +2335,8 @@ test('R7 anchors: published every rendered frame with that frame camera, withdra
   assert.equal(seen.length - before, 5, 'one publish per rendered frame through the transition');
   assert.equal(new Set(seen.slice(before).map((anchors) => anchors.head.x)).size, 5, 'each publish follows the moving camera');
   assert.equal(refs.size, 1, 'every frame rewrites the same anchors object');
+  assert.deepEqual(seen.slice(before).map((anchors) => anchors.settling), [true, true, true, true, false], 'settling while the framing eases, not once it lands');
+  assert.equal(seen[before - 1].settling, false, 'the visitor view was at rest');
   const framed = check('assistant view');
   assert.ok(framed.pxPerUnit > visitor.pxPerUnit, 'the narrower assistant FOV magnifies the robot');
 

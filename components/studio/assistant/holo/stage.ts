@@ -5,6 +5,11 @@
  * them every frame with transforms, from the anchors the scene publishes. It
  * never sets React state. Any failure here drops the overlay back to its static
  * CSS layout and is reported asynchronously, so it can never break the room.
+ *
+ * The frame loop allocates as little as it can: cards are sorted when the DOM
+ * changes, not every frame; the layout is re-solved only when its inputs change
+ * (the robot's idle bob is absorbed by translation); and styles, attributes and
+ * transforms are written only when their values change.
  */
 import type { AnchorChannel, AssistantAnchors } from '@/lib/studio-anchors'
 import {
@@ -18,11 +23,10 @@ import {
   pathPoint,
   threadPath,
   type Box,
+  type ChatPlacement,
   type HoloMode,
-  type LayoutInput,
   type LayoutResult,
   type RobotPoints,
-  type Size,
   type Viewport,
 } from './layout'
 
@@ -53,6 +57,12 @@ export interface HoloStageOptions {
   readonly host: () => HTMLElement | null
 }
 
+/**
+ * The scene's controller also says whether its camera is still easing between
+ * the visitor and assistant framings. Older publishers omit it.
+ */
+type SceneAnchors = AssistantAnchors & { readonly settling?: boolean }
+
 interface CardMotion {
   el: HTMLElement
   rank: number
@@ -73,6 +83,11 @@ interface CardMotion {
   born: number
   /** When its thread starts drawing on. */
   drawFrom: number
+  /** Last written transform and opacity, rounded as written; NaN forces a write. */
+  wx: number
+  wy: number
+  ws: number
+  wo: number
 }
 
 interface Thread {
@@ -83,6 +98,10 @@ interface Thread {
   spark: SVGCircleElement
   state: string
   d: string
+  /** Last written draw-on offset (x 1e4) and spark state; NaN forces a write. */
+  offset: number
+  flowOn: boolean | null
+  sparkOn: boolean | null
 }
 
 const STIFFNESS = 150
@@ -93,8 +112,23 @@ const DRAW_MS = 520
 /** Delay before leaving orbit when anchors vanish, and before entering it. */
 const LEAVE_ORBIT_MS = 350
 const ENTER_ORBIT_MS = 120
+/**
+ * Longest the first placement waits for the scene to finish framing the robot
+ * (the assistant transition takes 700 ms).
+ */
+const SETTLE_MAX_MS = 1200
+/** After the first placement, how long before the chat may animate between positions. */
+const PLACE_MS = 100
+/** Robot drift, in px, that the solved layout absorbs by translation before re-solving. */
+const DRIFT_PX = 24
+/** Head-versus-tray disagreement, in px, beyond which the robot turned rather than bobbed. */
+const SHAPE_PX = 3
+/** Relative change in robot scale beyond which the layout is re-solved. */
+const SCALE_DRIFT = 0.02
 
 const easeOut = (t: number) => 1 - (1 - t) ** 3
+/** Half-pixel buckets, as the layout cache compares sizes. */
+const half = (value: number) => Math.round(value * 2)
 
 function spring(p: number, v: number, target: number, dt: number) {
   const a = STIFFNESS * (target - p) - DAMPING * v
@@ -121,7 +155,11 @@ export function createHoloStage({
     reducedMotion: true,
     sceneReady: false,
   }
-  let anchors: AssistantAnchors | null = null
+  let anchors: SceneAnchors | null = null
+  /** True once the scene has published since this stage subscribed. */
+  let fresh = false
+  let subscribed = false
+  const mountedAt = win.performance.now()
   let lastRobot: RobotPoints | null = null
   let frame = 0
   let disposed = false
@@ -134,13 +172,36 @@ export function createHoloStage({
   let sheetBox: Box | null = null
   let mode: HoloMode = 'fallback'
   let modeDecided = false
+  let decidedAt = 0
+  let placed = false
   let pendingMode: { mode: HoloMode; since: number } | null = null
   let lastTime = 0
-  let layoutKey = ''
-  let lastLayout: LayoutResult | null = null
+  /** Cards in rank order, rebuilt when the DOM changes. */
+  let items: CardMotion[] = []
+  const sizes: { w: number; h: number }[] = []
   const cards = new Map<string, CardMotion>()
   const threads: Thread[] = []
   const written = new Map<string, string>()
+  const writtenPx = new Map<string, number>()
+
+  // The chat placement and the layout, with the inputs they were solved for.
+  let placement: ChatPlacement | null = null
+  let placementFor: { view: Viewport; mode: HoloMode; chatHeight: number } | null =
+    null
+  let lastLayout: LayoutResult | null = null
+  let solvedView: Viewport | null = null
+  let solvedMode: HoloMode = 'fallback'
+  let solvedExpanded = -2
+  let solvedRobot: RobotPoints | null = null
+  let solvedChat = false
+  const solvedChatBox = { x: 0, y: 0, w: 0, h: 0 }
+  const solvedSizes: number[] = []
+  // Per-frame scratch, reused.
+  const chatBox = { x: 0, y: 0, w: 0, h: 0 }
+  const shift = { x: 0, y: 0 }
+  const liveAvoid = { x: 0, y: 0, w: 0, h: 0 }
+  const threadBox = { x: 0, y: 0, w: 0, h: 0 }
+
   const compactQuery =
     typeof win.matchMedia === 'function' ? win.matchMedia(COMPACT_QUERY) : null
 
@@ -148,6 +209,12 @@ export function createHoloStage({
     if (written.get(name) === value) return
     written.set(name, value)
     stage.style.setProperty(name, value)
+  }
+  /** A pixel custom property, formatted only when its value changes. */
+  function setPx(name: string, value: number) {
+    if (writtenPx.get(name) === value) return
+    writtenPx.set(name, value)
+    setVar(name, `${value}px`)
   }
   function setData(name: string, value: string) {
     if (stage.dataset[name] !== value) stage.dataset[name] = value
@@ -178,6 +245,8 @@ export function createHoloStage({
     frame = 0
     // Hand the windows back to the static CSS layout.
     delete stage.dataset.holoLive
+    delete stage.dataset.holoMode
+    delete stage.dataset.holoPlaced
     cards.forEach((card) => {
       card.el.style.transform = ''
       card.el.style.opacity = ''
@@ -191,7 +260,7 @@ export function createHoloStage({
     const bottomInset = vv
       ? Math.max(0, Math.round(win.innerHeight - vv.height - vv.offsetTop))
       : 0
-    view = {
+    const next: Viewport = {
       w: win.innerWidth,
       h: win.innerHeight,
       compact: compactQuery
@@ -199,7 +268,15 @@ export function createHoloStage({
         : isCompactLayout(win.innerWidth, win.innerHeight),
       bottomInset,
     }
-    setVar('--kb-inset', `${bottomInset}px`)
+    // Keep the same object while nothing changed, so cached placements hold.
+    if (
+      next.w !== view.w ||
+      next.h !== view.h ||
+      next.compact !== view.compact ||
+      next.bottomInset !== view.bottomInset
+    )
+      view = next
+    setPx('--kb-inset', bottomInset)
     setData('holoCompact', String(view.compact))
     const hostEl = host()
     if (hostEl) {
@@ -231,7 +308,10 @@ export function createHoloStage({
       seen.add(id)
       const existing = cards.get(id)
       if (existing) {
-        existing.el = el
+        if (existing.el !== el) {
+          existing.el = el
+          existing.wx = existing.wo = NaN
+        }
         continue
       }
       const born = now + launchDelay(launched, false)
@@ -251,11 +331,18 @@ export function createHoloStage({
         opacity: 0,
         born,
         drawFrom: born + 60,
+        wx: NaN,
+        wy: NaN,
+        ws: NaN,
+        wo: 0,
       })
       el.style.opacity = '0'
     }
     for (const id of Array.from(cards.keys()))
       if (!seen.has(id)) cards.delete(id)
+    items = Array.from(cards.values()).sort((a, b) => a.rank - b.rank)
+    sizes.length = items.length
+    for (let i = 0; i < items.length; i++) sizes[i] ??= { w: 0, h: 0 }
     threads.length = 0
     stage
       .querySelectorAll<SVGGElement>('[data-holo-thread]')
@@ -268,8 +355,25 @@ export function createHoloStage({
           spark: group.querySelector('[data-part=spark]')!,
           state: group.dataset.state ?? '',
           d: '',
+          offset: NaN,
+          flowOn: null,
+          sparkOn: null,
         })
       })
+  }
+
+  /**
+   * While the scene eases into Ask, the anchors still show the visitor's view: the
+   * snapshot held at mount was drawn before the panel opened. Orbit is safe to take at
+   * once (the framing only brings the robot closer to the middle), but fallback waits
+   * for anchors drawn after mount with the framing settled. Otherwise a turned-away
+   * view places the chat for fallback and then slides it across the robot as the
+   * camera arrives.
+   */
+  function awaitingFraming(now: number) {
+    if (!state.sceneReady || !anchors) return false
+    if (now - mountedAt >= SETTLE_MAX_MS) return false
+    return !fresh || anchors.settling === true
   }
 
   function decideMode(now: number, robot: RobotPoints | null): HoloMode {
@@ -277,7 +381,9 @@ export function createHoloStage({
     const desired: HoloMode =
       state.sceneReady && canOrbit(view, robot, sheetTop) ? 'orbit' : 'fallback'
     if (!modeDecided) {
+      if (desired === 'fallback' && awaitingFraming(now)) return mode
       modeDecided = true
+      decidedAt = now
       pendingMode = null
       return desired
     }
@@ -291,10 +397,71 @@ export function createHoloStage({
     if (now - pendingMode.since < wait) return mode
     pendingMode = null
     if (desired === 'orbit')
-      cards.forEach((card) => {
-        card.drawFrom = now
-      })
+      for (const card of items) card.drawFrom = now
     return desired
+  }
+
+  /**
+   * Whether `robot` is the solved robot moved bodily, as the idle bob moves it. If so,
+   * `shift` holds the move, by which the solved layout is translated.
+   */
+  function bobbedFrom(robot: RobotPoints, solved: RobotPoints) {
+    const dx = robot.tray.x - solved.tray.x
+    const dy = robot.tray.y - solved.tray.y
+    if (Math.hypot(dx, dy) > DRIFT_PX) return false
+    if (
+      Math.abs(robot.head.x - solved.head.x - dx) > SHAPE_PX ||
+      Math.abs(robot.head.y - solved.head.y - dy) > SHAPE_PX
+    )
+      return false
+    if (Math.abs(robot.pxPerUnit - solved.pxPerUnit) > solved.pxPerUnit * SCALE_DRIFT)
+      return false
+    shift.x = dx
+    shift.y = dy
+    return true
+  }
+
+  /** True when the layout must be solved again for these inputs; sets `shift` otherwise. */
+  function layoutStale(robot: RobotPoints | null, chat: Box | null, expanded: number) {
+    shift.x = shift.y = 0
+    if (!lastLayout || view !== solvedView || mode !== solvedMode) return true
+    if (expanded !== solvedExpanded || solvedSizes.length !== items.length * 2)
+      return true
+    if (!chat !== !solvedChat) return true
+    if (
+      chat &&
+      (half(chat.x) !== half(solvedChatBox.x) ||
+        half(chat.y) !== half(solvedChatBox.y) ||
+        half(chat.w) !== half(solvedChatBox.w) ||
+        half(chat.h) !== half(solvedChatBox.h))
+    )
+      return true
+    for (let i = 0; i < items.length; i++)
+      if (
+        half(items[i].w) !== solvedSizes[2 * i] ||
+        half(items[i].h) !== solvedSizes[2 * i + 1]
+      )
+        return true
+    if (!robot || !solvedRobot) return robot !== solvedRobot
+    return !bobbedFrom(robot, solvedRobot)
+  }
+
+  function solve(robot: RobotPoints | null, chat: Box | null, expanded: number) {
+    for (let i = 0; i < items.length; i++) {
+      sizes[i].w = items[i].w
+      sizes[i].h = items[i].h
+    }
+    lastLayout = computeLayout({ view, mode, robot, chat, cards: sizes, expanded })
+    solvedView = view
+    solvedMode = mode
+    solvedExpanded = expanded
+    solvedRobot = robot
+    solvedChat = !!chat
+    if (chat) Object.assign(solvedChatBox, chat)
+    solvedSizes.length = 0
+    for (const card of items) solvedSizes.push(half(card.w), half(card.h))
+    shift.x = shift.y = 0
+    return lastLayout
   }
 
   function step(now: number) {
@@ -305,61 +472,73 @@ export function createHoloStage({
     const robot = anchorsToViewport(anchors, hostBox)
     if (robot) lastRobot = robot
     mode = decideMode(now, robot)
-    setData('holoMode', mode)
+    setData('holoMode', modeDecided ? mode : 'pending')
     setData('holoLive', 'true')
+    // Nothing is placed until the mode is known: the desktop chat stays hidden (CSS),
+    // and new cards keep their launch from the tray for when orbit is decided.
+    if (!modeDecided) {
+      schedule()
+      return
+    }
+    // The chat takes its first position without sliding; later mode changes animate.
+    if (modeDecided && !placed && now - decidedAt >= PLACE_MS) {
+      placed = true
+      setData('holoPlaced', 'true')
+    }
 
-    const placement = chatPlacement(view, mode, chatHeight)
+    if (
+      !placement ||
+      !placementFor ||
+      placementFor.view !== view ||
+      placementFor.mode !== mode ||
+      placementFor.chatHeight !== chatHeight
+    ) {
+      placement = chatPlacement(view, mode, chatHeight)
+      placementFor = { view, mode, chatHeight }
+    }
     if (placement.kind === 'window') {
-      setVar('--chat-x', `${placement.x}px`)
-      setVar('--chat-y', `${placement.y}px`)
-      setVar('--chat-w', `${placement.w}px`)
-      setVar('--chat-max-h', `${placement.maxH}px`)
-    } else setVar('--chat-max-h', `${placement.maxH}px`)
-    const chat: Box | null =
-      placement.kind === 'window'
-        ? {
-            x: placement.x,
-            y: placement.y,
-            w: placement.w,
-            h: Math.min(chatHeight, placement.maxH),
-          }
-        : sheetBox
+      setPx('--chat-x', placement.x)
+      setPx('--chat-y', placement.y)
+      setPx('--chat-w', placement.w)
+    }
+    setPx('--chat-max-h', placement.maxH)
+    let chat: Box | null = sheetBox
+    if (placement.kind === 'window') {
+      chatBox.x = placement.x
+      chatBox.y = placement.y
+      chatBox.w = placement.w
+      chatBox.h = Math.min(chatHeight, placement.maxH)
+      chat = chatBox
+    }
 
-    const items = Array.from(cards.values()).sort((a, b) => a.rank - b.rank)
-    const expanded = items.findIndex(
-      (card) => card.el.dataset.hitKey === state.selectedKey
-    )
+    let expanded = -1
+    for (let i = 0; i < items.length; i++)
+      if (items[i].el.dataset.hitKey === state.selectedKey) {
+        expanded = i
+        break
+      }
     const orbitRobot = mode === 'orbit' ? (robot ?? lastRobot) : null
-    const input: LayoutInput = {
-      view,
-      mode,
-      robot: orbitRobot,
-      chat,
-      cards: items.map((card): Size => ({ w: card.w, h: card.h })),
-      expanded,
-    }
-    // Layout is pure, so reuse it while its inputs hold still.
-    const key = JSON.stringify(input, (_, v) =>
-      typeof v === 'number' ? Math.round(v * 2) / 2 : v
-    )
-    if (key !== layoutKey || !lastLayout) {
-      layoutKey = key
-      lastLayout = computeLayout(input)
-    }
-    const layout = lastLayout
-    setVar('--focus-w', `${layout.focus.w}px`)
-    setVar('--focus-max-h', `${layout.focus.maxH}px`)
+    // Layout is pure: reuse it while its inputs hold still, and follow the robot's bob
+    // by translation rather than solving again.
+    const layout = layoutStale(orbitRobot, chat, expanded)
+      ? solve(orbitRobot, chat, expanded)
+      : lastLayout!
+    setPx('--focus-w', layout.focus.w)
+    setPx('--focus-max-h', layout.focus.maxH)
 
     let busy = false
     const seconds = now / 1000
-    items.forEach((card, i) => {
+    for (let i = 0; i < items.length; i++) {
+      const card = items[i]
       const box = layout.boxes[i]
-      if (!box) return
-      const tx = box.x + box.w / 2
-      const ty = box.y + box.h / 2
+      if (!box) continue
+      // The expanded card holds still; the others follow the robot.
+      const follow = i === expanded ? 0 : 1
+      const tx = box.x + box.w / 2 + shift.x * follow
+      const ty = box.y + box.h / 2 + shift.y * follow
       if (Number.isNaN(card.x)) {
         // First placement: launch from the tray in orbit, else appear in place.
-        const origin = motion && layout.origin ? layout.origin : null
+        const origin = motion && layout.origin && orbitRobot ? orbitRobot.tray : null
         card.x = origin ? origin.x : tx
         card.y = origin ? origin.y : ty
         card.scale = origin ? 0.2 : motion ? 0.96 : 1
@@ -370,7 +549,7 @@ export function createHoloStage({
       if (now < card.born) {
         busy = true
         writeCard(card, 0, 0)
-        return
+        continue
       }
       if (motion) {
         for (let left = dt; left > 1e-6; left -= STEP) {
@@ -408,39 +587,56 @@ export function createHoloStage({
         busy = true
       }
       writeCard(card, fx, fy)
-    })
-    drawThreads(now, items, layout.origin, layout.avoid, expanded, motion)
-    if (busy || pendingMode) schedule()
+    }
+    let avoid: Box | null = null
+    if (layout.avoid) {
+      liveAvoid.x = layout.avoid.x + shift.x
+      liveAvoid.y = layout.avoid.y + shift.y
+      liveAvoid.w = layout.avoid.w
+      liveAvoid.h = layout.avoid.h
+      avoid = liveAvoid
+    }
+    const origin = layout.origin && orbitRobot ? orbitRobot.tray : null
+    drawThreads(now, origin, avoid, expanded, motion)
+    if (busy || pendingMode || !modeDecided || !placed) schedule()
   }
 
   function writeCard(card: CardMotion, fx: number, fy: number) {
-    const x = card.x - card.w / 2 + fx
-    const y = card.y - card.h / 2 + fy
-    card.el.style.transform = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0) scale(${card.scale.toFixed(4)})`
-    card.el.style.opacity = card.opacity >= 1 ? '' : card.opacity.toFixed(3)
+    const x = Math.round((card.x - card.w / 2 + fx) * 100)
+    const y = Math.round((card.y - card.h / 2 + fy) * 100)
+    const s = Math.round(card.scale * 1e4)
+    if (x !== card.wx || y !== card.wy || s !== card.ws) {
+      card.wx = x
+      card.wy = y
+      card.ws = s
+      card.el.style.transform = `translate3d(${(x / 100).toFixed(2)}px, ${(y / 100).toFixed(2)}px, 0) scale(${(s / 1e4).toFixed(4)})`
+    }
+    const o = card.opacity >= 1 ? 1000 : Math.round(card.opacity * 1000)
+    if (o !== card.wo) {
+      card.wo = o
+      card.el.style.opacity = o >= 1000 ? '' : (o / 1000).toFixed(3)
+    }
   }
 
   function drawThreads(
     now: number,
-    items: CardMotion[],
     origin: { x: number; y: number } | null,
     avoid: Box | null,
     expanded: number,
     motion: boolean
   ) {
-    threads.forEach((thread, i) => {
+    for (let i = 0; i < threads.length; i++) {
+      const thread = threads[i]
       const card = items[i]
       let next = 'off'
       if (origin && card && now >= card.born) {
         const s = card.scale
-        const box = {
-          x: card.x - (card.w * s) / 2,
-          y: card.y - (card.h * s) / 2,
-          w: card.w * s,
-          h: card.h * s,
-        }
+        threadBox.x = card.x - (card.w * s) / 2
+        threadBox.y = card.y - (card.h * s) / 2
+        threadBox.w = card.w * s
+        threadBox.h = card.h * s
         // Routed around the robot's head and body, never across its face.
-        const curve = threadPath(origin, box, avoid)
+        const curve = threadPath(origin, threadBox, avoid)
         if (curve) {
           if (curve.d !== thread.d) {
             thread.d = curve.d
@@ -451,17 +647,27 @@ export function createHoloStage({
           const p = motion
             ? easeOut(Math.min(1, Math.max(0, (now - card.drawFrom) / DRAW_MS)))
             : 1
-          const offset = (1 - p).toFixed(4)
-          thread.core.style.strokeDashoffset = offset
-          thread.glow.style.strokeDashoffset = offset
-          thread.flow.style.opacity = p >= 1 ? '' : '0'
-          if (motion && p >= 1) {
+          const offset = Math.round((1 - p) * 1e4)
+          if (offset !== thread.offset) {
+            thread.offset = offset
+            const text = (offset / 1e4).toFixed(4)
+            thread.core.style.strokeDashoffset = text
+            thread.glow.style.strokeDashoffset = text
+          }
+          const flowOn = p >= 1
+          if (flowOn !== thread.flowOn) {
+            thread.flowOn = flowOn
+            thread.flow.style.opacity = flowOn ? '' : '0'
+          }
+          const sparkOn = motion && flowOn
+          if (sparkOn) {
             const u = (now / 1700 + i * 0.27) % 1
             const at = pathPoint(curve.segments, u)
             thread.spark.setAttribute('cx', at.x.toFixed(1))
             thread.spark.setAttribute('cy', at.y.toFixed(1))
             thread.spark.style.opacity = Math.sin(Math.PI * u).toFixed(3)
-          } else thread.spark.style.opacity = '0'
+          } else if (thread.sparkOn !== false) thread.spark.style.opacity = '0'
+          thread.sparkOn = sparkOn
           next =
             expanded === -1 ? 'on' : expanded === i ? 'active' : 'dim'
         }
@@ -470,7 +676,7 @@ export function createHoloStage({
         thread.state = next
         thread.group.dataset.state = next
       }
-    })
+    }
   }
 
   const onResize = () => {
@@ -492,8 +698,11 @@ export function createHoloStage({
   const unsubscribe =
     channel?.subscribe((next) => {
       anchors = next
+      // The snapshot delivered on subscribing predates this stage.
+      if (subscribed) fresh = true
       schedule()
     }) ?? (() => {})
+  subscribed = true
 
   function observe() {
     if (!resizeObserver) return

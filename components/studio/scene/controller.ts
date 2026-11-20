@@ -90,7 +90,9 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
   const anchorTray = new THREE.Vector3();
   const anchorProbe = new THREE.Vector3();
   let anchorsLive = false;
-  const published = { visible: false, head: { x: 0, y: 0 }, tray: { x: 0, y: 0 }, pxPerUnit: 0, hostWidth: 0, hostHeight: 0 };
+  // Beyond AssistantAnchors, `settling` is true while the camera eases between the visitor and
+  // assistant framings, so the overlay can wait for the framing before its first placement.
+  const published = { visible: false, head: { x: 0, y: 0 }, tray: { x: 0, y: 0 }, pxPerUnit: 0, hostWidth: 0, hostHeight: 0, settling: false };
   const pointerNdc = { x: 0, y: 0 };
   const eyeHooked = new THREE.Vector3(NaN, NaN, NaN);
   let canvasRect: DOMRect | null = null;
@@ -230,6 +232,7 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
     published.pxPerUnit = pxPerUnit;
     published.hostWidth = width;
     published.hostHeight = height;
+    published.settling = viewMix !== mixTo;
     anchorsLive = true;
     anchorChannel.publish(published);
   }

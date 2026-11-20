@@ -306,6 +306,18 @@
     top 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
+/* Opening from a turned view, the stage waits for the scene's framing before it
+   places the window (holo/stage.ts), so the chat never slides across the robot:
+   it stays hidden until then, and takes its first position without sliding. */
+.stage[data-holo-live='true'][data-holo-mode='pending']:not([data-holo-compact='true']) .chat {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.stage[data-holo-live='true']:not([data-holo-placed='true']) .chat {
+  transition: none;
+}
+
 .chatBar {
   flex: none;
   display: flex;

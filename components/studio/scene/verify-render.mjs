@@ -63,11 +63,16 @@ function stubRenderer(options = {}) {
     capabilities: { isWebGL2: true, maxSamples: options.maxSamples ?? 4 },
     extensions: { has: (name) => (options.extensions ?? ['EXT_color_buffer_float']).includes(name) },
     debug: { checkShaderErrors: true, onShaderError: options.previousShaderError ?? null },
+    // Like WebGLRenderer.properties: per-object state, where three keeps a material's currentProgram.
+    properties: (() => {
+      const map = new WeakMap();
+      return { get(object) { let value = map.get(object); if (!value) map.set(object, value = {}); return value; } };
+    })(),
     setRenderTarget(target) { this.target = target; },
     getRenderTarget() { return this.target; },
     getContext() {
       return { FRAMEBUFFER: 1, FRAMEBUFFER_COMPLETE: 2, NO_ERROR: 0,
-        checkFramebufferStatus: () => options.incomplete ? 3 : 2, getError: () => options.glError ?? 0,
+        checkFramebufferStatus: () => { options.onCheck?.(); return options.incomplete ? 3 : 2; }, getError: () => options.glError ?? 0,
         getProgramInfoLog: () => 'program', getShaderInfoLog: () => 'shader' };
     },
     render(scene, camera) {
@@ -92,6 +97,13 @@ function frame(overrides = {}) {
 }
 
 const levels = LOOK.bloom.levels;
+
+/** Reports a link failure for a material's program the way three does: currentProgram is set first. */
+function failProgram(renderer, material) {
+  const program = {};
+  renderer.properties.get(material).currentProgram = { program };
+  renderer.debug.onShaderError({ getProgramInfoLog: () => 'p', getShaderInfoLog: () => 's' }, program, {}, {});
+}
 
 test('post frames: room into the multisampled target, copy into the cache, live layer over it, bloom, then a tone-mapped grade', () => {
   const { module, created } = trackedPipeline();
@@ -213,7 +225,8 @@ test('fallback reasons: missing half float or MSAA, incomplete targets, shader l
 
   const { module, errors } = trackedPipeline();
   const renderer = stubRenderer({
-    onRender(pass, self) { if (pass.scene && pass.mask === 2) self.debug.onShaderError({ getProgramInfoLog: () => 'p', getShaderInfoLog: () => 's' }, {}, {}, {}); },
+    // The composite is one of the chain's own programs, drawn in the live pass.
+    onRender(pass, self) { if (pass.scene && pass.mask === 2) failProgram(self, pass.composite.material); },
   });
   const pipeline = module.createRenderPipeline(renderer);
   pipeline.setSize(640, 480, 1);
@@ -221,6 +234,91 @@ test('fallback reasons: missing half float or MSAA, incomplete targets, shader l
   assert.deepEqual([pipeline.path, pipeline.fallback], ['direct', 'shader']);
   assert.equal(errors.length, 1, 'the link failure is logged');
   assert.deepEqual([renderer.passes.at(-1).mask, renderer.passes.at(-1).target], [3, null]);
+  pipeline.dispose();
+});
+
+test('only the chain\'s own programs are post failures: a room or robot shader failure keeps bloom and grade', () => {
+  const { module, errors } = trackedPipeline();
+  const renderer = stubRenderer();
+  const pipeline = module.createRenderPipeline(renderer);
+  pipeline.setSize(640, 480, 1);
+  const request = frame();
+  const roomMaterial = new THREE.MeshStandardMaterial();
+  const robotMaterial = new THREE.MeshStandardMaterial();
+  const robot = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 0.2), robotMaterial);
+  robot.position.set(0, 0, -3);
+  robot.layers.set(1);
+  request.scene.add(new THREE.Mesh(new THREE.BoxGeometry(), roomMaterial), robot);
+  pipeline.render(request);
+  const grade = renderer.passes.at(-1).material;
+  assert.equal(renderer.passes.at(-1).target, null, 'the grade draws to the canvas');
+
+  for (const [label, material] of [['room', roomMaterial], ['robot', robotMaterial]]) {
+    failProgram(renderer, material);
+    renderer.passes.length = 0;
+    pipeline.render({ ...request, roomDirty: label === 'room' });
+    assert.deepEqual([pipeline.path, pipeline.fallback], ['post', ''], `${label}: the post chain stays`);
+    assert.equal(renderer.passes.at(-1).material, grade, `${label}: bloom and grade still run`);
+    assert.ok(renderer.passes.some((pass) => !pass.scene && pass.material !== grade), `${label}: bloom passes still run`);
+  }
+  assert.equal(errors.length, 2, 'every link failure is still logged');
+
+  // A failure of the chain's own program falls back, drawing that frame directly.
+  failProgram(renderer, grade);
+  pipeline.render({ ...request, roomDirty: false });
+  assert.deepEqual([pipeline.path, pipeline.fallback], ['direct', 'shader']);
+  assert.deepEqual([renderer.passes.at(-1).scene, renderer.passes.at(-1).mask, renderer.passes.at(-1).target], [true, 3, null]);
+  assert.equal(errors.length, 3);
+  pipeline.dispose();
+});
+
+test('a resize revalidates the reallocated targets: an incomplete target or a GL error takes the direct path in that frame', () => {
+  for (const [failure, reason] of [[{ incomplete: true }, 'setup'], [{ glError: 0x0505 }, 'gl-error']]) {
+    const { module, created, disposed } = trackedPipeline();
+    let checks = 0;
+    const options = { onCheck: () => { checks++; } };
+    const renderer = stubRenderer(options);
+    const pipeline = module.createRenderPipeline(renderer);
+    pipeline.setSize(640, 480, 1);
+    const request = frame();
+    pipeline.render(request);
+    const targets = 2 + levels + (levels - 1);
+    assert.equal(checks, targets, 'the first allocation is checked once');
+
+    // The same size reallocates nothing, so nothing is checked again.
+    pipeline.setSize(640, 480, 1);
+    pipeline.render({ ...request, roomDirty: false });
+    pipeline.render({ ...request, roomDirty: false });
+    assert.equal(checks, targets);
+    assert.equal(pipeline.path, 'post');
+
+    // A GL error that is not after an allocation is not checked; one after a resize is.
+    Object.assign(options, failure);
+    if (failure.glError) {
+      pipeline.render({ ...request, roomDirty: false });
+      assert.equal(pipeline.path, 'post', 'GL errors are read only on the first frame of an allocation');
+    }
+    pipeline.setSize(800, 600, 1);
+    renderer.passes.length = 0;
+    pipeline.render({ ...request, roomDirty: false, dim: 0.5 });
+    assert.ok(checks > targets, `${reason}: the new allocation is checked`);
+    assert.deepEqual([pipeline.path, pipeline.fallback], ['direct', reason]);
+    const last = renderer.passes.at(-1);
+    assert.deepEqual([last.scene, last.mask, last.target, last.exposure], [true, 3, null, LOOK.exposure * 0.5],
+      `${reason}: the frame is drawn directly, not left black`);
+    assert.equal(created.filter((object) => !disposed.has(object)).length, 0, `${reason}: post resources released at once`);
+    pipeline.dispose();
+  }
+
+  // A resize whose targets are complete keeps the post chain.
+  const { module } = trackedPipeline();
+  const renderer = stubRenderer();
+  const pipeline = module.createRenderPipeline(renderer);
+  pipeline.setSize(640, 480, 1);
+  pipeline.render(frame());
+  pipeline.setSize(390, 844, 1.5);
+  pipeline.render(frame());
+  assert.deepEqual([pipeline.path, pipeline.fallback], ['post', '']);
   pipeline.dispose();
 });
 

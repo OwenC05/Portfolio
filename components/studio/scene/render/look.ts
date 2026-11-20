@@ -32,7 +32,17 @@ export const LOOK = {
   },
   /** Static film grain, peak to peak in display space (also dithers dark gradients). Never animates. */
   grain: 0.03,
-  /** Brightness of the cached room while the assistant is open; the robot and holograms stay at 1. */
+  /**
+   * Brightness of the cached room while the assistant is open; the robot and holograms stay at 1.
+   *
+   * The dim is applied before the bloom threshold, on purpose. Ask focuses on the robot and the
+   * holograms, so the room's halos fade much faster than the dim itself. Measured with the
+   * prefilter curve (threshold 1.0, knee 0.35) at dim 0.55, as bloom energy closed → open:
+   * - LED strip (1.73): 0.730 → 0.065, ×0.09;
+   * - ceiling bar (2.68): 1.680 → 0.474, ×0.28;
+   * - wall triangles (1.29): 0.293 → 0.003, ×0.01;
+   * - projector, presenting (2.0, live layer, not dimmed): 1.000 → 1.000, ×1.
+   */
   dim: 0.55,
   transitions: {
     /** Camera framing and room dim, open and close (a partial reversal takes proportionally less). */

@@ -178,6 +178,12 @@ void main() {
 
 /** Drawing-buffer rectangle [x0, y0, x1, y1] in pixels, GL origin at the bottom left. */
 type PixelRect = [number, number, number, number];
+
+function copyRect(out: PixelRect, from: PixelRect) {
+  out[0] = from[0]; out[1] = from[1]; out[2] = from[2]; out[3] = from[3];
+  return out;
+}
+
 /** Extra pixels around live content, so multisampled edges and filtering stay inside the update. */
 const LIVE_PAD = 4;
 /** Above this share of the frame a scissored update saves nothing, so the whole frame is drawn. */
@@ -281,8 +287,17 @@ export function createRenderPipeline(renderer: THREE.WebGLRenderer): RenderPipel
   let frameChanged: PixelRect | null = null;
   /** The prefilter target holds the previous frame's result, made with this threshold and knee. */
   let prefilterValid = false;
-  let prefilterCurve = '';
+  let prefilterThreshold = Number.NaN;
+  let prefilterKnee = Number.NaN;
   const liveBox = new THREE.Box2();
+  // Per-frame rectangles, reused so the frame loop allocates none. lastLive points at lastRect.
+  const liveRect: PixelRect = [0, 0, 0, 0];
+  const lastRect: PixelRect = [0, 0, 0, 0];
+  const updateRect: PixelRect = [0, 0, 0, 0];
+  // State of the current layer walk, so traverseVisible gets one long-lived visitor.
+  let walkCamera: THREE.PerspectiveCamera | null = null;
+  let walkBounds: THREE.Box2 | null = null;
+  let walkBounded = true;
   const previousShaderError = renderer.debug?.onShaderError ?? null;
 
   function createPost() {
@@ -359,65 +374,85 @@ export function createRenderPipeline(renderer: THREE.WebGLRenderer): RenderPipel
    * false when something cannot be bounded (no bounding sphere, or reaching the near plane).
    */
   function prepareLayer(scene: THREE.Scene, camera: THREE.PerspectiveCamera, bounds: THREE.Box2 | null) {
-    const p = post!;
-    const group = p.displayGroup;
+    const group = post!.displayGroup;
     group.clear();
-    let bounded = true;
-    scene.traverseVisible((object) => {
-      if (!object.layers.test(camera.layers)) return;
-      const mesh = object as THREE.Mesh;
-      if (bounds && bounded) {
-        if (mesh.isMesh) {
-          mesh.updateWorldMatrix(true, false);
-          const own = mesh as THREE.Mesh & { boundingSphere?: THREE.Sphere | null; computeBoundingSphere?: () => void };
-          if ((mesh as THREE.InstancedMesh).isInstancedMesh || (mesh as THREE.SkinnedMesh).isSkinnedMesh) {
-            if (!own.boundingSphere) own.computeBoundingSphere?.();
-            bounded = !!own.boundingSphere && growBySphere(bounds, camera, worldSphere.copy(own.boundingSphere).applyMatrix4(mesh.matrixWorld));
-          } else {
-            if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
-            const sphere = mesh.geometry.boundingSphere;
-            bounded = !!sphere && growBySphere(bounds, camera, worldSphere.copy(sphere).applyMatrix4(mesh.matrixWorld));
-          }
-        } else if ((object as THREE.Points).isPoints || (object as THREE.Line).isLine || (object as THREE.Sprite).isSprite) bounded = false;
-      }
-      if (!mesh.isMesh || (mesh as THREE.InstancedMesh).isInstancedMesh || (mesh as THREE.SkinnedMesh).isSkinnedMesh) return;
-      const material = mesh.material;
-      if (Array.isArray(material) || material.toneMapped || material.transparent || !material.visible || !material.colorWrite
-        || material.blending !== THREE.NormalBlending) return;
-      let proxy = p.displayProxies.get(mesh);
-      if (!proxy) {
-        proxy = new THREE.Mesh();
-        proxy.name = 'StudioDisplayMaskProxy';
-        proxy.matrixAutoUpdate = false;
-        // Shares the mesh's world matrix by reference, so it must never write to it.
-        proxy.matrixWorldAutoUpdate = false;
-        proxy.renderOrder = 1e9;
-        p.displayProxies.set(mesh, proxy);
-      }
-      proxy.matrixWorld = mesh.matrixWorld;
-      proxy.geometry = mesh.geometry;
-      proxy.material = displayMask(material.side);
-      proxy.frustumCulled = mesh.frustumCulled;
-      proxy.layers.mask = mesh.layers.mask;
-      group.add(proxy);
-    });
+    walkCamera = camera;
+    walkBounds = bounds;
+    walkBounded = true;
+    try {
+      scene.traverseVisible(visitLayer);
+    } finally {
+      walkCamera = null;
+      walkBounds = null;
+    }
     if (group.children.length > 0) scene.add(group);
-    return bounded;
+    return walkBounded;
   }
 
-  /** NDC box to drawing-buffer pixels, padded and clamped; null when empty. */
-  function toPixels(box: THREE.Box2): PixelRect | null {
+  /** prepareLayer's visitor, for the camera and bounds of the current walk. */
+  function visitLayer(object: THREE.Object3D) {
+    const p = post!;
+    const camera = walkCamera!;
+    const bounds = walkBounds;
+    if (!object.layers.test(camera.layers)) return;
+    const mesh = object as THREE.Mesh;
+    if (bounds && walkBounded) {
+      let bounded = true;
+      if (mesh.isMesh) {
+        mesh.updateWorldMatrix(true, false);
+        const own = mesh as THREE.Mesh & { boundingSphere?: THREE.Sphere | null; computeBoundingSphere?: () => void };
+        if ((mesh as THREE.InstancedMesh).isInstancedMesh || (mesh as THREE.SkinnedMesh).isSkinnedMesh) {
+          if (!own.boundingSphere) own.computeBoundingSphere?.();
+          bounded = !!own.boundingSphere && growBySphere(bounds, camera, worldSphere.copy(own.boundingSphere).applyMatrix4(mesh.matrixWorld));
+        } else {
+          if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
+          const sphere = mesh.geometry.boundingSphere;
+          bounded = !!sphere && growBySphere(bounds, camera, worldSphere.copy(sphere).applyMatrix4(mesh.matrixWorld));
+        }
+      } else if ((object as THREE.Points).isPoints || (object as THREE.Line).isLine || (object as THREE.Sprite).isSprite) bounded = false;
+      walkBounded = bounded;
+    }
+    if (!mesh.isMesh || (mesh as THREE.InstancedMesh).isInstancedMesh || (mesh as THREE.SkinnedMesh).isSkinnedMesh) return;
+    const material = mesh.material;
+    if (Array.isArray(material) || material.toneMapped || material.transparent || !material.visible || !material.colorWrite
+      || material.blending !== THREE.NormalBlending) return;
+    let proxy = p.displayProxies.get(mesh);
+    if (!proxy) {
+      proxy = new THREE.Mesh();
+      proxy.name = 'StudioDisplayMaskProxy';
+      proxy.matrixAutoUpdate = false;
+      // Shares the mesh's world matrix by reference, so it must never write to it.
+      proxy.matrixWorldAutoUpdate = false;
+      proxy.renderOrder = 1e9;
+      p.displayProxies.set(mesh, proxy);
+    }
+    proxy.matrixWorld = mesh.matrixWorld;
+    proxy.geometry = mesh.geometry;
+    proxy.material = displayMask(material.side);
+    proxy.frustumCulled = mesh.frustumCulled;
+    proxy.layers.mask = mesh.layers.mask;
+    p.displayGroup.add(proxy);
+  }
+
+  /** NDC box to drawing-buffer pixels, padded and clamped, written into `out`; null when empty. */
+  function toPixels(box: THREE.Box2, out: PixelRect): PixelRect | null {
     if (box.isEmpty()) return null;
     const x0 = Math.max(0, Math.floor((box.min.x + 1) * 0.5 * pixelWidth) - LIVE_PAD);
     const y0 = Math.max(0, Math.floor((box.min.y + 1) * 0.5 * pixelHeight) - LIVE_PAD);
     const x1 = Math.min(pixelWidth, Math.ceil((box.max.x + 1) * 0.5 * pixelWidth) + LIVE_PAD);
     const y1 = Math.min(pixelHeight, Math.ceil((box.max.y + 1) * 0.5 * pixelHeight) + LIVE_PAD);
-    return x1 > x0 && y1 > y0 ? [x0, y0, x1, y1] : null;
+    if (!(x1 > x0 && y1 > y0)) return null;
+    out[0] = x0; out[1] = y0; out[2] = x1; out[3] = y1;
+    return out;
   }
 
-  function union(a: PixelRect | null, b: PixelRect | null): PixelRect | null {
-    if (!a || !b) return a ?? b;
-    return [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])];
+  /** The bounding rectangle of `a` and `b`, written into `out` (which must alias neither); null when both are. */
+  function union(a: PixelRect | null, b: PixelRect | null, out: PixelRect): PixelRect | null {
+    if (!a && !b) return null;
+    if (!a || !b) return copyRect(out, (a ?? b)!);
+    out[0] = Math.min(a[0], b[0]); out[1] = Math.min(a[1], b[1]);
+    out[2] = Math.max(a[2], b[2]); out[3] = Math.max(a[3], b[3]);
+    return out;
   }
 
   function releasePost() {
@@ -453,7 +488,9 @@ export function createRenderPipeline(renderer: THREE.WebGLRenderer): RenderPipel
       path = 'post';
       if (renderer.debug) {
         renderer.debug.onShaderError = (gl, program, vertexShader, fragmentShader) => {
-          shaderFailed = true;
+          // Only the chain's own programs are post failures. A room or robot program fails on the
+          // direct path too, so dropping bloom and grade for it would cost the look and fix nothing.
+          if (ownsProgram(program)) shaderFailed = true;
           console.error('Studio renderer: shader program failed to link', gl.getProgramInfoLog(program),
             gl.getShaderInfoLog(vertexShader), gl.getShaderInfoLog(fragmentShader));
         };
@@ -463,8 +500,27 @@ export function createRenderPipeline(renderer: THREE.WebGLRenderer): RenderPipel
     }
   }
 
+  /**
+   * Whether a GL program belongs to one of the chain's materials: the passes, the composite or a
+   * display mask. three sets a material's currentProgram before the program's first use, which
+   * is where link failures are reported. Without renderer.properties ownership is unknown, so the
+   * failure counts as the chain's.
+   */
+  function ownsProgram(program: WebGLProgram) {
+    const p = post;
+    if (!p) return false;
+    const properties = (renderer as { properties?: { get(object: object): unknown } }).properties;
+    if (typeof properties?.get !== 'function') return true;
+    const owns = (material: THREE.Material) =>
+      (properties.get(material) as { currentProgram?: { program?: WebGLProgram } } | undefined)?.currentProgram?.program === program;
+    return [p.copy, p.prefilter, p.downsample, p.upsample, p.grade, p.compositeMaterial, ...Array.from(p.displayMasks.values())].some(owns);
+  }
+
   function sizeTargets() {
     if (!post) return;
+    // three reallocates every target when its size changes, so a new allocation is checked like
+    // the first one: completeness before the next frame, GL errors after it.
+    if (post.frameTarget.width !== pixelWidth || post.frameTarget.height !== pixelHeight) validated = false;
     post.frameTarget.setSize(pixelWidth, pixelHeight);
     post.cache.setSize(pixelWidth, pixelHeight);
     post.down.forEach((target, i) => target.setSize(Math.max(1, pixelWidth >> (i + 1)), Math.max(1, pixelHeight >> (i + 1))));
@@ -502,9 +558,10 @@ export function createRenderPipeline(renderer: THREE.WebGLRenderer): RenderPipel
    */
   function bloom(source: THREE.Texture, changed: PixelRect | null) {
     const p = post!;
-    const curve = `${LOOK.bloom.threshold}:${LOOK.bloom.knee}`;
+    const threshold = LOOK.bloom.threshold;
+    const knee = LOOK.bloom.knee;
     const first = p.down[0];
-    first.scissorTest = !!changed && prefilterValid && curve === prefilterCurve;
+    first.scissorTest = !!changed && prefilterValid && threshold === prefilterThreshold && knee === prefilterKnee;
     if (first.scissorTest && changed) {
       const x0 = Math.max(0, Math.floor(changed[0] / 2) - 2);
       const y0 = Math.max(0, Math.floor(changed[1] / 2) - 2);
@@ -517,18 +574,19 @@ export function createRenderPipeline(renderer: THREE.WebGLRenderer): RenderPipel
     let input = source;
     let inputWidth = pixelWidth;
     let inputHeight = pixelHeight;
-    p.down.forEach((target, i) => {
+    for (let i = 0; i < p.down.length; i++) {
+      const target = p.down[i];
       const material = i === 0 ? p.prefilter : p.downsample;
       material.uniforms.tInput.value = input;
       (material.uniforms.texel.value as THREE.Vector2).set(1 / inputWidth, 1 / inputHeight);
-      if (i === 0) (material.uniforms.curve.value as THREE.Vector2).set(LOOK.bloom.threshold, Math.max(1e-4, LOOK.bloom.knee));
+      if (i === 0) (material.uniforms.curve.value as THREE.Vector2).set(threshold, Math.max(1e-4, knee));
       p.quad.material = material;
       renderer.setRenderTarget(target);
       p.quad.render(renderer);
       input = target.texture;
       inputWidth = target.width;
       inputHeight = target.height;
-    });
+    }
     for (let i = p.up.length - 1; i >= 0; i--) {
       const coarse = i === p.up.length - 1 ? p.down[i + 1] : p.up[i + 1];
       p.upsample.uniforms.tInput.value = coarse.texture;
@@ -540,7 +598,8 @@ export function createRenderPipeline(renderer: THREE.WebGLRenderer): RenderPipel
       p.quad.render(renderer);
     }
     prefilterValid = true;
-    prefilterCurve = curve;
+    prefilterThreshold = threshold;
+    prefilterKnee = knee;
     return (p.up[0] ?? p.down[0]).texture;
   }
 
@@ -608,22 +667,24 @@ export function createRenderPipeline(renderer: THREE.WebGLRenderer): RenderPipel
         worldSphere.radius = contact.radius;
         bounded = growBySphere(liveBox, camera, worldSphere);
       }
-      const live = bounded ? toPixels(liveBox) : null;
-      const update = union(live, lastLive === 'all' ? null : lastLive);
+      const live = bounded ? toPixels(liveBox, liveRect) : null;
+      const update = union(live, lastLive === 'all' ? null : lastLive, updateRect);
       const area = update ? (update[2] - update[0]) * (update[3] - update[1]) : 0;
       const scissored = !whole && bounded && area <= LIVE_FULL_SHARE * pixelWidth * pixelHeight;
       p.frameTarget.scissorTest = scissored;
+      frameChanged = null;
       if (scissored) {
-        const [x0, y0, x1, y1] = update ?? [0, 0, 0, 0];
-        p.frameTarget.scissor.set(x0, y0, x1 - x0, y1 - y0);
+        // Nothing live now or last frame: an empty scissor.
+        const changed = update ?? updateRect.fill(0);
+        p.frameTarget.scissor.set(changed[0], changed[1], changed[2] - changed[0], changed[3] - changed[1]);
+        frameChanged = changed;
       }
-      frameChanged = scissored ? update ?? [0, 0, 0, 0] : null;
       lastLive = 'all';
       scene.add(p.composite);
       renderer.setRenderTarget(p.frameTarget);
       renderer.render(scene, camera);
       if (disposed || !post) return;
-      lastLive = bounded ? live : 'all';
+      lastLive = !bounded ? 'all' : live ? copyRect(lastRect, live) : null;
       lastDim = frame.dim;
     } finally {
       p.composite.removeFromParent();

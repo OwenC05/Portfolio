@@ -2171,15 +2171,84 @@ test('R6 loop: continuous while the living robot is visible and motion is allowe
   controller.update({ assistant: closed, selectedProjectId: 'copilot', reducedMotion: true });
   await h.flush(now += 16); await h.flush(now += 16);
   assert.equal(h.frames.size, 0, 'reduced motion renders on demand'); assert.equal(h.canvas.dataset.studioLoopMode, 'on-demand');
+  const reducedFrames = h.renderers[0].renderCount;
   h.event('pointermove', { x: h.rect.left + 30, y: h.rect.top + 30 }, {}, h.window);
+  assert.equal(h.frames.size, 0, 'under reduced motion the gaze holds still, so a pointer move draws nothing');
   await h.flush(now += 16); await h.flush(now += 16);
-  assert.equal(h.frames.size, 0, 'a gaze change under reduced motion is one frame, not a loop');
+  assert.equal(h.renderers[0].renderCount, reducedFrames);
   controller.update({ assistant: closed, selectedProjectId: 'copilot', reducedMotion: false });
   assert.equal(h.frames.size, 1, 'turning reduced motion off schedules a frame');
   await h.flush(now += 16);
   assert.equal(h.canvas.dataset.studioLoopMode, 'continuous', 'and the idle loop runs again');
   assert.equal(h.frames.size, 1);
   controller.dispose(); h.assertReleased();
+});
+
+test('R6 loop: a living robot outside the camera frustum renders on demand; turning back to it resumes the continuous loop', async () => {
+  const closed = robotTest.input({ panelOpen: false });
+  const { h, controller, state } = await movingRobot(closed);
+  const renderer = h.renderers[0];
+  let settles = 0;
+  const settle = state.presentation.settle;
+  state.presentation.settle = () => { settles++; settle.call(state.presentation); };
+  let now = 5000;
+  let sequence = 0;
+  await h.flush(now += 16);
+  assert.equal(h.canvas.dataset.studioRobotInView, 'true', 'the desktop home view shows the robot');
+  assert.equal(h.frames.size, 1); assert.equal(h.canvas.dataset.studioLoopMode, 'continuous');
+
+  // Turn away until the robot leaves the frustum. Camera moves still draw their own frames.
+  const rooms = datasetNumber(h, 'studioRoomRenders');
+  for (let i = 0; i < 4; i++) {
+    await update(h, controller, { assistant: closed, viewCommand: { action: 'left', sequence: ++sequence } });
+    await h.flush(now += 16);
+  }
+  assert.ok(datasetNumber(h, 'studioRoomRenders') > rooms, 'each camera move redraws the room');
+  assert.equal(h.canvas.dataset.studioRobotInView, 'false', 'the robot is out of view');
+  assert.equal(h.frames.size, 0, 'an off-screen robot does not keep the loop running');
+  assert.equal(h.canvas.dataset.studioLoopMode, 'on-demand');
+  assert.equal(state.settled, false, 'the robot itself is still alive');
+  assert.equal(settles, 1, 'leaving the view settles the robot once, as suspension does');
+  const parked = renderer.renderCount;
+  for (let i = 0; i < 10; i++) await h.flush(now += 16);
+  assert.equal(renderer.renderCount, parked, 'no frames while nothing on screen moves');
+  const gazes = state.pointers.length;
+  h.event('pointermove', { x: h.rect.left + 40, y: h.rect.top + 40 }, {}, h.window);
+  assert.equal(h.frames.size, 0, 'gaze changes wait for a frame that shows the robot');
+  assert.equal(state.pointers.length, gazes + 1, 'the gaze target is still taken');
+
+  // A camera move back brings it into view: the next frame resumes its time-based idle life.
+  await update(h, controller, { assistant: closed, viewCommand: { action: 'reset', sequence: ++sequence } });
+  assert.equal(renderer.renderCount, parked + 1, 'the camera move requested its own frame');
+  assert.equal(h.canvas.dataset.studioRobotInView, 'true');
+  assert.equal(h.frames.size, 1, 'back in view, the robot keeps the loop running');
+  assert.equal(h.canvas.dataset.studioLoopMode, 'continuous');
+  for (let i = 1; i <= 3; i++) { await h.flush(now += 16); assert.equal(renderer.renderCount, parked + 1 + i); }
+
+  // And away again, both ways round.
+  for (let i = 0; i < 4; i++) {
+    await update(h, controller, { assistant: closed, viewCommand: { action: 'left', sequence: ++sequence } });
+    await h.flush(now += 16);
+  }
+  assert.equal(h.frames.size, 0); assert.equal(h.canvas.dataset.studioLoopMode, 'on-demand');
+  controller.dispose(); h.assertReleased();
+
+  // On a phone the narrow frustum loses the robot sooner (production's phone home already does).
+  // Opening the assistant frames it, so the loop runs through the transition and stays on after.
+  const phone = await movingRobot(closed, { mobile: true });
+  await update(phone.h, phone.controller, { assistant: closed, viewCommand: { action: 'left', sequence: 1 } });
+  await phone.h.flush(5016); await phone.h.flush(5032);
+  assert.equal(phone.h.canvas.dataset.studioRobotInView, 'false', 'the robot is out of the phone view');
+  assert.equal(phone.h.frames.size, 0); assert.equal(phone.h.canvas.dataset.studioLoopMode, 'on-demand');
+  const open = robotTest.input({ panelOpen: true });
+  await update(phone.h, phone.controller, { assistant: open });
+  await phone.h.flush(5100);
+  assert.equal(phone.h.canvas.dataset.studioLoopMode, 'continuous', 'the framing transition runs');
+  await phone.h.flush(5100 + LOOK.transitions.assistantMs); await phone.h.flush(5116 + LOOK.transitions.assistantMs);
+  assert.equal(phone.h.canvas.dataset.studioAssistantView, '1.000');
+  assert.equal(phone.h.canvas.dataset.studioRobotInView, 'true', 'the assistant framing shows the robot');
+  assert.equal(phone.h.frames.size, 1); assert.equal(phone.h.canvas.dataset.studioLoopMode, 'continuous');
+  phone.controller.dispose(); phone.h.assertReleased();
 });
 
 test('R7 anchors: published every rendered frame with that frame camera, withdrawn whenever the robot or scene goes away', async () => {

@@ -105,6 +105,12 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
   const lookTarget = new THREE.Vector3();
   // Loop policy: continuous only while something moves, otherwise on demand.
   let animating = false;
+  // Robot motion only keeps the loop running while the robot is inside the camera frustum.
+  // Out of view its frames would redraw the post chain over an unchanged room for nothing.
+  let robotInView = true;
+  const robotBounds = new THREE.Box3();
+  const frustum = new THREE.Frustum();
+  const viewProjection = new THREE.Matrix4();
   let loopMode: LoopMode = 'on-demand';
   let lastFrameAt = -Infinity;
   let beatPending = false;
@@ -208,9 +214,11 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
     // Values exceed +/-1 outside the canvas; the presentation clamps.
     robot.setPointer({ x: ((event.clientX - rect.left) / rect.width) * 2 - 1, y: 1 - ((event.clientY - rect.top) / rect.height) * 2 });
     // Gaze follows the pointer at the display rate, not the idle rate. A settled robot gets one
-    // frame to take the new target; advance() decides whether the loop continues.
+    // frame to take the new target; advance() decides whether the loop continues. A robot out of
+    // view keeps the new target for the next frame that shows it, and under reduced motion the
+    // gaze does not move, so neither draws a frame.
     beatPending = true;
-    if (!animating) invalidate();
+    if (!animating && robotInView && !reducedMotion) invalidate();
   }
 
   function pointerExit(event: PointerEvent) {
@@ -298,6 +306,17 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
     contact.z = anchorTray.z;
     contact.radius = shape.radius + shape.growth * hover;
     contact.strength = shape.strength * THREE.MathUtils.clamp(1 - hover / shape.fadeHeight, 0, 1);
+  }
+
+  /**
+   * Whether any part of the robot (body, tray and hologram pieces) is inside the camera frustum
+   * this frame. Bounds come from geometry boxes, so they are conservative, never too small.
+   */
+  function robotVisible(presentation: RobotPresentation) {
+    robotBounds.setFromObject(presentation.asset.root);
+    if (robotBounds.isEmpty()) return true;
+    viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    return frustum.setFromProjectionMatrix(viewProjection).intersectsBox(robotBounds);
   }
 
   function setLoopMode(mode: LoopMode) {
@@ -474,8 +493,20 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
         ready = true;
         props.onStatusChange('ready');
       }
-      // Continuous only while something moves: robot motion, or a camera or dim transition.
-      animating = robotMoving || viewMoving;
+      // Continuous only while something moves on screen: robot motion in view, or a camera or dim
+      // transition. Out of view the robot waits; camera moves request frames, and its time-based
+      // motion picks up on the first frame that shows it again.
+      const wasInView = robotInView;
+      if (robot) {
+        try { robotInView = robotVisible(robot); } catch { robotInView = true; }
+        // Leaving the view stops its time, as suspension does: it settles, and its clock
+        // resyncs on the first frame that shows it again.
+        if (wasInView && !robotInView) {
+          try { robot.settle(); } catch { robotFailed(); }
+        }
+      } else robotInView = true;
+      canvas.dataset.studioRobotInView = String(robotInView);
+      animating = (robotMoving && robotInView) || viewMoving;
       const idleOnly = LOOK.loop.idleFps > 0 && !viewMoving && now >= beatUntil;
       setLoopMode(animating ? (idleOnly ? 'idle-throttled' : 'continuous') : 'on-demand');
       schedule();

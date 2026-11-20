@@ -129,8 +129,10 @@ export function createStudio(resources: SceneResources, pilotRoot: THREE.Group |
       color: 0xffe2b0, emissive: 0xffb25e, emissiveIntensity: 2.4, roughness: 0.6,
     })),
     // Unlit emitters, also above the bloom threshold: the cool-neutral ceiling bar and the
-    // warm-led strips. Basic materials cost no lighting and keep their exact colour.
-    bar: named('ceiling bar', new THREE.MeshBasicMaterial({ color: new THREE.Color(0xeef3ff).multiplyScalar(3) })),
+    // warm-led strips. Basic materials cost no lighting and keep their exact colour. The bar is
+    // a pale blue-white with its brightest channel at 1.6 (luminance just over 1): brighter, it
+    // tone-maps to a pure white stripe; at this level it reads as cool tinted light and blooms.
+    bar: named('ceiling bar', new THREE.MeshBasicMaterial({ color: new THREE.Color(0xbfd4ff).multiplyScalar(1.6) })),
     led: named('led strip', new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffb25e).multiplyScalar(3.2) })),
     shade: named('shade', new THREE.MeshStandardMaterial({
       color: 0xf1e0bd, emissive: 0xffb866, emissiveIntensity: 0.7, roughness: 0.9,

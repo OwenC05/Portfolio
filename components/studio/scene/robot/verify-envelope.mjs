@@ -255,6 +255,50 @@ for (const card of visibleCards.cards) for (const scale of [1, CARD_LAYOUT.selec
   }
 }
 assert.ok(cardSupportRadius < 0.11755819618701935);
+
+// Pupils on their eye whites (CPU, real meshes). Outside a blink, every pupil stays entirely
+// inside its own eye white: each sampled point of the disc lies over the white's footprint and
+// in front of its surface, for the idle, thinking, presenting and no-match states across the
+// whole gaze range. The whites are domes tilted to follow the visor, so a pupil moved flat
+// across one sank behind it; the rig now carries it along the surface (EYE_DOME).
+const pupilRadius = rigModule.EYE_DOME.pupilRadius - 0.0001;
+const eyeRay = new THREE.Raycaster(), eyeDown = new THREE.Vector3(0, 0, -1), eyeFrom = new THREE.Vector3();
+const frontOf = (geometry) => {
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+  return (x, y) => { eyeRay.set(eyeFrom.set(x, y, 1), eyeDown); const hit = eyeRay.intersectObject(mesh)[0]; return hit ? hit.point.z : null; };
+};
+const eyeSurfaces = Object.fromEntries(['L', 'R'].map((side) => {
+  const white = frontOf(asset.bindings.get(`APA_eye_${side}`).geometry), disc = frontOf(asset.bindings.get(`APA_pupil_${side}`).geometry);
+  const points = [[0, 0, disc(0, 0)]];
+  for (let k = 0; k < 24; k++) for (const s of [0.99, 0.6]) {
+    const a = (k / 24) * Math.PI * 2, x = s * pupilRadius * Math.cos(a), y = s * pupilRadius * Math.sin(a);
+    points.push([x, y, disc(x, y)]);
+  }
+  assert.ok(points.every((pt) => pt[2] !== null), `pupil ${side} sampled across its disc`);
+  return [side, { white, points }];
+}));
+const pupilMargin = { L: Infinity, R: Infinity };
+for (const state of [input({ phase: 'idle', pose: 'idle' }), input({ phase: 'requesting' }), input({ count: 4 }), input({ phase: 'answered', pose: 'no-match' })]) {
+  for (const pointer of [null, ...[[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]].map(([x, y]) => ({ x, y }))]) {
+    const eyeAsset = await realAsset(), eyeP = presentationModule.createPresentation(eyeAsset);
+    eyeP.apply(state, false); if (pointer) eyeP.setPointer(pointer);
+    for (let frame = 1, now = 0; frame <= 300; frame++) {
+      now += 1000 / 60; eyeP.advance(now);
+      if (frame % 10) continue;
+      for (const side of ['L', 'R']) {
+        if (eyeAsset.bindings.get(`APA_eye_${side}`).scale.y < 1) continue; // a blink
+        const at = eyeAsset.bindings.get(`APA_pupil_${side}`).position, { white, points } = eyeSurfaces[side];
+        for (const [x, y, z] of points) {
+          const surface = white(at.x + x, at.y + y);
+          assert.ok(surface !== null, `pupil ${side} stays over its eye white (${at.x.toFixed(4)}, ${at.y.toFixed(4)})`);
+          pupilMargin[side] = Math.min(pupilMargin[side], at.z + z - surface);
+        }
+      }
+    }
+    eyeP.dispose();
+  }
+}
+assert.ok(pupilMargin.L > 0 && pupilMargin.R > 0, `pupils stay in front of their eye whites (${pupilMargin.L}, ${pupilMargin.R})`);
 const round = (value, digits = 4) => +value.toFixed(digits);
 const degrees = (value) => round(THREE.MathUtils.radToDeg(value), 2);
 const report = { candidate: profile.sha256,

@@ -1846,16 +1846,20 @@ const datasetNumber = (h, key) => Number(h.canvas.dataset[key]);
 const closeTo = (actual, expected, tolerance, message) => assert.ok(Math.abs(actual - expected) <= tolerance, `${message ?? ''} ${actual} vs ${expected}`);
 const visitorPose = (h) => ({ yaw: datasetNumber(h, 'studioYaw'), pitch: datasetNumber(h, 'studioPitch'), fov: datasetNumber(h, 'studioFov') });
 
-/** Robot attached through the real presentation, with an advance() double and a setPointer spy. */
+/**
+ * Robot attached through the real presentation, with a setPointer spy. The motion lane's robot
+ * idles while it is visible and motion is allowed, so its advance() keeps the loop running;
+ * `state.settled` is a settling stub that stands in for a robot at rest, for the checks that are
+ * about the pipeline rather than the robot's life.
+ */
 async function movingRobot(assistant, options = {}) {
-  const state = { moving: false, presentation: null, pointers: [] };
+  const state = { settled: false, presentation: null, pointers: [] };
   const loaded = await robotHarness(assistant, {
     ...options,
     onPresentation(presentation) {
       state.presentation = presentation;
       const advance = presentation.advance;
-      // The motion lane's robot never settles; this double stands in for that contract.
-      presentation.advance = (now) => advance.call(presentation, now) || state.moving;
+      presentation.advance = (now) => advance.call(presentation, now) && !state.settled;
       const setPointer = presentation.setPointer;
       presentation.setPointer = (ndc) => { state.pointers.push(ndc && { ...ndc }); setPointer.call(presentation, ndc); };
     },
@@ -1882,8 +1886,8 @@ test('R1 the room renders into the cache only when invalidated; robot frames dra
   const renderer = h.renderers[0];
   assert.equal(h.canvas.dataset.studioRenderPath, 'post');
   assert.equal(h.canvas.dataset.studioRenderFallback, '');
-  assert.equal(h.frames.size, 0, 'a settled robot renders on demand');
-  assert.equal(h.canvas.dataset.studioLoopMode, 'on-demand');
+  assert.equal(h.frames.size, 1, 'the living robot keeps the loop running while visible and motion is allowed');
+  assert.equal(h.canvas.dataset.studioLoopMode, 'continuous');
   assert.equal(renderer.camera.layers.mask, ROOM_MASK | LIVE_MASK, 'picking keeps a camera that sees both layers');
 
   // A styling change redraws the room once: room -> copy into cache -> live layer -> bloom -> grade.
@@ -1900,13 +1904,7 @@ test('R1 the room renders into the cache only when invalidated; robot frames dra
   assert.equal(h.model.scene.getObjectByName('StudioRoomComposite'), undefined, 'the composite leaves the scene after its pass');
   assert.equal(datasetNumber(h, 'studioRoomRenders'), rooms + 1);
 
-  // Continuous robot motion never touches the cache. An unchanged update schedules nothing, so a
-  // pointer move gives the settled robot its first frame.
-  state.moving = true;
-  await update(h, controller, { assistant: closed, selectedProjectId: 'copilot', viewCommand: null });
-  assert.equal(h.frames.size, 0, 'an unchanged update renders nothing');
-  h.event('pointermove', { x: h.rect.left + 10, y: h.rect.top + 10 }, {}, h.window);
-  await h.flush(5000);
+  // The robot's idle life never touches the cache: live layer and post only, every frame.
   start = renderer.passes.length;
   const frames = renderer.renderCount;
   for (let i = 1; i <= 5; i++) { await h.flush(5000 + i * 16); assert.equal(h.frames.size, 1, 'a moving robot keeps the loop running'); }
@@ -1914,6 +1912,19 @@ test('R1 the room renders into the cache only when invalidated; robot frames dra
   assert.equal(renderer.renderCount, frames + 5);
   assert.deepEqual(passKinds(renderer.passes.slice(start)), Array(5).fill(['scene:2', ...bloomPasses(), 'fullscreen']).flat());
   assert.equal(datasetNumber(h, 'studioRoomRenders'), rooms + 1, 'robot motion never redraws the room');
+
+  // At rest (the settling stub), the loop parks; an unchanged update schedules nothing and a
+  // pointer move gives the settled robot one frame.
+  state.settled = true; await h.flush(5100);
+  assert.equal(h.frames.size, 0, 'a settled robot renders on demand');
+  assert.equal(h.canvas.dataset.studioLoopMode, 'on-demand');
+  await update(h, controller, { assistant: closed, selectedProjectId: 'copilot', viewCommand: null });
+  assert.equal(h.frames.size, 0, 'an unchanged update renders nothing');
+  h.event('pointermove', { x: h.rect.left + 10, y: h.rect.top + 10 }, {}, h.window);
+  assert.equal(h.frames.size, 1);
+  state.settled = false; await h.flush(5150);
+  assert.equal(h.frames.size, 1, 'idle life resumes');
+  assert.equal(datasetNumber(h, 'studioRoomRenders'), rooms + 1);
 
   // Pose and size changes do.
   await update(h, controller, { assistant: closed, selectedProjectId: 'copilot', viewCommand: { action: 'right', sequence: 1 } });
@@ -1924,7 +1935,9 @@ test('R1 the room renders into the cache only when invalidated; robot frames dra
   assert.equal(datasetNumber(h, 'studioRoomRenders'), rooms + 4, 'a shadow refresh redraws the room');
   assert.equal(renderer.camera.layers.mask, ROOM_MASK | LIVE_MASK, 'every pass restores the camera layers');
 
-  state.moving = false; await h.flush(5300);
+  // Reduced motion parks the real robot: the loop renders on demand.
+  await update(h, controller, { assistant: closed, selectedProjectId: 'copilot', reducedMotion: true });
+  await h.flush(5300);
   assert.equal(h.frames.size, 0); assert.equal(h.canvas.dataset.studioLoopMode, 'on-demand');
   controller.dispose(); h.assertReleased();
 });
@@ -1947,7 +1960,7 @@ test('R2 programs are warmed after the first frame of the room and of the robot,
     state.presentation.asset.root.traverse((object) => { robotMaterial ??= object.material ?? null; });
     assert.ok(robotMaterial && withRobot.materials.has(robotMaterial) && !room.materials.has(robotMaterial), `${label}: the robot's materials`);
     assert.equal(renderer.target, null, 'the render target is restored');
-    state.moving = true; await update(h, controller, { assistant: robotTest.input({ panelOpen: false }) });
+    await update(h, controller, { assistant: robotTest.input({ panelOpen: false }) });
     for (let now = 6000; now < 6100; now += 16) await h.flush(now);
     assert.equal(renderer.compiles.length, 2, `${label}: not per frame`);
     controller.dispose(); h.assertReleased();
@@ -1992,8 +2005,8 @@ test('R2 unsupported or failing post passes fall back to direct rendering in the
   // A post pass failing mid-session keeps the robot and draws the frame directly.
   const failures = { post: false };
   const closed = robotTest.input({ panelOpen: false });
-  const { h, controller, state } = await movingRobot(closed, { failures });
-  state.moving = true; await update(h, controller, { assistant: closed, selectedProjectId: 'copilot' });
+  const { h, controller } = await movingRobot(closed, { failures });
+  await update(h, controller, { assistant: closed, selectedProjectId: 'copilot' });
   failures.post = true; await h.flush(5016);
   assert.equal(h.canvas.dataset.studioRenderPath, 'direct'); assert.equal(h.canvas.dataset.studioRenderFallback, 'post');
   assert.deepEqual(h.robotStatuses, ['loading', 'ready'], 'a post failure is not a robot failure');
@@ -2031,7 +2044,7 @@ test('R3 exactly one shadow light is asserted; lights reach both layers; the rob
 test('R4 opening eases yaw, pitch and FOV to the assistant framing and dims the room; closing restores the visitor pose', async () => {
   const closed = robotTest.input({ panelOpen: false });
   const open = robotTest.input({ panelOpen: true });
-  const { h, controller } = await movingRobot(closed);
+  const { h, controller, state } = await movingRobot(closed);
   const visitor = visitorPose(h);
   const eye = h.canvas.dataset.studioEye;
   assert.equal(h.canvas.dataset.studioDim, '1.000');
@@ -2053,7 +2066,13 @@ test('R4 opening eases yaw, pitch and FOV to the assistant framing and dims the 
   closeTo(head.x, assistantView.desktop.headX, 1e-6, 'desktop head x');
   closeTo(head.y, assistantView.desktop.headY, 1e-6, 'desktop head y');
   assert.equal(h.canvas.dataset.studioEye, eye);
-  await h.flush(5800); assert.equal(h.frames.size, 0, 'the settled assistant view renders on demand');
+  await h.flush(5800);
+  assert.equal(h.frames.size, 1, 'the living robot keeps idling in the assistant view');
+  assert.equal(h.canvas.dataset.studioLoopMode, 'continuous');
+  state.settled = true; await h.flush(5800);
+  assert.equal(h.frames.size, 0, 'with the robot at rest, the finished transition leaves nothing running');
+  assert.equal(h.canvas.dataset.studioLoopMode, 'on-demand');
+  state.settled = false;
 
   await update(h, controller, { assistant: closed });
   await h.flush(5800 + LOOK.transitions.assistantMs);
@@ -2068,7 +2087,7 @@ test('R4 opening eases yaw, pitch and FOV to the assistant framing and dims the 
 test('R5 framing reversal is continuous, reduced motion snaps, suspension settles and the phone framing follows resize', async () => {
   const closed = robotTest.input({ panelOpen: false });
   const open = robotTest.input({ panelOpen: true });
-  const { h, controller } = await movingRobot(closed);
+  const { h, controller, state } = await movingRobot(closed);
   const half = LOOK.transitions.assistantMs / 2;
   await update(h, controller, { assistant: open }); await h.flush(5000 + half);
   const yawMid = datasetNumber(h, 'studioYaw');
@@ -2093,7 +2112,10 @@ test('R5 framing reversal is continuous, reduced motion snaps, suspension settle
   assert.equal(h.frames.size, 0); assert.equal(h.canvas.dataset.studioLoopMode, 'suspended');
   h.document.hidden = false; h.document.dispatchEvent(new Event('visibilitychange')); await h.flush(9000);
   assert.equal(h.canvas.dataset.studioAssistantView, '1.000', 'suspension settles the transition at its end');
-  assert.equal(h.frames.size, 0);
+  assert.equal(h.frames.size, 1, 'the living robot resumes its idle loop');
+  state.settled = true; await h.flush(9000);
+  assert.equal(h.frames.size, 0, 'and the settled transition does not run again');
+  state.settled = false;
 
   h.rect.width = 390; h.window.innerWidth = 390; h.observers[0].callback([]); await h.flush(9100);
   const head = focusOnScreen(h);
@@ -2103,10 +2125,10 @@ test('R5 framing reversal is continuous, reduced motion snaps, suspension settle
   controller.dispose(); h.assertReleased();
 });
 
-test('R6 loop: continuous only while something moves; suspension stops it; optional idle throttle keeps beats at full rate', async () => {
+test('R6 loop: continuous while the living robot is visible and motion is allowed; reduced motion, a settled robot and suspension stop it; optional idle throttle keeps beats at full rate', async () => {
   const closed = robotTest.input({ panelOpen: false });
   const { h, controller, state } = await movingRobot(closed);
-  state.moving = true; await update(h, controller, { assistant: closed, selectedProjectId: 'copilot' });
+  await update(h, controller, { assistant: closed, selectedProjectId: 'copilot' });
   let now = 5000;
   for (const mode of ['hidden', 'offscreen', 'zero']) {
     await h.flush(now += 16); assert.equal(h.frames.size, 1, mode); assert.equal(h.canvas.dataset.studioLoopMode, 'continuous');
@@ -2137,22 +2159,26 @@ test('R6 loop: continuous only while something moves; suspension stops it; optio
     assert.equal(h.canvas.dataset.studioLoopMode, 'idle-throttled', 'the beat hold expires');
   } finally { LOOK.loop.idleFps = idleFps; }
 
-  state.moving = false; await h.flush(now += 16); await h.flush(now += 16);
+  // A robot at rest (the settling stub) parks the loop; a pointer change still gets one frame.
+  state.settled = true; await h.flush(now += 16); await h.flush(now += 16);
   assert.equal(h.frames.size, 0); assert.equal(h.canvas.dataset.studioLoopMode, 'on-demand');
   h.event('pointermove', { x: h.rect.left + 20, y: h.rect.top + 20 }, {}, h.window);
   assert.equal(h.frames.size, 1, 'a pointer change gives a settled robot one frame to take its new gaze target');
   await h.flush(now += 16); assert.equal(h.frames.size, 0);
+  state.settled = false;
 
-  // Reduced motion parks the idle loop; turning it off, with nothing else changing, restarts it.
-  state.moving = true;
+  // Reduced motion parks the real robot's idle loop; turning it off, with nothing else changing, restarts it.
   controller.update({ assistant: closed, selectedProjectId: 'copilot', reducedMotion: true });
-  state.moving = false; await h.flush(now += 16); await h.flush(now += 16);
-  assert.equal(h.frames.size, 0); assert.equal(h.canvas.dataset.studioLoopMode, 'on-demand');
-  state.moving = true;
+  await h.flush(now += 16); await h.flush(now += 16);
+  assert.equal(h.frames.size, 0, 'reduced motion renders on demand'); assert.equal(h.canvas.dataset.studioLoopMode, 'on-demand');
+  h.event('pointermove', { x: h.rect.left + 30, y: h.rect.top + 30 }, {}, h.window);
+  await h.flush(now += 16); await h.flush(now += 16);
+  assert.equal(h.frames.size, 0, 'a gaze change under reduced motion is one frame, not a loop');
   controller.update({ assistant: closed, selectedProjectId: 'copilot', reducedMotion: false });
   assert.equal(h.frames.size, 1, 'turning reduced motion off schedules a frame');
   await h.flush(now += 16);
   assert.equal(h.canvas.dataset.studioLoopMode, 'continuous', 'and the idle loop runs again');
+  assert.equal(h.frames.size, 1);
   controller.dispose(); h.assertReleased();
 });
 
@@ -2194,11 +2220,11 @@ test('R7 anchors: published every rendered frame with that frame camera, withdra
   const framed = check('assistant view');
   assert.ok(framed.pxPerUnit > visitor.pxPerUnit, 'the narrower assistant FOV magnifies the robot');
 
-  state.moving = true; await update(h, controller, { assistant: open, selectedProjectId: 'copilot' });
+  await update(h, controller, { assistant: open, selectedProjectId: 'copilot' });
   const idle = seen.length;
   for (const step of [1, 2, 3]) await h.flush(6000 + step * 16);
   assert.equal(seen.length - idle, 3, 'idle motion publishes every frame');
-  state.moving = false; await h.flush(6100);
+  await h.flush(6100);
 
   // Pointer: host CSS pixels -> NDC on the canvas; values pass ±1 outside it; leaving the window clears.
   h.event('pointermove', { x: h.rect.left + h.rect.width * 0.25, y: h.rect.top + h.rect.height * 0.75 }, {}, h.window);
@@ -2239,7 +2265,8 @@ test('R7 anchors: published every rendered frame with that frame camera, withdra
 
 test('R8 contact shadow: one downward raycast finds the surface; size and fade follow hover height', async () => {
   const assistant = robotTest.input({ panelOpen: false });
-  const h = harness({ assistant }); const controller = h.mount(); await h.flush();
+  let presentation = null;
+  const h = harness({ assistant, onPresentation: (value) => { presentation = value; } }); const controller = h.mount(); await h.flush();
   const surfaceY = 2.26;
   const speaker = new THREE.Mesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial());
   speaker.position.set(0.8, surfaceY, -0.2);
@@ -2247,7 +2274,9 @@ test('R8 contact shadow: one downward raycast finds the surface; size and fade f
   const asset = await robotTest.realAsset(); h.robotLoads[0].resolve(asset); await h.flush();
   const uniforms = () => h.renderers[0].passes.findLast((pass) => pass.composite).composite.material.uniforms;
   const expect = (label) => {
-    const tray = asset.bindings.get('APA_tray').getWorldPosition(new THREE.Vector3());
+    // The actual hover height is the published tray anchor's. The motion lane lifts the bob so its
+    // trough is the authored height, and the tray lags that lift, so the anchor is not the authored origin.
+    const tray = new THREE.Vector3(); presentation.readAnchors(new THREE.Vector3(), tray);
     const hover = tray.y - surfaceY;
     const { contact, contactShape } = uniforms();
     if (hover >= LOOK.contactShadow.fadeHeight) {
@@ -2286,7 +2315,7 @@ test('R9 instrumentation: per-frame info totals, render path, loop mode, dim and
   controller.dispose(); h.assertReleased();
 });
 
-test('R10 ASSISTANT_VIEW.focus stays within 5 cm of the loaded robot head anchor at rest', async () => {
+test('R10 ASSISTANT_VIEW.focus stays within 5 cm of the loaded robot head anchor at rest; opened, the real head lands at 62 %/40 % on desktop and in the upper area on phones', async () => {
   const asset = await robotTest.realAsset();
   const presentation = robotTest.presentationModule.createPresentation(asset);
   const head = new THREE.Vector3(); const tray = new THREE.Vector3();
@@ -2294,4 +2323,24 @@ test('R10 ASSISTANT_VIEW.focus stays within 5 cm of the loaded robot head anchor
   // Two world units per metre: 5 cm is 0.1 units.
   assert.ok(head.distanceTo(new THREE.Vector3(...assistantView.focus)) < 0.1, `head anchor at ${head.toArray()}`);
   presentation.dispose(); asset.dispose();
+
+  // Opened, the real robot holds its open pose (reduced motion snaps camera and robot). Its published
+  // head anchor is what the chat window and the cards are laid out against.
+  const anchorsModule = loadTs('../../../lib/studio-anchors.ts', {}, { queueMicrotask });
+  const channel = anchorsModule.createAnchorChannel();
+  const { h, controller } = await movingRobot(robotTest.input({ panelOpen: false }), { assistantAnchors: channel });
+  const share = () => { const a = channel.current(); return { x: a.head.x / a.hostWidth, y: a.head.y / a.hostHeight, visible: a.visible }; };
+  Object.assign(h.rect, { width: 1440, height: 900 }); h.window.innerWidth = 1440; h.observers[0].callback([]);
+  await update(h, controller, { assistant: robotTest.input({ panelOpen: true }), reducedMotion: true });
+  // The focus is the neutral pose; the open (attention) pose moves the head by under 1.5 % of the host.
+  const desktop = share();
+  closeTo(desktop.x, assistantView.desktop.headX, 0.015, 'desktop head x');
+  closeTo(desktop.y, assistantView.desktop.headY, 0.015, 'desktop head y');
+  assert.equal(desktop.visible, true);
+  Object.assign(h.rect, { width: 390, height: 844 }); h.window.innerWidth = 390; h.observers[0].callback([]); await h.flush(5100);
+  const phone = share();
+  closeTo(phone.x, assistantView.phone.headX, 0.015, 'phone head x');
+  assert.ok(phone.y > 0 && phone.y < 0.45, `phone head in the upper 45 %: ${phone.y}`);
+  assert.equal(phone.visible, true);
+  controller.dispose(); h.assertReleased();
 });

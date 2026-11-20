@@ -226,7 +226,7 @@ The host is an Intel i7-11800H with 16 GB of RAM, running Windows 11 and Node 24
 | 2 | 0.069 ms | 0.058 ms | 0.166 ms | 1.04 ms |
 | 3 | 0.048 ms | 0.045 ms | 0.098 ms | 0.65 ms |
 
-The budget is 0.3 ms per frame, so the mean leaves at least 4× headroom and p99 stays under the budget. A run taken while the browser tab was still rendering beside it reached a p99 of 0.31 ms. That shows host contention, and is why the numbers above were taken on a quiet machine. `verify-motion.mjs` also asserts a mean below 0.3 ms over 6,000 frames.
+The budget is 0.3 ms per frame, so the mean leaves at least 4× headroom and p99 stays under the budget. A run taken while the browser tab was still rendering beside it reached a p99 of 0.31 ms. That shows host contention, and is why the numbers above were taken on a quiet machine. `verify-motion.mjs` also times 6,000 frames. By default it asserts a mean below 1 ms, which catches gross regressions on a busy machine or in CI. With `MOTION_STRICT_BUDGET=1` it asserts the 0.3 ms budget; use that on a quiet machine.
 
 **After the envelope.** The host was not quiet this time: other agent sessions held it at about 27 % CPU. To compare like with like, the robot folder at 8a8b7d1 was benchmarked in a temporary untracked copy, interleaved with the current one:
 

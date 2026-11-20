@@ -669,3 +669,23 @@ test('phones: no card covers the robot, mittens included, and the sheet keeps it
   ]
   for (const box of before) assert.ok(parts.some((p) => L.overlaps(box, p, 0)), 'the old placement fails this test')
 })
+
+test('anchors: a reused store is written in place, and left alone when the anchors go', () => {
+  const host = { x: 0, y: 0, w: 1440, h: 900 }
+  const anchors = {
+    visible: true,
+    head: { x: 360, y: 150 },
+    tray: { x: 355, y: 225 },
+    pxPerUnit: 120,
+    hostWidth: 720,
+    hostHeight: 450,
+  }
+  const out = L.robotStore()
+  const first = L.anchorsToViewport(anchors, host, out)
+  assert.equal(first, out, 'no new object per frame')
+  assert.deepEqual(out, { head: { x: 720, y: 300 }, tray: { x: 710, y: 450 }, pxPerUnit: 240 })
+  assert.deepEqual(L.anchorsToViewport(anchors, host), out, 'the same values without a store')
+  for (const gone of [null, { ...anchors, visible: false }, { ...anchors, pxPerUnit: NaN }])
+    assert.equal(L.anchorsToViewport(gone, host, out), null)
+  assert.deepEqual(out, { head: { x: 720, y: 300 }, tray: { x: 710, y: 450 }, pxPerUnit: 240 })
+})

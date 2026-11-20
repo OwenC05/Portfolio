@@ -98,13 +98,28 @@ export function edgeMargin(view: Viewport): number {
   return view.compact ? 10 : clamp(Math.round(view.w * 0.025), 16, 40)
 }
 
+/** A writable RobotPoints, for a caller that reuses one store every frame. */
+export interface RobotStore {
+  head: { x: number; y: number }
+  tray: { x: number; y: number }
+  pxPerUnit: number
+}
+
+/** A fresh store, for `anchorsToViewport(anchors, host, out)` and copies. */
+export function robotStore(): RobotStore {
+  return { head: { x: 0, y: 0 }, tray: { x: 0, y: 0 }, pxPerUnit: 0 }
+}
+
 /**
  * Converts host-space anchors to viewport pixels. The host may not yet match
- * the size the scene last rendered at, so positions scale with it.
+ * the size the scene last rendered at, so positions scale with it. With `out`,
+ * writes into it and returns it, so a per-frame caller allocates nothing; `out`
+ * is left untouched when the result is null.
  */
 export function anchorsToViewport(
   anchors: AssistantAnchors | null,
-  host: Box
+  host: Box,
+  out: RobotStore = robotStore()
 ): RobotPoints | null {
   if (
     !anchors ||
@@ -112,28 +127,22 @@ export function anchorsToViewport(
     !(anchors.hostWidth > 0) ||
     !(anchors.hostHeight > 0) ||
     !(host.w > 0) ||
-    !(host.h > 0)
+    !(host.h > 0) ||
+    !Number.isFinite(anchors.head.x) ||
+    !Number.isFinite(anchors.head.y) ||
+    !Number.isFinite(anchors.tray.x) ||
+    !Number.isFinite(anchors.tray.y) ||
+    !Number.isFinite(anchors.pxPerUnit)
   )
     return null
-  const values = [
-    anchors.head.x,
-    anchors.head.y,
-    anchors.tray.x,
-    anchors.tray.y,
-    anchors.pxPerUnit,
-  ]
-  if (!values.every(Number.isFinite)) return null
   const sx = host.w / anchors.hostWidth
   const sy = host.h / anchors.hostHeight
-  const point = (p: Point): Point => ({
-    x: host.x + p.x * sx,
-    y: host.y + p.y * sy,
-  })
-  return {
-    head: point(anchors.head),
-    tray: point(anchors.tray),
-    pxPerUnit: anchors.pxPerUnit * sy,
-  }
+  out.head.x = host.x + anchors.head.x * sx
+  out.head.y = host.y + anchors.head.y * sy
+  out.tray.x = host.x + anchors.tray.x * sx
+  out.tray.y = host.y + anchors.tray.y * sy
+  out.pxPerUnit = anchors.pxPerUnit * sy
+  return out
 }
 
 /** On-screen distance from head to tray: the robot's scale for orbits. */

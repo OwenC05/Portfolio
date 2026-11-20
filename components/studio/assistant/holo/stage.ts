@@ -16,6 +16,7 @@ import {
   COMPACT_QUERY,
   SHORT_QUERY,
   anchorsToViewport,
+  robotStore,
   canOrbit,
   chatPlacement,
   computeLayout,
@@ -58,12 +59,6 @@ export interface HoloStageOptions {
   /** The scene host the anchors are measured against. */
   readonly host: () => HTMLElement | null
 }
-
-/**
- * The scene's controller also says whether its camera is still easing between
- * the visitor and assistant framings. Older publishers omit it.
- */
-type SceneAnchors = AssistantAnchors & { readonly settling?: boolean }
 
 interface CardMotion {
   el: HTMLElement
@@ -157,11 +152,13 @@ export function createHoloStage({
     reducedMotion: true,
     sceneReady: false,
   }
-  let anchors: SceneAnchors | null = null
+  let anchors: AssistantAnchors | null = null
   /** True once the scene has published since this stage subscribed. */
   let fresh = false
   let subscribed = false
   const mountedAt = win.performance.now()
+  // The robot this frame, written in place; it keeps the last valid anchors when they go.
+  const liveStore = robotStore()
   let lastRobot: RobotPoints | null = null
   let frame = 0
   let disposed = false
@@ -195,6 +192,8 @@ export function createHoloStage({
   let solvedMode: HoloMode = 'fallback'
   let solvedExpanded = -2
   let solvedRobot: RobotPoints | null = null
+  // A copy: the live store below changes every frame, and the bob is measured from this.
+  const solvedStore = robotStore()
   let solvedChat = false
   const solvedChatBox = { x: 0, y: 0, w: 0, h: 0 }
   const solvedSizes: number[] = []
@@ -468,7 +467,14 @@ export function createHoloStage({
     solvedView = view
     solvedMode = mode
     solvedExpanded = expanded
-    solvedRobot = robot
+    if (robot) {
+      solvedStore.head.x = robot.head.x
+      solvedStore.head.y = robot.head.y
+      solvedStore.tray.x = robot.tray.x
+      solvedStore.tray.y = robot.tray.y
+      solvedStore.pxPerUnit = robot.pxPerUnit
+    }
+    solvedRobot = robot && solvedStore
     solvedChat = !!chat
     if (chat) Object.assign(solvedChatBox, chat)
     solvedSizes.length = 0
@@ -482,7 +488,7 @@ export function createHoloStage({
     const dt = lastTime ? Math.min(0.05, (now - lastTime) / 1000) : 0
     lastTime = now
     const motion = !state.reducedMotion
-    const robot = anchorsToViewport(anchors, hostBox)
+    const robot = anchorsToViewport(anchors, hostBox, liveStore)
     if (robot) lastRobot = robot
     mode = decideMode(now, robot)
     setData('holoMode', modeDecided ? mode : 'pending')

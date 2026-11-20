@@ -2038,11 +2038,25 @@ test('R3 exactly one shadow light is asserted; lights reach both layers; the rob
   const { h, controller, asset } = await movingRobot(closed);
   asset.root.traverse((object) => assert.equal(object.layers.mask, LIVE_MASK, object.name));
   const hologram = new THREE.Group(); asset.root.add(hologram);
+  // Joined as they are added, with no per-frame walk: a shard added to a piece that was
+  // itself added later, and a subtree built before it is attached, are live at once.
+  const shard = new THREE.Mesh(); hologram.add(shard);
+  const built = new THREE.Group(); built.add(new THREE.Mesh()); hologram.add(built);
+  for (const piece of [hologram, shard, built, built.children[0]])
+    assert.equal(piece.layers.mask, LIVE_MASK, 'pieces join the live layer when added, before any frame');
   h.renderers[0].shadowMap.needsUpdate = true;
   await update(h, controller, { assistant: closed, selectedProjectId: 'copilot' });
   assert.equal(hologram.layers.mask, LIVE_MASK, 'pieces added under the robot join the live layer on their first frame');
   assert.deepEqual(h.renderers[0].shadowMasks, [ROOM_MASK, ROOM_MASK], 'a refresh with the robot attached still excludes it');
+  // A removed piece is no longer watched: what is added under it later stays as it was made.
+  built.removeFromParent(); const stray = new THREE.Mesh(); built.add(stray);
+  assert.equal(stray.layers.mask, ROOM_MASK, 'removed pieces stop being watched');
   hologram.removeFromParent(); controller.dispose(); h.assertReleased();
+  const late = new THREE.Mesh(); asset.root.add(late);
+  assert.equal(late.layers.mask, ROOM_MASK, 'releasing the robot stops the watch');
+  let listening = 0;
+  asset.root.traverse((node) => { listening += (node._listeners?.childadded?.length ?? 0) + (node._listeners?.childremoved?.length ?? 0); });
+  assert.equal(listening, 0, 'no listener is left on the robot');
 });
 
 test('R4 opening eases yaw, pitch and FOV to the assistant framing and dims the room; closing restores the visitor pose', async () => {

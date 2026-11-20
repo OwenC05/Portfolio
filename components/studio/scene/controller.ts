@@ -27,6 +27,36 @@ const DOWN = new THREE.Vector3(0, -1, 0);
 /** Why frames are being drawn, exposed as data-studio-loop-mode for scripts. */
 type LoopMode = 'on-demand' | 'continuous' | 'idle-throttled' | 'suspended';
 
+/**
+ * Puts `root` and everything ever added under it on the live layer, at the moment it is added
+ * (three.js dispatches `childadded` synchronously inside `add`), so a hologram card or shard
+ * created later is on the layer before its first frame without walking the robot every frame.
+ * Removed subtrees stop being watched, so retired cards are not kept alive. Returns the stop.
+ */
+function watchLiveLayer(root: THREE.Object3D): () => void {
+  const watched = new Set<THREE.Object3D>();
+  const onAdded = (event: { child: THREE.Object3D }) => join(event.child);
+  const onRemoved = (event: { child: THREE.Object3D }) => leave(event.child);
+  function join(object: THREE.Object3D) {
+    object.traverse((node) => {
+      node.layers.set(LIVE_LAYER);
+      if (watched.has(node)) return;
+      watched.add(node);
+      node.addEventListener('childadded', onAdded);
+      node.addEventListener('childremoved', onRemoved);
+    });
+  }
+  function leave(object: THREE.Object3D) {
+    object.traverse((node) => {
+      if (!watched.delete(node)) return;
+      node.removeEventListener('childadded', onAdded);
+      node.removeEventListener('childremoved', onRemoved);
+    });
+  }
+  join(root);
+  return () => leave(root);
+}
+
 /** Owns one canvas, one renderer and every subscription for a single mount. */
 export function createStudioController(host: HTMLDivElement, props: StudioSceneProps): StudioController {
   const document = host.ownerDocument;
@@ -90,7 +120,7 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
   const anchorTray = new THREE.Vector3();
   const anchorProbe = new THREE.Vector3();
   let anchorsLive = false;
-  // Beyond AssistantAnchors, `settling` is true while the camera eases between the visitor and
+  // `settling` (AssistantAnchors) is true while the camera eases between the visitor and
   // assistant framings, so the overlay can wait for the framing before its first placement.
   const published = { visible: false, head: { x: 0, y: 0 }, tray: { x: 0, y: 0 }, pxPerUnit: 0, hostWidth: 0, hostHeight: 0, settling: false };
   const pointerNdc = { x: 0, y: 0 };
@@ -145,7 +175,8 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
   // Soft contact shadow under the robot; the surface height is found once per attachment.
   let contactSurface: number | null = null;
   const contact: ContactShadowState = { x: 0, y: 0, z: 0, radius: 0, strength: 0 };
-  const setLiveLayer = (object: THREE.Object3D) => { object.layers.set(LIVE_LAYER); };
+  // Stops the robot's live-layer watch (watchLiveLayer); set while a robot is attached.
+  let unwatchLiveLayer: (() => void) | null = null;
 
   canvas.setAttribute('aria-hidden', 'true');
   canvas.tabIndex = -1;
@@ -271,6 +302,8 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
     robotReady = false;
     robotPendingFrame = false;
     contactSurface = null;
+    unwatchLiveLayer?.();
+    unwatchLiveLayer = null;
     if (model) delete model.assistant;
     const owned = robot;
     robot = null;
@@ -310,7 +343,7 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
         asset = null; // presentation/asset now belong to releaseRobot.
         presentation.apply(assistant!, reducedMotion, true);
         model!.scene.add(presentation.asset.root);
-        presentation.asset.root.traverse(setLiveLayer);
+        unwatchLiveLayer = watchLiveLayer(presentation.asset.root);
         model!.assistant = { activationSurfaces: presentation.asset.activationSurfaces,
           occluders: [...presentation.asset.occluders, ...presentation.cards] };
         contactSurface = findSurfaceBelow(presentation);
@@ -483,8 +516,6 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
       updateCamera();
       if (robot) {
         try {
-          // New hologram pieces under the robot join the live layer on their first frame.
-          robot.asset.root.traverse(setLiveLayer);
           robot.readAnchors(anchorHead, anchorTray);
           updateContact();
         } catch { robotFailed(); robotMoving = false; }

@@ -373,6 +373,8 @@ export interface LayoutResult {
   readonly boxes: readonly Box[]
   /** Where threads and launches start; null in the fixed layout. */
   readonly origin: Point | null
+  /** The robot's head and body, which threads route around; null when fixed. */
+  readonly avoid: Box | null
   /** Width and height cap for the expanded card. */
   readonly focus: { readonly w: number; readonly maxH: number }
 }
@@ -561,7 +563,13 @@ export function computeLayout(input: LayoutInput): LayoutResult {
   const boxes: Box[] = []
   for (let i = 0, k = 0; i < cards.length; i++)
     boxes.push(i === expanded && focusTarget ? focusTarget : placed[k++])
-  return { mode, boxes, origin: robot ? robot.tray : null, focus }
+  return {
+    mode,
+    boxes,
+    origin: robot ? robot.tray : null,
+    avoid: robot ? robotBody(robot) : null,
+    focus,
+  }
 }
 
 /** The point of `box` nearest to `from`, or null when `from` is inside it. */
@@ -590,6 +598,137 @@ export function threadCurve(from: Point, to: Point): { d: string; points: Cubic 
     d: `M${f(from.x)} ${f(from.y)}C${f(c1.x)} ${f(c1.y)} ${f(c2.x)} ${f(c2.y)} ${f(to.x)} ${f(to.y)}`,
     points: [from, c1, c2, to],
   }
+}
+
+/**
+ * How far above the tray the robot's body ends, as a share of the robot's span.
+ * Below this line threads may run along the tray rim and through the
+ * projector's light; above it they would cross the robot itself.
+ */
+export const BODY_CLEAR_ABOVE_TRAY = 0.15
+/** Clearance kept between a detouring thread and the robot's silhouette. */
+export const THREAD_PAD = 8
+
+/**
+ * The robot's head and body on screen, above the tray: the region light
+ * threads must never cross, or they draw over its face and read as cross-eyed.
+ */
+export function robotBody(robot: RobotPoints): Box {
+  const box = robotBox(robot)
+  const bottom = robot.tray.y - robotSpan(robot) * BODY_CLEAR_ABOVE_TRAY
+  return {
+    x: box.x - THREAD_PAD,
+    y: box.y,
+    w: box.w + 2 * THREAD_PAD,
+    h: Math.max(0, bottom - box.y),
+  }
+}
+
+/** True when the curve passes strictly inside `box`. */
+export function cubicCrosses(points: Cubic, box: Box, samples = 48): boolean {
+  for (let i = 0; i <= samples; i++) {
+    const p = cubicPoint(points, i / samples)
+    if (
+      p.x > box.x &&
+      p.x < box.x + box.w &&
+      p.y > box.y &&
+      p.y < box.y + box.h
+    )
+      return true
+  }
+  return false
+}
+
+export interface ThreadPath {
+  readonly d: string
+  /** One or more cubic segments, end to end, from the tray to the card. */
+  readonly segments: readonly Cubic[]
+}
+
+const round1 = (n: number) => Math.round(n * 10) / 10
+
+function pathData(segments: readonly Cubic[]): string {
+  const p = (q: Point) => `${round1(q.x)} ${round1(q.y)}`
+  return (
+    `M${p(segments[0][0])}` +
+    segments.map((s) => `C${p(s[1])} ${p(s[2])} ${p(s[3])}`).join('')
+  )
+}
+
+/**
+ * A light thread from the tray to `card`. Where the direct curve
+ * (`threadCurve`) would cross the robot's `body`, the thread instead runs out
+ * along the tray rim to the body's side, climbs past the silhouette and then
+ * meets the card. Returns null when `from` is inside the card.
+ */
+export function threadPath(
+  from: Point,
+  card: Box,
+  body: Box | null
+): ThreadPath | null {
+  const end = nearestEdgePoint(card, from)
+  if (!end) return null
+  const direct = threadCurve(from, end).points
+  if (!body || body.h <= 0 || !cubicCrosses(direct, body))
+    return { d: pathData([direct]), segments: [direct] }
+  const bottom = body.y + body.h
+  if (end.y >= bottom) {
+    // The card sits level with or below the tray rim: stay low and flat.
+    const dx = end.x - from.x
+    const flat: Cubic = [
+      from,
+      { x: from.x + dx * 0.5, y: from.y },
+      { x: end.x - dx * 0.3, y: end.y },
+      end,
+    ]
+    return { d: pathData([flat]), segments: [flat] }
+  }
+  const side = centre(card).x < body.x + body.w / 2 ? -1 : 1
+  // One pixel outside the body, so the vertical climb never grazes its edge.
+  const corner = { x: side < 0 ? body.x - 1 : body.x + body.w + 1, y: bottom }
+  const to = nearestEdgePoint(card, corner) ?? end
+  // Out along the rim, arriving at the corner heading straight up.
+  const rim: Cubic = [
+    from,
+    { x: from.x + (corner.x - from.x) * 0.55, y: from.y },
+    { x: corner.x, y: from.y },
+    corner,
+  ]
+  // Up the robot's side, then into the card. Bending inward late keeps the
+  // climb clear of the silhouette when the card overhangs the robot.
+  const rise = corner.y - to.y
+  const outward = (to.x - corner.x) * side >= 0
+  const climb: Cubic = [
+    corner,
+    { x: corner.x, y: corner.y - rise * 0.5 },
+    {
+      x: corner.x + (to.x - corner.x) * (outward ? 0.6 : 0.1),
+      y: to.y + rise * (outward ? 0.25 : 0.1),
+    },
+    to,
+  ]
+  return { d: pathData([rim, climb]), segments: [rim, climb] }
+}
+
+/** Point at `u` (0..1) along a path of cubics, weighted by rough length. */
+export function pathPoint(segments: readonly Cubic[], u: number): Point {
+  const lengths = segments.map((s) =>
+    s
+      .slice(1)
+      .reduce((sum, p, i) => sum + Math.hypot(p.x - s[i].x, p.y - s[i].y), 0)
+  )
+  const total = lengths.reduce((a, b) => a + b, 0)
+  if (!(total > 0)) return segments[0][0]
+  let left = clamp(u, 0, 1) * total
+  for (let i = 0; i < segments.length; i++) {
+    if (left <= lengths[i] || i === segments.length - 1)
+      return cubicPoint(
+        segments[i],
+        lengths[i] > 0 ? Math.min(1, left / lengths[i]) : 1
+      )
+    left -= lengths[i]
+  }
+  return segments[segments.length - 1][3]
 }
 
 /** Point at `t` (0..1) along a cubic Bézier. */

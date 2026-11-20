@@ -13,10 +13,9 @@ import {
   canOrbit,
   chatPlacement,
   computeLayout,
-  cubicPoint,
   launchDelay,
-  nearestEdgePoint,
-  threadCurve,
+  pathPoint,
+  threadPath,
   type Box,
   type HoloMode,
   type LayoutInput,
@@ -409,7 +408,7 @@ export function createHoloStage({
       }
       writeCard(card, fx, fy)
     })
-    drawThreads(now, items, layout.origin, expanded, motion)
+    drawThreads(now, items, layout.origin, layout.avoid, expanded, motion)
     if (busy || pendingMode) schedule()
   }
 
@@ -424,6 +423,7 @@ export function createHoloStage({
     now: number,
     items: CardMotion[],
     origin: { x: number; y: number } | null,
+    avoid: Box | null,
     expanded: number,
     motion: boolean
   ) {
@@ -438,9 +438,9 @@ export function createHoloStage({
           w: card.w * s,
           h: card.h * s,
         }
-        const end = nearestEdgePoint(box, origin)
-        if (end) {
-          const curve = threadCurve(origin, end)
+        // Routed around the robot's head and body, never across its face.
+        const curve = threadPath(origin, box, avoid)
+        if (curve) {
           if (curve.d !== thread.d) {
             thread.d = curve.d
             thread.glow.setAttribute('d', curve.d)
@@ -456,7 +456,7 @@ export function createHoloStage({
           thread.flow.style.opacity = p >= 1 ? '' : '0'
           if (motion && p >= 1) {
             const u = (now / 1700 + i * 0.27) % 1
-            const at = cubicPoint(curve.points, u)
+            const at = pathPoint(curve.segments, u)
             thread.spark.setAttribute('cx', at.x.toFixed(1))
             thread.spark.setAttribute('cy', at.y.toFixed(1))
             thread.spark.style.opacity = Math.sin(Math.PI * u).toFixed(3)

@@ -300,6 +300,75 @@ test('threads: from the tray to the nearest card edge, rising first; none from i
   assert.ok(mid.x < tray.x && mid.x > end.x)
 })
 
+test('threads: route around the robot, never across its head or body', () => {
+  // Card boxes measured from the integrated Ask captures: two cards above the
+  // robot, one level with the tray on each side.
+  const cases = [
+    {
+      robot: FRAMED,
+      cards: [
+        { x: 652, y: 38, w: 216, h: 212 }, // 02, above-left
+        { x: 913, y: 40, w: 215, h: 212 }, // 03, above-right
+        { x: 551, y: 345, w: 216, h: 191 }, // 01, left of the tray
+        { x: 1019, y: 328, w: 216, h: 212 }, // 04, right of the tray
+      ],
+    },
+    {
+      robot: PHONE_ROBOT,
+      cards: [
+        { x: 10, y: 10, w: 152, h: 110 },
+        { x: 228, y: 10, w: 152, h: 110 },
+      ],
+    },
+  ]
+  for (const { robot, cards } of cases) {
+    const body = L.robotBody(robot)
+    assert.ok(body.y < robot.head.y && body.y + body.h < robot.tray.y)
+    for (const card of cards) {
+      const path = L.threadPath(robot.tray, card, body)
+      assert.ok(path, 'a thread for every card outside the tray')
+      for (const segment of path.segments)
+        assert.equal(L.cubicCrosses(segment, body, 200), false, path.d)
+      assert.deepEqual(path.segments[0][0], robot.tray)
+      const end = path.segments[path.segments.length - 1][3]
+      assert.equal(L.nearestEdgePoint(card, end), null, 'ends on the card')
+      assert.deepEqual(L.pathPoint(path.segments, 0), robot.tray)
+      assert.deepEqual(L.pathPoint(path.segments, 1), end)
+    }
+  }
+  // Without a robot to avoid, the thread is the plain rising curve.
+  const card = { x: 500, y: 100, w: 200, h: 150 }
+  const plain = L.threadPath({ x: 885, y: 540 }, card, null)
+  assert.equal(plain.d, L.threadCurve({ x: 885, y: 540 }, { x: 700, y: 250 }).d)
+  // Side cards that already clear the body keep the rim-hugging curve.
+  const side = { x: 1019, y: 328, w: 216, h: 212 }
+  const sidePath = L.threadPath(FRAMED.tray, side, L.robotBody(FRAMED))
+  assert.equal(sidePath.segments.length, 1)
+  // The direct curve to a card above the robot does cross it: the router matters.
+  const above = { x: 652, y: 38, w: 216, h: 212 }
+  const direct = L.threadCurve(FRAMED.tray, L.nearestEdgePoint(above, FRAMED.tray))
+  assert.equal(L.cubicCrosses(direct.points, L.robotBody(FRAMED)), true)
+  // The layout hands the stage the region to avoid, only while orbiting.
+  const orbit = L.computeLayout({
+    view: DESKTOP,
+    mode: 'orbit',
+    robot: FRAMED,
+    chat: null,
+    cards: [CARD],
+    expanded: -1,
+  })
+  assert.deepEqual(orbit.avoid, L.robotBody(FRAMED))
+  const fixed = L.computeLayout({
+    view: DESKTOP,
+    mode: 'fallback',
+    robot: null,
+    chat: null,
+    cards: [CARD],
+    expanded: -1,
+  })
+  assert.equal(fixed.avoid, null)
+})
+
 test('launch: cards stagger by 90ms and, from the tray, start just past the shard glow peak', () => {
   assert.equal(L.LAUNCH_STAGGER_MS, 90)
   assert.deepEqual(

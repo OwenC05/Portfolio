@@ -1851,7 +1851,8 @@ const visitorPose = (h) => ({ yaw: datasetNumber(h, 'studioYaw'), pitch: dataset
 
 /**
  * Robot attached through the real presentation, with a setPointer spy. The motion lane's robot
- * idles while it is visible and motion is allowed, so its advance() keeps the loop running;
+ * idles while it is visible (inside the camera frustum; the off-screen R6 case covers the rest)
+ * and motion is allowed, so its advance() keeps the loop running;
  * `state.settled` is a settling stub that stands in for a robot at rest, for the checks that are
  * about the pipeline rather than the robot's life.
  */

@@ -34,6 +34,11 @@ export interface Viewport {
   readonly compact: boolean
   /** Space the software keyboard takes at the bottom of the viewport. */
   readonly bottomInset?: number
+  /**
+   * A short window (`isShortLayout`: at most 480 px tall and not compact). Cards never orbit:
+   * they stack as compact cards beside the robot, and the chat spans the height.
+   */
+  readonly short?: boolean
 }
 
 /** The robot's anchors in viewport pixels. */
@@ -47,7 +52,12 @@ export interface RobotPoints {
  * The same rule drives the CSS phone layout, `Viewport.compact` and the scene's camera framing.
  * It lives in lib/studio-layout.ts so the scene and the overlay can never disagree.
  */
-export { COMPACT_QUERY, isCompactLayout } from '@/lib/studio-layout'
+export {
+  COMPACT_QUERY,
+  SHORT_QUERY,
+  isCompactLayout,
+  isShortLayout,
+} from '@/lib/studio-layout'
 export const LAUNCH_STAGGER_MS = 90
 /**
  * The robot's tray shards (motion lane, `robot/cards.ts`) rise for 0.9 s from
@@ -162,6 +172,17 @@ export function chatPlacement(
   const w = Math.round(
     clamp(view.w * 0.27, 320, Math.min(420, view.w - 2 * m))
   )
+  if (view.short) {
+    // The full height, top-left, scrolling inside; the same in both modes.
+    const bottom = view.h - m - (view.bottomInset ?? 0)
+    return {
+      kind: 'window',
+      x: Math.round(clamp(view.w * 0.06, m, 96)),
+      y: m,
+      w,
+      maxH: Math.max(0, bottom - m),
+    }
+  }
   if (mode === 'orbit') {
     const y = Math.round(clamp(view.h * 0.13, m, 140))
     return {
@@ -199,7 +220,7 @@ export function canOrbit(
   robot: RobotPoints | null,
   sheetTop = view.h
 ): robot is RobotPoints {
-  if (!robot) return false
+  if (!robot || view.short) return false
   const span = robotSpan(robot)
   if (!(span >= MIN_ROBOT_SPAN)) return false
   const m = edgeMargin(view)
@@ -380,6 +401,8 @@ export interface LayoutResult {
   readonly avoid: Box | null
   /** Width and height cap for the expanded card. */
   readonly focus: { readonly w: number; readonly maxH: number }
+  /** Card width the layout chose (short windows only); null keeps the stylesheet's width. */
+  readonly cardW: number | null
 }
 
 /** The region cards may use: inside the margins and clear of the chat. */
@@ -533,7 +556,244 @@ function focusBox(
 }
 
 /** The whole overlay layout for one frame. */
+/**
+ * The robot as drawn, as boxes in units of its head-to-tray span, measured on the phone Ask
+ * capture (390 x 844, span 140 px; after-phone-ask-robot-crop). `dy` runs from the head anchor
+ * down; `half` is the half-width either side of the head-to-tray line, rounded up to the wider
+ * side because the presenting pose turns the robot slightly. The visor is a circle, so it is
+ * sliced into bands that follow its outline instead of one box that would block its corners.
+ */
+const SILHOUETTE: readonly { readonly dy: [number, number]; readonly half: number }[] = [
+  { dy: [-0.62, -0.36], half: 0.17 }, // antenna, leaning right
+  ...[-0.36, -0.27, -0.18, -0.09, 0, 0.09, 0.18, 0.27].map((top) => {
+    // Visor: radius 0.37. Each band takes the circle's width at its wider edge.
+    const near = Math.min(Math.abs(top), Math.abs(top + 0.09))
+    return {
+      dy: [top, top + 0.09] as [number, number],
+      half: Math.sqrt(Math.max(0, 0.37 * 0.37 - near * near)),
+    }
+  }),
+  { dy: [0.36, 0.49], half: 0.18 }, // collar and body
+  { dy: [0.49, 0.71], half: 0.43 }, // arms and mittens
+  { dy: [0.71, 0.88], half: 0.24 }, // body tip and the projector glow
+  { dy: [0.88, 1.14], half: 0.37 }, // tray rim
+]
+
+/** The robot's silhouette in viewport pixels, as boxes (see SILHOUETTE). */
+export function robotSilhouette(robot: RobotPoints): Box[] {
+  const span = robotSpan(robot)
+  const dir = { x: robot.tray.x - robot.head.x, y: robot.tray.y - robot.head.y }
+  return SILHOUETTE.map(({ dy, half }) => {
+    const mid = (dy[0] + dy[1]) / 2
+    const cx = robot.head.x + dir.x * mid
+    const top = robot.head.y + dir.y * dy[0]
+    const bottom = robot.head.y + dir.y * dy[1]
+    return {
+      x: cx - half * span,
+      y: Math.min(top, bottom),
+      w: 2 * half * span,
+      h: Math.abs(bottom - top),
+    }
+  })
+}
+
+/** Clearance between a phone card and the robot: covers the cards' drift (3 px and 4 px). */
+export const COMPACT_ROBOT_GAP = 8
+/** Narrowest a phone card may get before the layout lets it overlap the robot. */
+export const COMPACT_CARD_MIN_W = 100
+
+/** Widest phone card: the stylesheet's `min(9.5rem, (100vw - 34px) / 2)`. */
+function compactCardMaxW(view: Viewport) {
+  return Math.floor(Math.min(152, (view.w - 34) / 2))
+}
+
+/**
+ * Stacks one column of cards into the free spans of `[lo, hi]`, top to bottom, each group
+ * centred on `cy` where its span allows. Returns the tops, or null when they do not fit.
+ */
+function packColumn(
+  heights: number[],
+  spans: [number, number][],
+  cy: number
+): number[] | null {
+  const tops: number[] = []
+  let s = 0
+  let i = 0
+  while (i < heights.length) {
+    if (s >= spans.length) return null
+    const [lo, hi] = spans[s]
+    // As many of the remaining cards as fit in this span.
+    let total = 0
+    let j = i
+    while (j < heights.length) {
+      const next = total + (j > i ? CARD_GAP : 0) + heights[j]
+      if (next > hi - lo) break
+      total = next
+      j++
+    }
+    if (j === i) {
+      s++
+      continue
+    }
+    let y = clamp(cy - total / 2, lo, hi - total)
+    for (let k = i; k < j; k++) {
+      tops.push(y)
+      y += heights[k] + CARD_GAP
+    }
+    i = j
+    s++
+  }
+  return tops
+}
+
+/** The parts of `[lo, hi]` that no blocked interval covers, in order. */
+function freeSpans(lo: number, hi: number, blocked: [number, number][]) {
+  const spans: [number, number][] = []
+  let y = lo
+  for (const [a, b] of blocked.slice().sort((p, q) => p[0] - q[0])) {
+    if (a > y) spans.push([y, Math.min(a, hi)])
+    y = Math.max(y, b)
+    if (y >= hi) break
+  }
+  if (y < hi) spans.push([y, hi])
+  return spans.filter(([a, b]) => b > a)
+}
+
+/**
+ * Phone orbit. Cards stand in two columns, ranks alternating left and right, each column
+ * hugging the robot as closely as its silhouette allows, so none covers its head, mittens,
+ * body or tray. The sheet below keeps its height: when the columns cannot fit beside the
+ * robot at full width, every card narrows together (one --card-w) until they do, down to
+ * COMPACT_CARD_MIN_W. The expanded card takes the sheet's place and the others keep theirs.
+ */
+function compactOrbit(
+  input: LayoutInput,
+  robot: RobotPoints,
+  region: Box,
+  focus: { w: number; maxH: number }
+): LayoutResult {
+  const { view, cards, expanded } = input
+  const parts = robotSilhouette(robot)
+  const g = COMPACT_ROBOT_GAP
+  const widest = parts.reduce(
+    (edge, p) => ({ l: Math.min(edge.l, p.x), r: Math.max(edge.r, p.x + p.w) }),
+    { l: Infinity, r: -Infinity }
+  )
+  const cy = (robot.head.y + robot.tray.y) / 2
+  const columns = [0, 1].map((side) => {
+    const ranks: number[] = []
+    for (let i = side; i < cards.length; i += 2) if (i !== expanded) ranks.push(i)
+    return ranks
+  })
+  const place = (w: number, strict: boolean) => {
+    const boxes: (Box | null)[] = cards.map(() => null)
+    for (const side of [0, 1]) {
+      const ranks = columns[side]
+      if (!ranks.length) continue
+      // Hug the robot's widest part, inside the screen.
+      const x =
+        side === 0
+          ? Math.max(region.x, widest.l - g - w)
+          : Math.min(region.x + region.w - w, widest.r + g)
+      const blocked: [number, number][] = strict
+        ? parts
+            .filter((p) => p.x < x + w + g && p.x + p.w > x - g)
+            .map((p) => [p.y - g, p.y + p.h + g])
+        : []
+      const heights = ranks.map((i) => cards[i].h)
+      const spans = freeSpans(region.y, region.y + region.h, blocked)
+      let tops = packColumn(heights, spans, cy)
+      if (!tops) {
+        if (strict) return null
+        // Nothing fits: centre the column and keep it on screen.
+        tops = packColumn(heights, [[region.y, Infinity]], cy)!
+      }
+      ranks.forEach((i, k) => {
+        boxes[i] = { x, y: tops![k], w, h: cards[i].h }
+      })
+    }
+    return boxes
+  }
+  const maxW = compactCardMaxW(view)
+  let w = maxW
+  let boxes: (Box | null)[] | null = null
+  for (; w >= COMPACT_CARD_MIN_W && !boxes; w -= 2) boxes = place(w, true)
+  if (boxes) w += 2
+  else {
+    w = Math.min(maxW, COMPACT_CARD_MIN_W)
+    boxes = place(w, false)!
+  }
+  const out: Box[] = boxes.map((box, i) => box ?? { x: region.x, y: region.y, w, h: cards[i].h })
+  if (expanded >= 0 && expanded < cards.length)
+    out[expanded] = focusBox(view, region, cards[expanded], robot)
+  return {
+    mode: 'orbit',
+    boxes: out,
+    origin: robot.tray,
+    avoid: robotBody(robot),
+    focus,
+    cardW: w,
+  }
+}
+
+/** Narrowest and widest compact card in a short window. */
+export const SHORT_CARD_MIN_W = 140
+export const SHORT_CARD_MAX_W = 260
+/** Gap between stacked compact cards. */
+export const SHORT_CARD_GAP = 8
+
+/**
+ * Short windows: one column of compact cards on the roomier side of the robot (between the
+ * chat and the robot, or between the robot and the right edge), vertically centred. The
+ * expanded card keeps its place in the stack and takes the height the others leave.
+ */
+function shortLayout(input: LayoutInput): LayoutResult {
+  const { view, chat, cards, expanded, robot } = input
+  const m = edgeMargin(view)
+  const top = m
+  const bottom = view.h - m - (view.bottomInset ?? 0)
+  const left = chat ? chat.x + chat.w + CHAT_GAP : m
+  const right = view.w - m
+  // [start, end] of the free band the column may use.
+  let band: [number, number] = [left, right]
+  if (robot && robotSpan(robot) > 0) {
+    const body = robotBox(robot)
+    const before: [number, number] = [left, body.x - CARD_GAP]
+    const after: [number, number] = [body.x + body.w + CARD_GAP, right]
+    band = before[1] - before[0] >= after[1] - after[0] ? before : after
+  }
+  const room = Math.max(0, band[1] - band[0])
+  const w = Math.floor(Math.min(SHORT_CARD_MAX_W, Math.max(room, SHORT_CARD_MIN_W)))
+  // Against the outer side of the band: beside the chat, or at the right edge.
+  const x = band[0] === left ? band[0] : band[1] - w
+  const height = Math.max(0, bottom - top)
+  const n = cards.length
+  const gaps = Math.max(0, n - 1) * SHORT_CARD_GAP
+  let others = 0
+  for (let i = 0; i < n; i++) if (i !== expanded) others += cards[i].h
+  const maxH = Math.max(0, Math.floor(height - others - gaps))
+  const heights = cards.map((card, i) =>
+    i === expanded ? Math.min(card.h, maxH) : card.h
+  )
+  const total = heights.reduce((sum, h) => sum + h, 0) + gaps
+  let y = top + Math.max(0, (height - total) / 2)
+  const boxes: Box[] = heights.map((h) => {
+    const box = { x, y, w, h }
+    y += h + SHORT_CARD_GAP
+    return box
+  })
+  return {
+    mode: 'fallback',
+    boxes,
+    origin: null,
+    avoid: null,
+    focus: { w, maxH: Math.max(0, maxH) },
+    cardW: w,
+  }
+}
+
 export function computeLayout(input: LayoutInput): LayoutResult {
+  if (input.view.short) return shortLayout(input)
   const { view, chat, cards, expanded } = input
   const robot =
     input.mode === 'orbit' && input.robot !== null ? input.robot : null
@@ -547,6 +807,8 @@ export function computeLayout(input: LayoutInput): LayoutResult {
   const slotCards = cards.map((card, i) =>
     i === expanded ? collapsedSize : card
   )
+  if (robot && view.compact)
+    return compactOrbit(input, robot, region, focus)
   const targets = robot
     ? orbitTargets(view, slotCards, robot)
     : fallbackTargets(view, slotCards, region)
@@ -572,6 +834,7 @@ export function computeLayout(input: LayoutInput): LayoutResult {
     origin: robot ? robot.tray : null,
     avoid: robot ? robotBody(robot) : null,
     focus,
+    cardW: null,
   }
 }
 

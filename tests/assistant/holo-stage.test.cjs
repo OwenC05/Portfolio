@@ -68,6 +68,7 @@ function setup({
   w = 1440,
   h = 900,
   compact = false,
+  short = false,
   cards = 0,
   card = CARD,
 } = {}) {
@@ -90,7 +91,10 @@ function setup({
       frames.delete(id)
     },
     matchMedia(media) {
-      const query = target({ media, matches: compact })
+      const query = target({
+        media,
+        matches: media === L.SHORT_QUERY ? short : compact,
+      })
       queries.push(query)
       return query
     },
@@ -501,9 +505,13 @@ test('stage: disposal leaves no listener, observer, subscription or frame behind
   s.publish(FRAMED)
   const holo = s.mount()
   assert.ok(s.win.listenerCount > 0 && s.visualViewport.listenerCount > 0)
-  assert.equal(s.queries.length, 1)
-  assert.equal(s.queries[0].media, L.COMPACT_QUERY)
-  assert.equal(s.queries[0].listenerCount, 1)
+  assert.deepEqual(
+    s.queries.map((q) => [q.media, q.listenerCount]),
+    [
+      [L.COMPACT_QUERY, 1],
+      [L.SHORT_QUERY, 1],
+    ]
+  )
   assert.equal(s.observers.length, 1)
   assert.equal(s.observers[0].targets.size, 4, 'host, chat and both cards')
   assert.equal(s.frames.size, 1)
@@ -511,7 +519,10 @@ test('stage: disposal leaves no listener, observer, subscription or frame behind
   holo.dispose()
   assert.equal(s.win.listenerCount, 0)
   assert.equal(s.visualViewport.listenerCount, 0)
-  assert.equal(s.queries[0].listenerCount, 0)
+  assert.deepEqual(
+    s.queries.map((q) => q.listenerCount),
+    [0, 0]
+  )
   assert.equal(s.observers[0].disconnected, true)
   assert.equal(s.frames.size, 0, 'the queued frame is cancelled')
   s.publish(FRAMED)
@@ -525,5 +536,38 @@ test('stage: a compact viewport uses the bottom sheet, sized from the viewport',
   assert.equal(s.stage.dataset.holoCompact, 'true')
   assert.equal(s.vars['--chat-x'], undefined, 'the sheet is placed by CSS')
   assert.equal(s.vars['--chat-max-h'], `${Math.round(844 * L.PHONE_SHEET_RATIO)}px`)
+  holo.dispose()
+})
+
+test('stage: a short window stacks compact cards clear of the robot, at once, with no orbit', () => {
+  // 844 x 390, a landscape phone: not compact, so the desktop framing; the robot's
+  // head at 62% and 40% of the window, as the desktop framing puts it.
+  const robot = { head: { x: 523, y: 156 }, tray: { x: 520, y: 234 }, pxPerUnit: 130 }
+  const s = setup({ w: 844, h: 390, short: true, cards: 4, card: { w: 192, h: 46 } })
+  s.publish(robot, { settling: true })
+  const holo = s.mount()
+  assert.equal(s.stage.dataset.holoShort, 'true')
+  assert.equal(s.stage.dataset.holoMode, 'fallback', 'no wait for the framing, and no orbit')
+  const view = { w: 844, h: 390, compact: false, short: true, bottomInset: 0 }
+  const placement = L.chatPlacement(view, 'fallback', s.chatHeight)
+  assert.equal(s.vars['--chat-y'], `${placement.y}px`)
+  assert.equal(s.vars['--chat-max-h'], `${placement.maxH}px`)
+  const layout = L.computeLayout({
+    view,
+    mode: 'fallback',
+    robot,
+    chat: { x: placement.x, y: placement.y, w: placement.w, h: Math.min(s.chatHeight, placement.maxH) },
+    cards: Array.from({ length: 4 }, () => ({ w: 192, h: 46 })),
+    expanded: -1,
+  })
+  assert.equal(s.vars['--card-w'], `${layout.cardW}px`, 'the column sets the card width')
+  s.runTo(4000)
+  s.cardEls.forEach((el, i) => {
+    const at = translate(el)
+    // Centred on its box (the fake card keeps its own width; the browser applies --card-w).
+    const box = layout.boxes[i]
+    assert.ok(Math.abs(at.x + 96 - (box.x + box.w / 2)) < 0.5, `card ${i} x`)
+    assert.ok(Math.abs(at.y + 23 - (box.y + box.h / 2)) < 0.5, `card ${i} y`)
+  })
   holo.dispose()
 })

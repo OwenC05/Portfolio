@@ -369,6 +369,8 @@ test('threads: route around the robot, never across its head or body', () => {
   assert.equal(fixed.avoid, null)
 })
 
+const escape = (text) => text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')
+
 test('compact layout: one rule for the scene, the overlay and the stylesheet', () => {
   const rule = createLoader()(path.join(root, 'lib/studio-layout.ts'))
   // The query is built from the constants, and the layout module re-exports the same rule.
@@ -382,9 +384,35 @@ test('compact layout: one rule for the scene, the overlay and the stylesheet', (
   const queries = [...css.matchAll(/@media ([^{]+?)\s*\{/g)].map((m) => m[1])
   assert.ok(queries.includes(rule.COMPACT_QUERY), 'the phone block mirrors COMPACT_QUERY')
   assert.deepEqual(
-    queries.filter((q) => /max-width|aspect-ratio|pointer/.test(q)),
-    [rule.COMPACT_QUERY]
+    queries.filter((q) => /max-width|max-height|aspect-ratio|pointer/.test(q)),
+    [rule.COMPACT_QUERY, rule.NOT_COMPACT_WIDTH_QUERY, rule.SHORT_QUERY],
+    'the phone block, then the short block, and no other layout switch'
   )
+  // The short block is the height query nested inside the not-compact-width query.
+  assert.match(
+    css,
+    new RegExp(
+      `@media ${escape(rule.NOT_COMPACT_WIDTH_QUERY)} \\{\\s*@media ${escape(rule.SHORT_QUERY)} \\{`
+    ),
+    'the short block nests its height query inside the width negation'
+  )
+  assert.equal(rule.SHORT_QUERY, `(max-height: ${rule.SHORT_MAX_HEIGHT}px)`)
+  assert.equal(rule.NOT_COMPACT_WIDTH_QUERY, `not all and (max-width: ${rule.COMPACT_MAX_WIDTH}px)`)
+  // Evaluate both blocks as a browser would, over a grid of sizes including fractional ones:
+  // the short block applies exactly when isShortLayout says so, and never with the phone block.
+  const phoneBlock = (w, h) => w <= rule.COMPACT_MAX_WIDTH || w / h <= 0.9
+  const shortBlock = (w, h) => !(w <= rule.COMPACT_MAX_WIDTH) && h <= rule.SHORT_MAX_HEIGHT
+  for (let w = 300; w <= 1600; w += 7.25)
+    for (let h = 200; h <= 1000; h += 6.5) {
+      assert.equal(rule.isCompactLayout(w, h), phoneBlock(w, h), `compact ${w}x${h}`)
+      assert.equal(rule.isShortLayout(w, h), shortBlock(w, h), `short ${w}x${h}`)
+      assert.ok(!(phoneBlock(w, h) && shortBlock(w, h)), `one block at ${w}x${h}`)
+    }
+  for (const [w, h, short] of [
+    [844, 390, true], [932, 430, true], [667, 375, true], [640, 375, false],
+    [641, 480, true], [641, 481, false], [1440, 900, false], [390, 844, false],
+  ])
+    assert.equal(rule.isShortLayout(w, h), short, `short ${w}x${h}`)
   // The windows the integration review measured, plus the boundaries (inclusive, like the CSS).
   const cases = [
     [390, 844, true], // phone portrait
@@ -536,4 +564,108 @@ test('stylesheet: 44px targets, cyan focus rings, the phone sheet and reduced mo
   assert.match(reduced, /\.chat::after,\s*\.card::after \{\s*animation: none;/)
   assert.match(reduced, /\.threadFlow \{\s*display: none;/)
   assert.match(reduced, /\.progressBeam \{[^}]*animation: none;/)
+})
+
+// Robots as the desktop framing places them in a short window: head at 62% and 40% of the
+// window, and a head-to-tray span of a fifth of its height (180 px at 900 px tall).
+function shortRobot(w, h) {
+  const k = h / 900
+  const head = { x: Math.round(w * 0.62), y: Math.round(h * 0.4) }
+  return { head, tray: { x: head.x - 8 * k, y: head.y + 180 * k }, pxPerUnit: 300 * k }
+}
+
+test('short windows: compact cards stack beside the robot, clear of it, the chat and each other', () => {
+  const rule = createLoader()(path.join(root, 'lib/studio-layout.ts'))
+  for (const [w, h] of [
+    [844, 390],
+    [932, 430],
+    [667, 375],
+  ]) {
+    assert.equal(rule.isShortLayout(w, h), true, `${w}x${h} is short`)
+    assert.equal(rule.isCompactLayout(w, h), false, `${w}x${h} keeps the desktop framing`)
+    const view = { w, h, compact: false, short: true, bottomInset: 0 }
+    const robot = shortRobot(w, h)
+    const screen = { x: 0, y: 0, w, h }
+    assert.equal(L.canOrbit(view, robot, h), false, 'cards never orbit')
+    for (const mode of ['orbit', 'fallback']) {
+      // The chat spans the height and scrolls inside; a tall thread is clipped to maxH.
+      const p = L.chatPlacement(view, mode, 2000)
+      assert.equal(p.kind, 'window')
+      const m = L.edgeMargin(view)
+      assert.deepEqual([p.y, p.maxH], [m, h - 2 * m])
+      const chat = { x: p.x, y: p.y, w: p.w, h: p.maxH }
+      assert.ok(inside(chat, screen), `${w}x${h}: the chat fits`)
+      const keepOut = [L.robotBox(robot), ...L.robotSilhouette(robot)]
+      for (const part of keepOut)
+        assert.equal(L.overlaps(chat, part, -0.5), false, `${w}x${h}: the chat clears the robot`)
+      for (const expanded of [-1, 0, 3]) {
+        const cards = [0, 1, 2, 3].map((i) => ({ w: 192, h: i === expanded ? 600 : 40 }))
+        const result = L.computeLayout({ view, mode, robot, chat, cards, expanded })
+        const label = `${w}x${h} ${mode} expanded ${expanded}`
+        assert.equal(result.mode, 'fallback', label)
+        assert.ok(result.cardW >= L.SHORT_CARD_MIN_W && result.cardW <= L.SHORT_CARD_MAX_W, label)
+        assertNoOverlaps(result.boxes, label, L.SHORT_CARD_GAP)
+        for (const box of result.boxes) {
+          assert.equal(box.w, result.cardW, label)
+          assert.ok(inside(box, screen), `${label}: inside the window`)
+          assert.equal(L.overlaps(box, chat, -0.5), false, `${label}: clear of the chat`)
+          for (const part of keepOut)
+            assert.equal(L.overlaps(box, part, -0.5), false, `${label}: clear of the robot`)
+        }
+        if (expanded >= 0) {
+          // The open card takes the height the others leave, and no more.
+          const open = result.boxes[expanded]
+          assert.equal(open.h, result.focus.maxH, label)
+          assert.equal(result.focus.w, result.cardW, label)
+        }
+      }
+    }
+  }
+})
+
+// The phone Ask capture (390 x 844): head and tray anchors as drawn, 140 px apart.
+const PHONE_ASK = { head: { x: 193, y: 170 }, tray: { x: 193, y: 310 }, pxPerUnit: 150 }
+
+test('phones: no card covers the robot, mittens included, and the sheet keeps its height', () => {
+  // The silhouette covers what the capture shows: the mittens span x 145-251 and
+  // y 238-267, the visor x 143-243 and y 120-215, the tray rim x 153-244 down to y 328.
+  const parts = L.robotSilhouette(PHONE_ASK)
+  const covered = (x, y) => parts.some((p) => x >= p.x && x <= p.x + p.w && y >= p.y && y <= p.y + p.h)
+  for (const [x, y] of [
+    [145, 252], [251, 252], [198, 238], [198, 267], // mittens
+    [143, 170], [243, 170], [193, 120], [193, 215], // visor
+    [153, 312], [244, 312], [193, 328], // tray rim
+  ])
+    assert.ok(covered(x, y), `the silhouette covers (${x}, ${y})`)
+  const sheet = L.chatPlacement(PHONE, 'orbit', 420)
+  assert.deepEqual(sheet, { kind: 'sheet', maxH: Math.round(844 * L.PHONE_SHEET_RATIO) })
+  const chat = { x: 10, y: 844 - 10 - 420, w: 370, h: 420 }
+  // Card heights before and after the compact phone face (excerpt hidden): both fit.
+  for (const h of [78, 127]) {
+    for (const expanded of [-1, 2]) {
+      const cards = [0, 1, 2, 3].map((i) => ({ w: 152, h: i === expanded ? 368 : h }))
+      const result = L.computeLayout({ view: PHONE, mode: 'orbit', robot: PHONE_ASK, chat, cards, expanded })
+      const label = `cards ${h} px, expanded ${expanded}`
+      assert.equal(result.mode, 'orbit', label)
+      assert.ok(result.cardW >= L.COMPACT_CARD_MIN_W && result.cardW <= 152, label)
+      const others = result.boxes.filter((_, i) => i !== expanded)
+      assertNoOverlaps(others, label, L.CARD_GAP)
+      for (const box of others) {
+        assert.ok(box.x >= 10 - 0.5 && box.x + box.w <= 380 + 0.5, `${label}: on screen`)
+        assert.ok(box.y >= 10 - 0.5 && box.y + box.h <= chat.y - L.CARD_GAP + 0.5, `${label}: above the sheet`)
+        for (const part of parts)
+          assert.equal(L.overlaps(box, part, L.COMPACT_ROBOT_GAP - 0.5), false, `${label}: clear of the robot`)
+      }
+      // Ranks alternate: 01 and 03 on the left of the robot, 02 and 04 on the right.
+      for (const [i, box] of result.boxes.entries())
+        if (i !== expanded)
+          assert.equal(box.x + box.w / 2 < PHONE_ASK.head.x, i % 2 === 0, `${label}: card ${i + 1} side`)
+    }
+  }
+  // Before this fix, card 03 covered the left mitten and card 04 the right one.
+  const before = [
+    { x: 7, y: 258, w: 151, h: 127 },
+    { x: 233, y: 263, w: 152, h: 127 },
+  ]
+  for (const box of before) assert.ok(parts.some((p) => L.overlaps(box, p, 0)), 'the old placement fails this test')
 })

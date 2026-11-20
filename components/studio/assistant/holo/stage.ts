@@ -14,11 +14,13 @@
 import type { AnchorChannel, AssistantAnchors } from '@/lib/studio-anchors'
 import {
   COMPACT_QUERY,
+  SHORT_QUERY,
   anchorsToViewport,
   canOrbit,
   chatPlacement,
   computeLayout,
   isCompactLayout,
+  isShortLayout,
   launchDelay,
   pathPoint,
   threadPath,
@@ -204,6 +206,8 @@ export function createHoloStage({
 
   const compactQuery =
     typeof win.matchMedia === 'function' ? win.matchMedia(COMPACT_QUERY) : null
+  const shortQuery =
+    typeof win.matchMedia === 'function' ? win.matchMedia(SHORT_QUERY) : null
 
   function setVar(name: string, value: string) {
     if (written.get(name) === value) return
@@ -260,24 +264,32 @@ export function createHoloStage({
     const bottomInset = vv
       ? Math.max(0, Math.round(win.innerHeight - vv.height - vv.offsetTop))
       : 0
+    const compact = compactQuery
+      ? compactQuery.matches
+      : isCompactLayout(win.innerWidth, win.innerHeight)
     const next: Viewport = {
       w: win.innerWidth,
       h: win.innerHeight,
-      compact: compactQuery
-        ? compactQuery.matches
-        : isCompactLayout(win.innerWidth, win.innerHeight),
+      compact,
       bottomInset,
+      short:
+        !compact &&
+        (shortQuery
+          ? shortQuery.matches
+          : isShortLayout(win.innerWidth, win.innerHeight)),
     }
     // Keep the same object while nothing changed, so cached placements hold.
     if (
       next.w !== view.w ||
       next.h !== view.h ||
       next.compact !== view.compact ||
-      next.bottomInset !== view.bottomInset
+      next.bottomInset !== view.bottomInset ||
+      next.short !== view.short
     )
       view = next
     setPx('--kb-inset', bottomInset)
     setData('holoCompact', String(view.compact))
+    setData('holoShort', String(!!view.short))
     const hostEl = host()
     if (hostEl) {
       const rect = hostEl.getBoundingClientRect()
@@ -371,7 +383,8 @@ export function createHoloStage({
    * camera arrives.
    */
   function awaitingFraming(now: number) {
-    if (!state.sceneReady || !anchors) return false
+    // A short window never orbits and places the chat the same way in both modes.
+    if (!state.sceneReady || !anchors || view.short) return false
     if (now - mountedAt >= SETTLE_MAX_MS) return false
     return !fresh || anchors.settling === true
   }
@@ -517,12 +530,20 @@ export function createHoloStage({
         expanded = i
         break
       }
-    const orbitRobot = mode === 'orbit' ? (robot ?? lastRobot) : null
+    // Orbit lays out around the robot; a short window stacks the cards clear of it.
+    const orbitRobot =
+      mode === 'orbit' || view.short ? (robot ?? lastRobot) : null
     // Layout is pure: reuse it while its inputs hold still, and follow the robot's bob
     // by translation rather than solving again.
     const layout = layoutStale(orbitRobot, chat, expanded)
       ? solve(orbitRobot, chat, expanded)
       : lastLayout!
+    if (layout.cardW !== null) setPx('--card-w', layout.cardW)
+    else if (writtenPx.has('--card-w')) {
+      writtenPx.delete('--card-w')
+      written.delete('--card-w')
+      stage.style.removeProperty('--card-w')
+    }
     setPx('--focus-w', layout.focus.w)
     setPx('--focus-max-h', layout.focus.maxH)
 
@@ -532,8 +553,9 @@ export function createHoloStage({
       const card = items[i]
       const box = layout.boxes[i]
       if (!box) continue
-      // The expanded card holds still; the others follow the robot.
-      const follow = i === expanded ? 0 : 1
+      // The expanded card holds still; the others follow the robot (but not in a short
+      // window's stack, which only keeps clear of it).
+      const follow = i === expanded || view.short ? 0 : 1
       const tx = box.x + box.w / 2 + shift.x * follow
       const ty = box.y + box.h / 2 + shift.y * follow
       if (Number.isNaN(card.x)) {
@@ -695,6 +717,7 @@ export function createHoloStage({
   win.visualViewport?.addEventListener('resize', onResize)
   win.visualViewport?.addEventListener('scroll', onResize)
   compactQuery?.addEventListener?.('change', onResize)
+  shortQuery?.addEventListener?.('change', onResize)
   const unsubscribe =
     channel?.subscribe((next) => {
       anchors = next
@@ -735,6 +758,7 @@ export function createHoloStage({
       win.visualViewport?.removeEventListener('resize', onResize)
       win.visualViewport?.removeEventListener('scroll', onResize)
       compactQuery?.removeEventListener?.('change', onResize)
+      shortQuery?.removeEventListener?.('change', onResize)
     },
   }
 }

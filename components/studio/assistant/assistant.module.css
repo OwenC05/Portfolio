@@ -881,31 +881,99 @@
     border-radius: 18px;
   }
 
+  /* Phone cards stand beside the robot (holo/layout.ts compactOrbit), so they are short:
+     the number beside the lead line, then the smaller line. The excerpt stays in the
+     document for assistive technology and shows in full once the card opens. */
   .cardFace {
-    gap: 0.2rem;
-    padding: 0.65rem 0.75rem 0.75rem;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    column-gap: 0.5rem;
+    row-gap: 0.2rem;
+    padding: 0.55rem 0.65rem 0.6rem;
   }
 
   .numeral {
-    font-size: 1.5rem;
+    font-size: 1.375rem;
   }
 
   .cardTitle {
-    font-size: 0.875rem;
+    font-size: 0.8125rem;
+    overflow-wrap: anywhere;
   }
 
-  .card:not([data-expanded='true']) .cardHeading {
-    display: none;
+  .cardHeading {
+    grid-column: 1 / -1;
+    font-size: 0.625rem;
+    letter-spacing: 0.06em;
   }
 
   .excerpt {
-    font-size: 0.75rem;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
+    grid-column: 1 / -1;
+  }
+
+  .card:not([data-expanded='true']) .excerpt {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
   }
 
   .stage:not([data-holo-live='true']) .cards {
     inset: auto 10px auto 10px;
+  }
+}
+
+/* ---------- Short windows (a landscape phone): compact cards in a column ---------- */
+
+/* Mirrors isShortLayout in lib/studio-layout.ts: at most 480px tall and not compact. The outer
+   query negates only the width half of the compact rule, which is exact at these heights (see
+   NOT_COMPACT_WIDTH_QUERY); a test fails if this drifts. The stage stacks the cards beside the
+   robot and sets --card-w; the chat spans the height and scrolls inside. */
+@media not all and (max-width: 640px) {
+  @media (max-height: 480px) {
+    .stage {
+      --card-w: 12rem;
+    }
+
+    .cardFace {
+      grid-template-columns: auto minmax(0, 1fr);
+      align-items: center;
+      column-gap: 0.6rem;
+      row-gap: 0.2rem;
+      padding: 0.45rem 0.75rem;
+    }
+
+    .numeral {
+      font-size: 1.25rem;
+    }
+
+    .cardTitle {
+      font-size: 0.875rem;
+      -webkit-line-clamp: 1;
+      line-clamp: 1;
+    }
+
+    .cardHeading,
+    .excerpt {
+      grid-column: 1 / -1;
+    }
+
+    /* Collapsed cards show the number and the lead line, which is distinct within the set
+       (card-labels.ts). The rest stays in the document for assistive technology, and the
+       expanded card shows its smaller line and passage. */
+    .card:not([data-expanded='true']) .cardHeading,
+    .card:not([data-expanded='true']) .excerpt {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
+    }
   }
 }
 

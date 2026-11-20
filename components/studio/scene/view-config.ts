@@ -27,9 +27,9 @@ export const STUDIO_VIEW: StudioViewConfiguration = {
  * Opening and closing ease over LOOK.transitions.assistantMs (render/look.ts).
  */
 export const ASSISTANT_VIEW: AssistantViewConfiguration = {
-  // Visor centre of the apprentice at rest (robot/load-robot.ts placement, neutral pose);
-  // verify-controller.mjs checks it stays within 5 cm of the loaded robot's head anchor.
-  focus: [0.80, 3.01, -0.21],
+  // Visor centre of the apprentice at rest: the head anchor the living robot publishes in its
+  // neutral pose (robot/motion/rig.ts). verify-controller.mjs checks it stays within 5 cm.
+  focus: [0.748, 2.981, -0.082],
   desktop: { headX: 0.62, headY: 0.40, fov: 40 },
   phone: { headX: 0.5, headY: 0.22, fov: 48 },
 };

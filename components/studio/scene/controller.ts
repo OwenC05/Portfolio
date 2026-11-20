@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { PROJECT_IDS, type ProjectId, type StudioSceneProps } from '@/lib/studio-contract';
+import { isCompactLayout } from '@/lib/studio-layout';
 import { createStudio } from './build-studio';
 import { SceneResources } from './resources';
 import type { SceneActivation, StudioModel, StudioPilotAsset } from './types';
@@ -408,7 +409,9 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
         height = rect.height;
         // Keep loading until the host has an actual visible render area.
         if (width <= 0 || height <= 0) { zeroSized = true; suspend(); withdrawAnchors(); return; }
-        mobile = window.innerWidth <= 640 || width / height < 0.9;
+        // One rule with the hologram overlay and its stylesheet (lib/studio-layout.ts), on the
+        // viewport the media query sees; the host stands in where no viewport height is known.
+        mobile = isCompactLayout(window.innerWidth, window.innerHeight > 0 ? window.innerHeight : height);
         layoutFov = mobile ? STUDIO_VIEW.mobileFov : STUDIO_VIEW.desktopFov;
         const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
         renderer.setPixelRatio(dpr);

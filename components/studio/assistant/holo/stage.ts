@@ -13,6 +13,7 @@ import {
   canOrbit,
   chatPlacement,
   computeLayout,
+  isCompactLayout,
   launchDelay,
   pathPoint,
   threadPath,
@@ -195,7 +196,7 @@ export function createHoloStage({
       h: win.innerHeight,
       compact: compactQuery
         ? compactQuery.matches
-        : win.innerWidth <= 640,
+        : isCompactLayout(win.innerWidth, win.innerHeight),
       bottomInset,
     }
     setVar('--kb-inset', `${bottomInset}px`)

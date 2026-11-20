@@ -27,6 +27,7 @@ function loadTs(path, modules, globals = {}) {
 }
 
 const contract = loadTs('../../../lib/studio-contract.ts', {});
+const layoutRule = loadTs('../../../lib/studio-layout.ts', {});
 const picking = loadTs('./picking.ts', { three: THREE, '@/lib/studio-contract': contract });
 // Deliberately synthetic mechanics fixture, not production art/framing values.
 const fixtureView = {
@@ -275,6 +276,7 @@ function harness(options = {}) {
   const controllerModules = {
     three: { ...THREE, WebGLRenderer: Renderer },
     '@/lib/studio-contract': contract,
+    '@/lib/studio-layout': layoutRule,
     './build-studio': { createStudio },
     './resources': resourceModule,
     './view-config': { STUDIO_VIEW: view, ASSISTANT_VIEW: options.assistantView ?? assistantView },

@@ -369,6 +369,39 @@ test('threads: route around the robot, never across its head or body', () => {
   assert.equal(fixed.avoid, null)
 })
 
+test('compact layout: one rule for the scene, the overlay and the stylesheet', () => {
+  const rule = createLoader()(path.join(root, 'lib/studio-layout.ts'))
+  // The query is built from the constants, and the layout module re-exports the same rule.
+  assert.equal(
+    rule.COMPACT_QUERY,
+    `(max-width: ${rule.COMPACT_MAX_WIDTH}px), (max-aspect-ratio: ${rule.COMPACT_MAX_ASPECT.width}/${rule.COMPACT_MAX_ASPECT.height})`
+  )
+  assert.equal(L.COMPACT_QUERY, rule.COMPACT_QUERY)
+  // The stylesheet's phone block uses exactly that query, and only it: no other compact
+  // switch (such as a coarse pointer) changes the layout.
+  const queries = [...css.matchAll(/@media ([^{]+?)\s*\{/g)].map((m) => m[1])
+  assert.ok(queries.includes(rule.COMPACT_QUERY), 'the phone block mirrors COMPACT_QUERY')
+  assert.deepEqual(
+    queries.filter((q) => /max-width|aspect-ratio|pointer/.test(q)),
+    [rule.COMPACT_QUERY]
+  )
+  // The windows the integration review measured, plus the boundaries (inclusive, like the CSS).
+  const cases = [
+    [390, 844, true], // phone portrait
+    [1440, 900, false], // desktop
+    [720, 900, true], // half-screen laptop: portrait, so phone framing and the bottom sheet
+    [1180, 820, false], // landscape tablet: desktop framing and the floating window, touch or not
+    [844, 390, false], // landscape phone: wide, so the desktop layout
+    [640, 2000, true],
+    [641, 300, false],
+    [900, 1000, true], // exactly 9/10
+    [901, 1000, false],
+    [1000, 0, false], // unknown height: width alone decides
+  ]
+  for (const [w, h, compact] of cases)
+    assert.equal(rule.isCompactLayout(w, h), compact, `${w}x${h}`)
+})
+
 test('launch: cards stagger by 90ms and, from the tray, start just past the shard glow peak', () => {
   assert.equal(L.LAUNCH_STAGGER_MS, 90)
   assert.deepEqual(

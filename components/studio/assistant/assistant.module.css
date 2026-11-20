@@ -823,7 +823,8 @@
 
 /* ---------- Phones: chat as a bottom sheet, smaller fanned cards ---------- */
 
-@media (max-width: 640px), (pointer: coarse) {
+/* Mirrors COMPACT_QUERY in lib/studio-layout.ts exactly; a test fails if they drift. */
+@media (max-width: 640px), (max-aspect-ratio: 9/10) {
   .stage {
     /* Two columns fit inside the 10px margins with a 14px gap, even at 320px. */
     --card-w: min(9.5rem, calc((100vw - 34px) / 2));

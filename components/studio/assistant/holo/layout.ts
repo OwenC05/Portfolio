@@ -30,7 +30,7 @@ export type HoloMode = 'orbit' | 'fallback'
 export interface Viewport {
   readonly w: number
   readonly h: number
-  /** Phone layout: 640 px wide or less, or a coarse pointer. */
+  /** Phone layout: `isCompactLayout` (640 px wide or less, or portrait or near-square). */
   readonly compact: boolean
   /** Space the software keyboard takes at the bottom of the viewport. */
   readonly bottomInset?: number
@@ -43,8 +43,11 @@ export interface RobotPoints {
   readonly pxPerUnit: number
 }
 
-/** The same query drives the CSS phone layout and `Viewport.compact`. */
-export const COMPACT_QUERY = '(max-width: 640px), (pointer: coarse)'
+/**
+ * The same rule drives the CSS phone layout, `Viewport.compact` and the scene's camera framing.
+ * It lives in lib/studio-layout.ts so the scene and the overlay can never disagree.
+ */
+export { COMPACT_QUERY, isCompactLayout } from '@/lib/studio-layout'
 export const LAUNCH_STAGGER_MS = 90
 /**
  * The robot's tray shards (motion lane, `robot/cards.ts`) rise for 0.9 s from

@@ -184,11 +184,12 @@ function checkBindingBoxes() {
 
 function observe() {
   asset.root.updateMatrixWorld(true);
-  checkBindingBoxes();
   const box = new THREE.Box3();
   for (const mesh of [...asset.occluders, ...p.cards.filter((card) => card.visible), projector]) {
+    mesh.geometry.computeBoundingBox();
     box.union(mesh.geometry.boundingBox.clone().applyMatrix4(mesh.matrixWorld));
   }
+  checkBindingBoxes();
   assert.ok(world.containsBox(box), 'implemented trajectory must remain inside the continuous enclosure');
   assert.ok(worldExact.containsBox(box), 'implemented trajectory must remain inside the exact-per-level enclosure');
   assert.ok(OLD_PROVED.containsBox(box), 'sampled motion must remain inside the old proved box');

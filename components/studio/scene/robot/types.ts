@@ -15,7 +15,11 @@ export interface RobotPresentation {
   apply(input: StudioAssistantInput, reducedMotion: boolean, settle?: boolean): void;
   settle(): void;
   advance(now: number): boolean;
-  /** PROTOTYPE: the motion clock in seconds, so the glow can breathe on the idle beat. */
+  /**
+   * Elapsed motion seconds shared by the head float and the glow. Paused renders and
+   * reduced motion hold this phase. After settle() the first frame only resyncs the
+   * timestamp; an uninterrupted loop counts at most 0.1 s across a stalled frame.
+   */
   readonly time: number;
   /** Pointer in normalised device coordinates (-1..1) for the robot's gaze; null returns to idle gaze. */
   setPointer(ndc: { readonly x: number; readonly y: number } | null): void;

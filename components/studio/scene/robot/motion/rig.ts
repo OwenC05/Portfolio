@@ -99,10 +99,13 @@ export const SYNC = {
   openShare: 0.4,
 } as const;
 
-/** PROTOTYPE switches, read from the address bar: ?motion=current and ?ring=1 restore the shipped behaviour. */
-export function protoFlags() {
-  const query = new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search);
-  return { sync: query.get('motion') !== 'current', ringless: query.get('ring') !== '1' };
+/**
+ * The round 2 choices, fixed: the shared-beat idle and no ring. This no longer reads the address
+ * bar, so the rig loads in the verifiers' sandbox. The motion lane removes this function and the
+ * branches it guards; until then it stays so the look module keeps compiling.
+ */
+export function protoFlags(): { sync: boolean; ringless: boolean } {
+  return { sync: true, ringless: true };
 }
 
 const POSE_SPRING = [10, 0.78] as const;

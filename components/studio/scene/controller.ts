@@ -8,6 +8,7 @@ import type { RobotAsset, RobotPresentation } from './robot/types';
 import { loadStudioPilot } from './load-pilot';
 import { ASSISTANT_VIEW, STUDIO_VIEW } from './view-config';
 import { pickScene } from './picking';
+import { createRobotProto, readProtoOptions, type RobotProto } from './robot/proto-look';
 import { ALL_LAYERS_MASK, LIVE_LAYER, ROOM_LAYER, createRenderPipeline, probePostSupport, type ContactShadowState, type RenderPipeline } from './render/pipeline';
 import { LOOK } from './render/look';
 import { easeInOut, forwardFor, solveFraming } from './render/framing';
@@ -81,6 +82,7 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
   let robotAbort: AbortController | null = null;
   let robotGeneration = 0;
   let robotReady = false;
+  let proto: RobotProto | null = null; // scratch prototype
   let robotPendingFrame = false;
   /** The attachment (null: the room alone) whose materials were last warmed; undefined: none yet. */
   let warmedFor: RobotPresentation | null | undefined;
@@ -156,6 +158,19 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
   let mixTo = viewMix;
   let mixStarted: number | null = null;
   let mixDuration = 0;
+  // PROTOTYPE (project sheets): a selected monitor can be framed the way the assistant is. The
+  // sheet direction arrives on window.__protoSheet (set by StudioExperience); see protoFrameProject().
+  /** `shift` is a lens shift: the share of the window height the picture slides up by. */
+  type ProtoPose = { yaw: number; pitch: number; fov: number; shift: number };
+  let protoPose: ProtoPose | null = null;
+  let protoPoseFrom: ProtoPose | null = null;
+  let protoPoseTo: ProtoPose | null = null;
+  let protoPoseStarted: number | null = null;
+  let protoDim = 1;
+  let appliedShift = 0;
+  const protoPoint = new THREE.Vector3();
+  const protoSize = new THREE.Vector3();
+  const PROTO_TURN_MS = 650;
   let appliedYaw = NaN;
   let appliedPitch = NaN;
   const forward = new THREE.Vector3();
@@ -304,6 +319,8 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
     contactSurface = null;
     unwatchLiveLayer?.();
     unwatchLiveLayer = null;
+    proto?.dispose();
+    proto = null;
     if (model) delete model.assistant;
     const owned = robot;
     robot = null;
@@ -344,6 +361,7 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
         presentation.apply(assistant!, reducedMotion, true);
         model!.scene.add(presentation.asset.root);
         unwatchLiveLayer = watchLiveLayer(presentation.asset.root);
+        proto = createRobotProto(presentation.asset, model!.scene, LIVE_LAYER, readProtoOptions(window!.location.search));
         model!.assistant = { activationSurfaces: presentation.asset.activationSurfaces,
           occluders: [...presentation.asset.occluders, ...presentation.cards] };
         contactSurface = findSurfaceBelow(presentation);
@@ -403,6 +421,7 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
 
   /** Suspension stops time: transitions jump to their end state, like the robot's settle(). */
   function settleView() {
+    if (protoPoseTo) { protoPose = protoPoseTo; protoPoseFrom = protoPoseTo = null; protoPoseStarted = null; updateCamera(); }
     if (viewMix === mixTo) return;
     viewMix = mixFrom = mixTo;
     mixStarted = null;
@@ -437,12 +456,88 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
 
   /** Advances the framing transition; returns true while it still moves. */
   function advanceView(now: number) {
-    if (viewMix === mixTo) return false;
-    if (!Number.isFinite(now) || mixDuration <= 0) { viewMix = mixTo; return false; }
+    const turning = protoAdvancePose(now);
+    if (viewMix === mixTo) return turning;
+    if (!Number.isFinite(now) || mixDuration <= 0) { viewMix = mixTo; return turning; }
     mixStarted ??= now;
     const progress = THREE.MathUtils.clamp((now - mixStarted) / mixDuration, 0, 1);
     viewMix = progress >= 1 ? mixTo : mixFrom + (mixTo - mixFrom) * progress;
-    return viewMix !== mixTo;
+    return viewMix !== mixTo || turning;
+  }
+
+  /** PROTOTYPE: eases the framed pose from one monitor to the next; true while it moves. */
+  function protoAdvancePose(now: number) {
+    if (!protoPoseFrom || !protoPoseTo) return false;
+    protoPoseStarted ??= now;
+    const t = Number.isFinite(now) ? THREE.MathUtils.clamp((now - protoPoseStarted) / PROTO_TURN_MS, 0, 1) : 1;
+    const e = easeInOut(t);
+    protoPose = {
+      yaw: THREE.MathUtils.lerp(protoPoseFrom.yaw, protoPoseTo.yaw, e),
+      pitch: THREE.MathUtils.lerp(protoPoseFrom.pitch, protoPoseTo.pitch, e),
+      fov: THREE.MathUtils.lerp(protoPoseFrom.fov, protoPoseTo.fov, e),
+      shift: THREE.MathUtils.lerp(protoPoseFrom.shift, protoPoseTo.shift, e),
+    };
+    if (t >= 1) { protoPose = protoPoseTo; protoPoseFrom = protoPoseTo = null; protoPoseStarted = null; }
+    return true;
+  }
+
+  /**
+   * PROTOTYPE: frames the selected monitor for the current sheet direction, or hands the view
+   * back to the visitor. "rail" holds the monitor in the part of the room the reading rail leaves
+   * open (above the sheet on a phone); "screen" brings it to the centre, where the sheet grows.
+   */
+  function protoFrameProject() {
+    if (disposed || !window || !model || assistant?.panelOpen) return;
+    const variant = (window as unknown as { __protoSheet?: string }).__protoSheet;
+    const snap = reducedMotion || !home || !ready || suspended();
+    const target = selected ? model.targets.find((item) => item.id === selected) : undefined;
+    const framing = variant === 'rail' || variant === 'screen';
+    if (!target || !framing || width <= 0 || height <= 0) {
+      if (protoPose && mixTo === 1) setViewTarget(false, snap);
+      return;
+    }
+    target.surface.getWorldPosition(protoPoint);
+    target.surface.getWorldScale(protoSize);
+    const distance = Math.hypot(
+      protoPoint.x - STUDIO_VIEW.eye[0],
+      protoPoint.y - STUDIO_VIEW.eye[1],
+      protoPoint.z - STUDIO_VIEW.eye[2],
+    );
+    // The widest view that still holds the screen inside a share of the window: `shareX` of its
+    // width and `shareY` of its height. Works for wide and tall screens and for any window.
+    const fit = (shareX: number, shareY: number, min: number, max: number) => {
+      const half = Math.max(
+        protoSize.x / (2 * distance * camera.aspect * shareX),
+        protoSize.y / (2 * distance * shareY),
+      );
+      return Math.min(max, Math.max(min, THREE.MathUtils.radToDeg(2 * Math.atan(half))));
+    };
+    let spec: { x: number; y: number; fov: number; shift: number; dim: number };
+    if (variant === 'screen') {
+      // The panel covers the room; the camera only leans in behind it.
+      spec = { x: 0, y: 0.02, fov: mobile ? 46 : 34, shift: 0, dim: 0.5 };
+    } else if (window.matchMedia('(max-width: 47.99rem), (max-aspect-ratio: 4/5)').matches) {
+      // The sheet takes the lower 72% of the window. The camera looks straight at the screen and
+      // the lens shifts the picture up into the strip above, so the screen keeps its true shape;
+      // a tall screen starts just under the top edge and runs on behind the sheet.
+      const fov = fit(0.74, 0.34, 40, 74);
+      const tall = protoSize.y / (2 * distance * Math.tan(THREE.MathUtils.degToRad(fov / 2)));
+      spec = { x: 0, y: 0, fov, shift: 0.5 - (0.04 + tall / 2), dim: 1 };
+    } else {
+      // The rail is min(36rem, 44vw) wide; the screen sits in the middle of what is left.
+      const rail = Math.min(576, 0.44 * width) / width;
+      spec = { x: -rail, y: 0.05, fov: fit(0.75 * (1 - rail), 0.46, 30, 58), shift: 0, dim: 0.9 };
+    }
+    const solved = solveFraming(STUDIO_VIEW.eye, [protoPoint.x, protoPoint.y, protoPoint.z], spec.fov, camera.aspect, spec.x, spec.y);
+    if (!solved) return;
+    const next: ProtoPose = { yaw: solved.yaw, pitch: solved.pitch, fov: spec.fov, shift: spec.shift };
+    const framed = protoPose !== null && mixTo === 1;
+    protoDim = spec.dim;
+    if (framed && !snap) { protoPoseFrom = protoPose; protoPoseTo = next; protoPoseStarted = null; }
+    else { protoPose = next; protoPoseFrom = protoPoseTo = null; protoPoseStarted = null; }
+    if (framed) updateCamera(); else setViewTarget(true, snap);
+    roomDirty = true;
+    invalidate();
   }
 
   /** Assistant framing for the current layout and aspect, solved once per size. */
@@ -458,7 +553,7 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
   }
 
   function roomDim() {
-    return 1 + (LOOK.dim - 1) * easeInOut(viewMix);
+    return 1 + ((protoPose ? protoDim : LOOK.dim) - 1) * easeInOut(viewMix);
   }
 
   function invalidate(resize = false) {
@@ -472,6 +567,8 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
   function render(now: number) {
     frame = null;
     if (disposed || !renderer || !pipeline || !model || !window || document.hidden || !inView) return;
+    // PROTOTYPE: a capture script may hold the clock (window.__protoNow, ms) to step the scene frame by frame.
+    { const held = (window as unknown as { __protoNow?: number }).__protoNow; if (typeof held === 'number') now = held; }
     try {
       if (sizeDirty) {
         const rect = host.getBoundingClientRect();
@@ -491,6 +588,7 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
         camera.updateProjectionMatrix();
         assistantPose = null;
         roomDirty = true;
+        if (home && protoPose && mixTo === 1) protoFrameProject();
         if (!home) {
           home = { ...(mobile ? STUDIO_VIEW.mobileHome : STUDIO_VIEW.desktopHome) };
           yaw = home.yaw;
@@ -518,6 +616,7 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
         try {
           robot.readAnchors(anchorHead, anchorTray);
           updateContact();
+          proto?.update(now, anchorHead, anchorTray, camera, Boolean(assistant?.attentionRequested) && !assistant?.panelOpen, reducedMotion, robot.time);
         } catch { robotFailed(); robotMoving = false; }
       }
       if (renderer.shadowMap.needsUpdate) roomDirty = true;
@@ -565,6 +664,8 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
       if (!ready) {
         ready = true;
         props.onStatusChange('ready');
+        // PROTOTYPE: a project opened from the address bar is framed once the room exists.
+        if (selected && !protoPose) protoFrameProject();
       }
       // Continuous only while something moves on screen: robot motion in view, or a camera or dim
       // transition. Out of view the robot waits; camera moves request frames, and its time-based
@@ -619,10 +720,20 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
     let effectivePitch = pitch;
     let fov = layoutFov;
     if (blend > 0) {
-      const view = assistantView();
+      const view = protoPose ?? assistantView();
       effectiveYaw = THREE.MathUtils.lerp(yaw, view.yaw, blend);
       effectivePitch = THREE.MathUtils.lerp(pitch, view.pitch, blend);
       fov = THREE.MathUtils.lerp(layoutFov, view.fov, blend);
+    }
+    // PROTOTYPE: a lens shift slides the picture up without tilting the camera, so a screen held
+    // above a phone's sheet keeps its true shape. setViewOffset also takes the camera's aspect
+    // from the full size it is given, so it gets the real window size.
+    const shift = blend > 0 && protoPose ? protoPose.shift * blend : 0;
+    if (shift !== appliedShift) {
+      appliedShift = shift;
+      if (shift !== 0 && width > 0 && height > 0) camera.setViewOffset(width, height, 0, shift * height, width, height);
+      else camera.clearViewOffset();
+      roomDirty = true;
     }
     if (camera.fov !== fov) {
       camera.fov = fov;
@@ -839,6 +950,8 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
       else if (assistant && !previousAssistant) startRobot();
       // Opening frames the robot and dims the room; closing returns to the visitor's own pose.
       const open = Boolean(assistant?.panelOpen);
+      // PROTOTYPE: Ask takes the framing over from a project sheet.
+      if (open && protoPose) { protoPose = protoPoseFrom = protoPoseTo = null; protoPoseStarted = null; }
       if (open !== Boolean(previousAssistant?.panelOpen)) setViewTarget(open, reducedMotion || !home || !ready || suspended());
       else if (reducedMotion && viewMix !== mixTo) setViewTarget(open, true);
       const presentationChanged = assistant?.snapshot !== previousAssistant?.snapshot || assistant?.panelOpen !== previousAssistant?.panelOpen
@@ -857,6 +970,7 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
       if (selected !== state.selectedProjectId) {
         selected = state.selectedProjectId;
         styleTargets();
+        protoFrameProject();
       }
     },
     dispose,
@@ -866,6 +980,8 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
     props.onStatusChange('loading');
     if (!window) throw new Error('No browser window');
     listen(canvas, 'webglcontextlost', fail);
+    // PROTOTYPE: the sheet switcher re-frames the open project when the direction changes.
+    listen(window, 'proto-sheet', () => protoFrameProject());
     // The post chain antialiases in its own targets; the canvas keeps MSAA only for the direct path.
     const antialias = !probePostSupport(document);
     renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias, powerPreference: 'high-performance' });

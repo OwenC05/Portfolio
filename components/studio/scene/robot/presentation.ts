@@ -123,6 +123,7 @@ export function createPresentation(asset: RobotAsset, options: PresentationOptio
       // Values exceed +/-1 outside the canvas; clamp to the visible frame.
       rig.setPointer(Math.max(-1, Math.min(1, ndc.x)), Math.max(-1, Math.min(1, ndc.y)), true);
     },
+    get time() { return rig.time; },
     readAnchors(headOut, trayOut) {
       rig.readAnchors(headOut, trayOut);
     },

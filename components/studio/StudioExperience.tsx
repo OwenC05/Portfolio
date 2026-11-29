@@ -30,6 +30,11 @@ import {
 } from '@/lib/studio-contract'
 import ProjectEvidence from './ProjectEvidence'
 import AssistantEntry from './assistant/AssistantEntry'
+import ProtoRobotTag from './ProtoRobotTag'
+import ProtoProjectSheet, {
+  isSheetVariant,
+  type SheetVariant,
+} from './ProtoProjectSheet'
 import StudioAssistantPanel from './assistant/StudioAssistantPanel'
 
 type PanelTarget =
@@ -94,6 +99,20 @@ export default function StudioExperience({
   const [reducedMotion, setReducedMotion] = useState(true)
   const [viewCommand, setViewCommand] = useState<StudioViewCommand | null>(null)
   const [projectsOpen, setProjectsOpen] = useState(false)
+  // SCRATCH PROTOTYPE: which project sheet direction opens (?sheet=rail|screen|page|current).
+  const [sheet, setSheet] = useState<SheetVariant>('current')
+  const [sheetSwitcher, setSheetSwitcher] = useState(false)
+  useEffect(() => {
+    const query = new URLSearchParams(window.location.search)
+    const asked = query.get('sheet')
+    setSheet(isSheetVariant(asked) ? asked : 'rail')
+    setSheetSwitcher(query.get('switcher') !== '0')
+  }, [])
+  useEffect(() => {
+    // The scene frames the selected monitor for the direction in use (scene/controller.ts).
+    ;(window as unknown as { __protoSheet?: string }).__protoSheet = sheet
+    window.dispatchEvent(new Event('proto-sheet'))
+  }, [sheet])
   // One channel for the mount: the scene publishes the robot's screen anchors
   // and Ask's glass windows follow them.
   const [anchorChannel] = useState(createAnchorChannel)
@@ -516,9 +535,21 @@ export default function StudioExperience({
       dialogVariant={assistantVariant ? 'assistant' : 'project'}
       assistantOpen={askOpen}
       sceneViewportRef={sceneViewportRef}
+      sheetVariant={sheet}
+      sheetSwitcher={sheetSwitcher}
+      onSheetVariant={setSheet}
       assistantEntry={
         enhanced ? (
           <AssistantEntry onOpen={openAssistant} buttonRef={askEntryRef} />
+        ) : undefined
+      }
+      robotTag={
+        enhanced ? (
+          <ProtoRobotTag
+            anchors={anchorChannel}
+            onOpen={openAssistant}
+            onHoverChange={setRobotHovered}
+          />
         ) : undefined
       }
       assistantContent={
@@ -539,7 +570,16 @@ export default function StudioExperience({
         ) : null
       }
       projectContent={
-        enhanced && project ? (
+        enhanced && project && sheet !== 'current' ? (
+          <ProtoProjectSheet
+            variant={sheet}
+            project={project}
+            index={projectIndex}
+            projects={studioProjects}
+            onClose={closePanel}
+            reducedMotion={reducedMotion}
+          />
+        ) : enhanced && project ? (
           <ProjectEvidence
             project={project}
             index={projectIndex}

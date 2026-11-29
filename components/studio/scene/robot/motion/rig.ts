@@ -45,7 +45,7 @@ export const MOTION = {
  */
 export const ENVELOPE = {
   rotation: {
-    APA_root: deg(10.5), APA_head: deg(34), APA_body: 0, APA_tray: deg(18),
+    APA_root: deg(10.5), APA_head: deg(34), APA_body: deg(9), APA_tray: deg(18),
     APA_pupil_L: 0, APA_pupil_R: 0, APA_lid_lower_L: deg(19), APA_lid_lower_R: deg(19),
     APA_mitten_L: deg(47), APA_mitten_R: deg(64), APA_bookmark_ribbon: deg(20),
   } as Readonly<Record<string, number>>,
@@ -59,8 +59,10 @@ export const ENVELOPE = {
     // z: pupils come forward as they ride the eye white's dome (EYE_DOME).
     APA_pupil_L: [[0.0095, 0.0065, 0.006], [0.0095, 0.0095, 0.006]],
     APA_pupil_R: [[0.0095, 0.0065, 0.006], [0.0095, 0.0095, 0.006]],
-    APA_mitten_L: [[0, 0.003, 0], [0, 0.003, 0]],
-    APA_mitten_R: [[0, 0.003, 0], [0, 0.003, 0]],
+    // PROTOTYPE: room for the body and hands to float on their own (see SYNC). The neck gap is 0.0186.
+    APA_body: [[0, 0.03, 0], [0, 0.012, 0]],
+    APA_mitten_L: [[0, 0.03, 0], [0, 0.03, 0]],
+    APA_mitten_R: [[0, 0.03, 0], [0, 0.03, 0]],
     APA_tray: [[0, 0.0045, 0], [0, 0.0125, 0]],
   } as Readonly<Record<string, readonly [readonly number[], readonly number[]]>>,
   /** Further room for spring overshoot between authored poses, as a share of each axis's span. */
@@ -69,6 +71,39 @@ export const ENVELOPE = {
 
 /** The ribbon flutters about the top of its post (APA_bookmark_ribbon local units). */
 export const RIBBON_PIVOT: readonly [number, number, number] = [0.0277, 0.0951, -0.0012];
+
+/**
+ * PROTOTYPE (direction round 2): one shared beat. Every idle term runs on `beat` or on its
+ * double, and each part runs a little behind the one above it: the head leads, the body
+ * follows, the hands trail the body and the ribbon comes last. The shipped idle moved the
+ * robot as one block on eight unrelated periods. ?motion=current restores it for comparison.
+ */
+export const SYNC = {
+  /** Seconds per float. The slow turn, head tilt and body swing take two beats. */
+  beat: 3.5,
+  /** Float height per part, as a share of MOTION.bobWorld. */
+  headShare: 1, bodyShare: 0.85, handShare: 1.15,
+  /** How far behind the head each part runs, in radians of the beat; the hands differ by twice the stagger. */
+  bodyLag: 0.55, handLag: 1.15, handStagger: 0.12, ribbonLag: 1.7,
+  turn: deg(3.5), headRoll: deg(2.2), headNod: deg(1.2),
+  bodyRoll: deg(4), bodyRollLag: 0.5, bodyPitch: deg(2.5),
+  /** The body rides this far below its authored height while it floats, so the neck never closes (robot-local units). */
+  neck: 0.004,
+  handSplay: deg(5), handSplayBias: 0.35, handSwing: deg(4),
+  ribbonSwing: deg(6),
+  /** Follow-through after a hop, bow or pose change: [omega rad/s, damping ratio]. */
+  bodyFollow: [9, 0.5], handFollow: [6.5, 0.42],
+  /** How far a part may trail [below, above] its idle path, robot-local units. */
+  bodyTrail: [0.014, 0.005], handTrail: [0.014, 0.012],
+  /** While Ask is open the parts keep this share of their own motion, so the answer cards hold still. */
+  openShare: 0.4,
+} as const;
+
+/** PROTOTYPE switches, read from the address bar: ?motion=current and ?ring=1 restore the shipped behaviour. */
+export function protoFlags() {
+  const query = new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search);
+  return { sync: query.get('motion') !== 'current', ringless: query.get('ring') !== '1' };
+}
 
 const POSE_SPRING = [10, 0.78] as const;
 const FACE_SPRING = [16, 0.85] as const;
@@ -201,6 +236,11 @@ export function createRig(asset: RobotAsset, owner: CardsOwner, names: readonly 
   const pupilX = new Spring(30, 0.82), pupilY = new Spring(30, 0.82);
   const lagY = new Spring(5.5, 0.55), lagRoll = new Spring(5, 0.6), lagYaw = new Spring(5, 0.6);
   const ribbonSpring = new Spring(10, 0.22);
+  // PROTOTYPE (see SYNC): follow-through springs, the calm level while Ask is open, and the tray's rest pose.
+  const { sync, ringless } = protoFlags();
+  const followBody = new Spring(SYNC.bodyFollow[0], SYNC.bodyFollow[1]), followHand = new Spring(SYNC.handFollow[0], SYNC.handFollow[1]);
+  const calm = new Spring(4, 1);
+  const restTray = moving[TRAY].position.clone(), restTrayTurn = moving[TRAY].quaternion.clone();
   const shardAge = [Infinity, Infinity, Infinity, Infinity];
   const selection = [0, 1, 2, 3].map(() => new Spring(20, 1));
   const slots: Slot[] = [0, 1, 2, 3].map(() => ({ steps: null, start: 0, index: 0, gain: 1 }));
@@ -210,7 +250,7 @@ export function createRig(asset: RobotAsset, owner: CardsOwner, names: readonly 
 
   // Per-frame scalars live on one object: V8 updates double fields in place, where
   // closure variables would box a new heap number on every write.
-  const m = { time: 0, spin: 0, pointerX: 0, pointerY: 0, pointerActive: false, bobY: 0, swayRoll: 0, swayYaw: 0, rootY: 0, lastHeadMotion: 0, lastLift: 0 };
+  const m = { time: 0, spin: 0, pointerX: 0, pointerY: 0, pointerActive: false, bobY: 0, swayRoll: 0, swayYaw: 0, rootY: 0, lastHeadMotion: 0, lastLift: 0, kick: 0 };
   let camera: THREE.Camera | null = null;
   let disposed = false;
   // Scratch, reused every frame.
@@ -290,6 +330,10 @@ export function createRig(asset: RobotAsset, owner: CardsOwner, names: readonly 
     const blink = L > 0 ? Math.min(Math.max(blinks.sample(t), 0), 1) * Math.min(L * 4, 1) : 0;
     const c = channel;
     const bow = c[CHANNEL.bow].value, shrug = c[CHANNEL.shrug].value;
+    // PROTOTYPE: the shared beat. `own` is how much each part moves by itself: nothing in the
+    // shipped idle, and less while Ask is open.
+    const phi = (TAU * t) / SYNC.beat, slow = 0.5 * phi;
+    const own = sync ? L * (1 - (1 - SYNC.openShare) * calm.value) : 0;
 
     const root = moving[ROOT];
     root.position.copy(position[ROOT].value); root.position.y += m.rootY;
@@ -298,10 +342,10 @@ export function createRig(asset: RobotAsset, owner: CardsOwner, names: readonly 
     const w = think.value, glancePitch = c[CHANNEL.glancePitch].value;
     const headYaw = gazeYaw.value + c[CHANNEL.glanceYaw].value + MOTION.shake * c[CHANNEL.shake].value + MOTION.thinkYaw * w;
     const headDown = -gazePitch.value + c[CHANNEL.nod].value + MOTION.glancePitch * glancePitch + MOTION.bowHead * bow - MOTION.thinkPitch * w;
-    const headRoll = tilt.value + 0.05 * shrug;
+    const headRoll = tilt.value + 0.05 * shrug + own * SYNC.headRoll * Math.sin(slow);
     const head = moving[HEAD];
     head.position.copy(position[HEAD].value);
-    rotate(head, rotation[HEAD].value, headDown, headYaw, headRoll, 'YXZ');
+    rotate(head, rotation[HEAD].value, headDown - own * SYNC.headNod * Math.sin(phi - 0.3), headYaw, headRoll, 'YXZ');
 
     const px = pupilX.value, py = pupilY.value;
     const pupilOffsetY = py >= 0 ? py * MOTION.pupilUp : py * MOTION.pupilDown;
@@ -323,26 +367,42 @@ export function createRig(asset: RobotAsset, owner: CardsOwner, names: readonly 
     eyeL.scale.set(1 + 0.05 * blink, squash, 1); eyeR.scale.set(1 + 0.05 * blink, squash, 1);
 
     const body = moving[BODY];
-    body.position.copy(position[BODY].value); body.quaternion.copy(rotation[BODY].value);
+    // PROTOTYPE: the body floats a little behind the head and swings under it like a pendant.
+    // Offsets are relative to the root, which carries the head's float.
+    const headFloat = bob * SYNC.headShare * (1 + Math.sin(phi)), bodyFloat = bob * SYNC.bodyShare * (1 + Math.sin(phi - SYNC.bodyLag));
+    body.position.copy(position[BODY].value);
+    body.position.y += own * (bodyFloat - headFloat - SYNC.neck)
+      + (sync ? softRange(followBody.value - m.kick, -SYNC.bodyTrail[0], -KNEE * SYNC.bodyTrail[0], KNEE * SYNC.bodyTrail[1], SYNC.bodyTrail[1]) : 0);
+    rotate(body, rotation[BODY].value, own * SYNC.bodyPitch * Math.cos(phi - SYNC.bodyLag), 0, own * SYNC.bodyRoll * Math.sin(slow - SYNC.bodyRollLag), 'XYZ');
 
     const splay = c[CHANNEL.mittens].value + MOTION.shrugSplay * shrug;
-    const driftL = L * MOTION.mittenSplay * Math.sin((TAU * t) / 4.3), driftR = L * MOTION.mittenSplay * Math.sin((TAU * t) / 4.9 + 1.7);
-    const swingL = L * MOTION.mittenSwing * Math.sin((TAU * t) / 5.1 + 0.4), swingR = L * MOTION.mittenSwing * Math.sin((TAU * t) / 5.7 + 2.3);
+    // PROTOTYPE: the hands trail the body on the same beat, a touch apart from each other. They
+    // open as they arrive at the top and tuck as they sink; their swing follows their speed.
+    const handL = phi - SYNC.handLag - SYNC.handStagger, handR = phi - SYNC.handLag + SYNC.handStagger;
+    const handTrail = sync ? softRange(followHand.value - followBody.value, -SYNC.handTrail[0], -KNEE * SYNC.handTrail[0], KNEE * SYNC.handTrail[1], SYNC.handTrail[1]) : 0;
+    const driftL = sync ? own * SYNC.handSplay * (SYNC.handSplayBias + Math.sin(handL - 0.6)) : L * MOTION.mittenSplay * Math.sin((TAU * t) / 4.3);
+    const driftR = sync ? own * SYNC.handSplay * (SYNC.handSplayBias + Math.sin(handR - 0.6)) : L * MOTION.mittenSplay * Math.sin((TAU * t) / 4.9 + 1.7);
+    const swingL = sync ? own * SYNC.handSwing * Math.cos(handL) : L * MOTION.mittenSwing * Math.sin((TAU * t) / 5.1 + 0.4);
+    const swingR = sync ? own * SYNC.handSwing * Math.cos(handR) : L * MOTION.mittenSwing * Math.sin((TAU * t) / 5.7 + 2.3);
     const mittenL = moving[MITTEN_L], mittenR = moving[MITTEN_R];
-    mittenL.position.copy(position[MITTEN_L].value); mittenL.position.y += L * MOTION.mittenFloat * Math.sin((TAU * t) / MOTION.bobPeriod - 0.9);
-    mittenR.position.copy(position[MITTEN_R].value); mittenR.position.y += L * MOTION.mittenFloat * Math.sin((TAU * t) / MOTION.bobPeriod - 1.2);
+    mittenL.position.copy(position[MITTEN_L].value); mittenL.position.y += sync ? own * (bob * SYNC.handShare * (1 + Math.sin(handL)) - bodyFloat) + handTrail : L * MOTION.mittenFloat * Math.sin((TAU * t) / MOTION.bobPeriod - 0.9);
+    mittenR.position.copy(position[MITTEN_R].value); mittenR.position.y += sync ? own * (bob * SYNC.handShare * (1 + Math.sin(handR)) - bodyFloat) + handTrail : L * MOTION.mittenFloat * Math.sin((TAU * t) / MOTION.bobPeriod - 1.2);
     rotate(mittenL, rotation[MITTEN_L].value, swingL - 0.25 * shrug, 0, driftL + splay, 'XYZ');
     rotate(mittenR, rotation[MITTEN_R].value, swingR - 0.25 * shrug, 0, -driftR - splay, 'XYZ');
 
     // The tray trails the body: its offset is the lagged root motion minus the current one.
     const tray = moving[TRAY];
-    tray.position.copy(position[TRAY].value);
-    tray.position.y += softRange(lagY.value - m.rootY, -MOTION.trayLagDown, -KNEE * MOTION.trayLagDown, KNEE * MOTION.trayLagUp, MOTION.trayLagUp);
-    rotate(tray, rotation[TRAY].value, c[CHANNEL.trayTilt].value, lagYaw.value - m.swayYaw, lagRoll.value - m.swayRoll, 'XYZ');
+    // PROTOTYPE: with the ring gone this node is only the hologram's anchor, so it holds its rest pose.
+    tray.position.copy(ringless ? restTray : position[TRAY].value);
+    if (!ringless) tray.position.y += softRange(lagY.value - m.rootY, -MOTION.trayLagDown, -KNEE * MOTION.trayLagDown, KNEE * MOTION.trayLagUp, MOTION.trayLagUp);
+    if (ringless) tray.quaternion.copy(restTrayTurn);
+    else rotate(tray, rotation[TRAY].value, c[CHANNEL.trayTilt].value, lagYaw.value - m.swayYaw, lagRoll.value - m.swayRoll, 'XYZ');
 
     // Ribbon flutter about its top attachment, eased into its cap before the pivot offset is derived.
-    const flutterZ = L * MOTION.ribbonSwing * (Math.sin((TAU * t) / 1.25) + 0.45 * Math.sin((TAU * t) / 0.57 + 1.1)) + ribbonSpring.value;
-    const flutterX = L * MOTION.ribbonSwing * 0.6 * Math.sin((TAU * t) / 1.6 + 0.5) + 0.4 * ribbonSpring.value;
+    // PROTOTYPE: the ribbon is the last link, one wave per beat behind the head, instead of a free flutter.
+    const flutterZ = (sync ? L * SYNC.ribbonSwing * (Math.sin(phi - SYNC.ribbonLag) + 0.3 * Math.sin(2 * phi - 2.2))
+      : L * MOTION.ribbonSwing * (Math.sin((TAU * t) / 1.25) + 0.45 * Math.sin((TAU * t) / 0.57 + 1.1))) + ribbonSpring.value;
+    const flutterX = (sync ? L * SYNC.ribbonSwing * 0.5 * Math.cos(phi - SYNC.ribbonLag) : L * MOTION.ribbonSwing * 0.6 * Math.sin((TAU * t) / 1.6 + 0.5)) + 0.4 * ribbonSpring.value;
     euler.set(flutterX, 0, flutterZ, 'XYZ');
     ribbon.quaternion.setFromEuler(euler);
     limitRotation(ribbon.quaternion, ribbonCap);
@@ -366,6 +426,7 @@ export function createRig(asset: RobotAsset, owner: CardsOwner, names: readonly 
       tilt.target = state.thinking ? MOTION.thinkTilt : 0;
       think.target = state.thinking ? 1 : 0;
       pulse.target = state.thinking ? 1 : 0;
+      calm.target = state.open ? 1 : 0;
       const p = MOTION.projector, b = MOTION.beam;
       level.target = state.presenting ? p.presenting : state.thinking ? p.thinking : state.noMatch ? p.noMatch
         : state.open ? p.open : state.attention ? p.attention : p.closed;
@@ -429,7 +490,19 @@ export function createRig(asset: RobotAsset, owner: CardsOwner, names: readonly 
         + MOTION.bobSecondaryShare * Math.sin((TAU * m.time) / MOTION.bobSecondaryPeriod + 1.3));
       m.swayRoll = L * MOTION.swayRoll * Math.sin((TAU * m.time) / MOTION.swayRollPeriod + 0.7);
       m.swayYaw = L * MOTION.swayYaw * Math.sin((TAU * m.time) / MOTION.swayYawPeriod + 2.1);
+      if (sync) {
+        // PROTOTYPE: the head leads on the shared beat and the root carries it. The roll moves to
+        // the head and body (see write), and the slow turn runs on the double beat.
+        m.bobY = L * bob * SYNC.headShare * (1 + Math.sin((TAU * m.time) / SYNC.beat));
+        m.swayRoll = 0;
+        m.swayYaw = L * SYNC.turn * Math.sin((Math.PI * m.time) / SYNC.beat + 2.1);
+      }
       m.rootY = m.bobY + liftNow + MOTION.shrugLift * channel[CHANNEL.shrug].value - MOTION.bowDip * channel[CHANNEL.bow].value;
+      // PROTOTYPE follow-through: the body trails every hop, bow and pose change of the root, and the hands trail the body.
+      m.kick = position[ROOT].value.y + m.rootY - m.bobY;
+      followBody.target = m.kick; followBody.advance(step);
+      followHand.target = followBody.value; followHand.advance(step);
+      calm.advance(step);
       // Secondary motion: the tray lags the root, the ribbon flicks against head motion.
       lagY.target = m.rootY; lagRoll.target = m.swayRoll; lagYaw.target = m.swayYaw;
       lagY.advance(step); lagRoll.advance(step); lagYaw.advance(step);
@@ -448,6 +521,7 @@ export function createRig(asset: RobotAsset, owner: CardsOwner, names: readonly 
       m.bobY = 0; m.swayRoll = 0; m.swayYaw = 0; m.rootY = 0;
       level.snap(); beam.snap(); spinRate.snap();
       for (let i = 0; i < moving.length; i++) { position[i].snap(); rotation[i].snap(); }
+      m.kick = position[ROOT].value.y; followBody.target = m.kick; followBody.snap(); followHand.target = m.kick; followHand.snap(); calm.snap();
       for (let i = 0; i < 4; i++) { shardAge[i] = Infinity; selection[i].snap(); }
       m.lastHeadMotion = 0; m.lastLift = 0;
       write();

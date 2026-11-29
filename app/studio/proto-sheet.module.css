@@ -1,0 +1,1064 @@
+/*
+ * SCRATCH PROTOTYPE (direction round 3): three directions for the project sheet.
+ *   rail    Beside the screen: a reading rail, the room stays lit
+ *   screen  On the screen: the monitor comes forward as a wide two-pane panel
+ *   page    Case study page: a full page in the site's paper
+ * One component (ProtoProjectSheet) and one set of content; only this file differs.
+ */
+
+/* ---------- The dialog itself, per direction ---------- */
+
+.dialog.dialog {
+  color: var(--s-ink);
+  background: var(--s-bg);
+  font-family: var(--p-ui, 'Hanken Grotesk', system-ui, sans-serif);
+  border: 0;
+}
+
+.dialog.dialog[open] {
+  transition:
+    opacity 0.26s ease-out,
+    transform 0.36s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.dialog.dialog[data-sheet='rail'] {
+  --s-bg: rgba(15, 12, 9, 0.9);
+  --s-ink: #f6ecd9;
+  --s-body: rgba(246, 236, 217, 0.9);
+  --s-dim: rgba(246, 236, 217, 0.72);
+  --s-line: rgba(246, 236, 217, 0.16);
+  --s-line-strong: rgba(246, 236, 217, 0.4);
+  --s-accent: #ffb968;
+  --s-box: rgba(246, 236, 217, 0.08);
+  --f-ink: #f6ecd9;
+  --f-dim: rgba(246, 236, 217, 0.7);
+  --f-stroke: rgba(246, 236, 217, 0.36);
+  --f-solid: #1d1812;
+  --f-key: #ffb968;
+  --f-key-ink: #ffdcae;
+  --focus: #ffd29c;
+  position: fixed;
+  inset: 0 0 0 auto;
+  width: min(36rem, 44vw);
+  height: 100vh;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  border-left: 1px solid var(--s-line);
+  border-radius: 0;
+  box-shadow: -2.5rem 0 5rem rgba(0, 0, 0, 0.38);
+  backdrop-filter: blur(22px) saturate(1.15);
+  color-scheme: dark;
+}
+
+.dialog.dialog[data-sheet='rail']::backdrop {
+  background: transparent;
+}
+
+.dialog.dialog[data-sheet='screen'] {
+  --s-bg: linear-gradient(180deg, #223142 0%, #18222e 100%);
+  --s-ink: #ede1cb;
+  --s-body: #dfd6c4;
+  --s-dim: #acb6ac;
+  --s-line: rgba(156, 170, 158, 0.26);
+  --s-line-strong: rgba(237, 225, 203, 0.42);
+  --s-accent: #e0b982;
+  --s-box: rgba(156, 170, 158, 0.14);
+  --f-ink: #ede1cb;
+  --f-dim: #acb6ac;
+  --f-stroke: #6e8e89;
+  --f-solid: #1c2937;
+  --f-key: #cda970;
+  --f-key-ink: #f0dab0;
+  --focus: #ffd29c;
+  width: min(80rem, calc(100vw - 3rem));
+  height: min(50rem, calc(100vh - 3rem));
+  height: min(50rem, calc(100dvh - 3rem));
+  max-height: none;
+  border: 3px solid #a98c5c;
+  border-radius: 0.55rem;
+  box-shadow:
+    0 0 0 1px rgba(255, 199, 121, 0.5),
+    0 0 6rem rgba(111, 147, 184, 0.26),
+    0 2.5rem 6rem rgba(0, 0, 0, 0.6);
+  color-scheme: dark;
+}
+
+.dialog.dialog[data-sheet='screen']::backdrop {
+  background: rgba(8, 9, 12, 0.46);
+  backdrop-filter: blur(3px);
+}
+
+.dialog.dialog[data-sheet='page'] {
+  --s-bg: #f2eadc;
+  --s-ink: #27231f;
+  --s-body: #3f382f;
+  --s-dim: #5d5245;
+  --s-line: #cdbfa8;
+  --s-line-strong: #8a7862;
+  --s-accent: #854819;
+  --s-box: #e9dfcd;
+  --f-ink: #ede1cb;
+  --f-dim: #acb6ac;
+  --f-stroke: #6e8e89;
+  --f-solid: #1c2937;
+  --f-key: #cda970;
+  --f-key-ink: #f0dab0;
+  --focus: #854819;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100vh;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  border-radius: 0;
+  box-shadow: none;
+  color-scheme: light;
+}
+
+@starting-style {
+  .dialog.dialog[data-sheet='rail'][open] {
+    opacity: 0;
+    transform: translateX(2.5rem);
+  }
+
+  .dialog.dialog[data-sheet='screen'][open] {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+
+  .dialog.dialog[data-sheet='page'][open] {
+    opacity: 0;
+    transform: translateY(1.5rem);
+  }
+}
+
+/* ---------- Frame shared by all three ---------- */
+
+.host {
+  flex: 1 1 auto;
+  display: flex;
+  min-height: 0;
+}
+
+.sheet {
+  --s-pad: clamp(1.25rem, 2.6vw, 2.5rem);
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.icon {
+  flex: none;
+  width: 1.05rem;
+  height: 1.05rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 3.75rem;
+  padding: 0.5rem 0.75rem 0.5rem var(--s-pad);
+  border-bottom: 1px solid var(--s-line);
+}
+
+.where {
+  display: flex;
+  align-items: baseline;
+  gap: 1rem;
+  min-width: 0;
+  margin-right: auto;
+  color: var(--s-dim);
+  font-size: 0.92rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.whereName {
+  display: none;
+  color: var(--s-accent);
+}
+
+.pager {
+  display: flex;
+  gap: 0.15rem;
+}
+
+.pagerLink {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 0.65rem;
+  border-radius: 999px;
+  color: var(--s-ink);
+  font-size: 0.92rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.pagerLink span {
+  display: none;
+}
+
+.close {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 44px;
+  margin-left: 0.25rem;
+  padding: 0 0.85rem 0 1rem;
+  border: 1px solid var(--s-line-strong);
+  border-radius: 999px;
+  color: var(--s-ink);
+  background: transparent;
+  font-size: 0.92rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.sheet.sheet.sheet .pagerLink:hover,
+.sheet.sheet.sheet .close:hover {
+  color: var(--s-ink);
+  background: var(--s-box);
+}
+
+.main {
+  flex: 1 1 auto;
+  min-height: 0;
+  scrollbar-width: thin;
+  scrollbar-color: var(--s-line-strong) transparent;
+}
+
+.lead,
+.body {
+  scrollbar-width: thin;
+  scrollbar-color: var(--s-line-strong) transparent;
+}
+
+/* ---------- Words ---------- */
+
+.title {
+  color: var(--s-ink);
+  font-family: var(--p-display, Georgia, 'Times New Roman', serif);
+  font-size: clamp(1.9rem, 1.35rem + 1.3vw, 2.45rem);
+  font-weight: 500;
+  line-height: 1.1;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+
+/*
+ * Focus is moved here so a screen reader starts at the title. It is not a control, so it draws
+ * no ring: today's sheet boxes it, and the box reads as a text field.
+ */
+.title:focus,
+.title:focus-visible {
+  outline: none;
+}
+
+.kind {
+  margin-top: 0.8rem;
+  color: var(--s-accent);
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.summary {
+  max-width: 62ch;
+  margin-top: 0.85rem;
+  color: var(--s-ink);
+  font-size: 1.1rem;
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-top: 1.3rem;
+}
+
+.out {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-height: 44px;
+  padding: 0 1.05rem;
+  border: 1px solid var(--s-line-strong);
+  border-radius: 999px;
+  color: var(--s-ink);
+  font-size: 0.95rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.sheet.sheet.sheet .out:hover {
+  color: var(--s-accent);
+  border-color: var(--s-accent);
+}
+
+.facts {
+  margin: 0;
+}
+
+.fact {
+  padding: 0.8rem 0;
+  border-top: 1px solid var(--s-line);
+}
+
+.fact dt {
+  color: var(--s-dim);
+  font-size: 0.9rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.fact dd {
+  margin: 0.2rem 0 0;
+  color: var(--s-ink);
+  font-size: 1rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.section + .section {
+  margin-top: 1.9rem;
+}
+
+.section h3 {
+  margin-bottom: 0.5rem;
+  color: var(--s-ink);
+  font-size: 1.08rem;
+  font-weight: 700;
+  line-height: 1.4;
+  scroll-margin-top: 1.5rem;
+}
+
+.section p {
+  max-width: 66ch;
+  color: var(--s-body);
+  font-size: 1.04rem;
+  line-height: 1.72;
+  overflow-wrap: anywhere;
+}
+
+.section p + p {
+  margin-top: 0.9rem;
+}
+
+.nextUp {
+  display: block;
+  margin-top: 2.75rem;
+  padding-top: 1.4rem;
+  border-top: 1px solid var(--s-line);
+  color: var(--s-ink);
+  text-decoration: none;
+}
+
+.nextLabel {
+  display: block;
+  color: var(--s-dim);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.nextTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.7rem;
+  margin-top: 0.3rem;
+  font-family: var(--p-display, Georgia, serif);
+  font-size: 1.4rem;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.sheet.sheet.sheet .nextUp:hover {
+  color: var(--s-accent);
+}
+
+.toc {
+  display: none;
+}
+
+/* ---------- The flow figure ---------- */
+
+.flow {
+  margin: 0;
+  container-type: inline-size;
+}
+
+/* Narrow: every lane runs top to bottom, lanes side by side. */
+.flowBoard {
+  --f-gap: 0.85rem;
+  display: grid;
+  grid-template-columns: repeat(var(--lanes), minmax(0, 1fr));
+  grid-template-rows: repeat(var(--rows), auto);
+  column-gap: 0.9rem;
+  row-gap: var(--f-gap);
+  color: var(--f-ink);
+}
+
+.lane {
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-row: 1 / span var(--rows);
+  grid-column: var(--lane);
+  min-width: 0;
+}
+
+.laneName {
+  grid-row: 1;
+  align-self: end;
+  color: var(--f-key);
+  font-size: 0.88rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.steps {
+  position: relative;
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-row: var(--first) / span var(--slots);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* One line behind the steps; each step covers its own stretch of it. */
+.steps::before {
+  content: '';
+  position: absolute;
+  top: 0.75rem;
+  bottom: 0.75rem;
+  left: 1.15rem;
+  width: 1px;
+  background: var(--f-stroke);
+}
+
+.flowBoard[data-join='true'] .steps::before {
+  bottom: calc(-1 * var(--f-gap));
+}
+
+.step {
+  position: relative;
+  z-index: 1;
+  grid-row: var(--at);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 2.6rem;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid var(--f-stroke);
+  border-radius: 0.4rem;
+  background: var(--f-solid);
+  font-size: 0.92rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.step[data-key='true'] {
+  border-color: var(--f-key);
+  color: var(--f-key-ink);
+}
+
+.step small,
+.join small {
+  display: block;
+  margin-top: 0.1rem;
+  color: var(--f-dim);
+  font-size: 0.82rem;
+  font-weight: 400;
+}
+
+.step:not(:first-child)::before {
+  content: '';
+  position: absolute;
+  top: -0.55rem;
+  left: calc(1.15rem - 3px);
+  width: 6px;
+  height: 6px;
+  border-right: 1px solid var(--f-stroke);
+  border-bottom: 1px solid var(--f-stroke);
+  transform: rotate(45deg);
+}
+
+.join,
+.base {
+  grid-column: 1 / -1;
+  margin: 0;
+  border-radius: 0.4rem;
+}
+
+.join {
+  position: relative;
+  z-index: 1;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--f-key);
+  background: var(--f-solid);
+  color: var(--f-key-ink);
+  font-size: 0.95rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.base {
+  padding: 0.5rem 0.75rem;
+  border: 1px dashed var(--f-stroke);
+  color: var(--f-dim);
+  font-size: 0.88rem;
+  line-height: 1.4;
+}
+
+.flowCaption {
+  margin-top: 0.85rem;
+  color: var(--s-dim);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.flowCaption strong {
+  color: var(--s-ink);
+  font-weight: 700;
+}
+
+/*
+ * With room, lanes run left to right. A single lane has that room much sooner than two lanes
+ * that share a last step, so the same layout is switched on at two widths.
+ */
+@container (min-width: 27rem) {
+  .flowBoard[data-named='false'] {
+    --f-gap: clamp(1.25rem, 4cqi, 1.9rem);
+    grid-template-columns: repeat(var(--slots), minmax(0, 1fr));
+    grid-template-rows: none;
+    grid-auto-rows: auto;
+    column-gap: var(--f-gap);
+    row-gap: 0.8rem;
+  }
+
+  .flowBoard[data-named='false'] .lane {
+    grid-template-rows: none;
+    grid-template-columns: subgrid;
+    grid-row: var(--lane);
+    grid-column: 1 / span var(--rows);
+  }
+
+  .flowBoard[data-named='false'] .steps {
+    grid-template-rows: none;
+    grid-template-columns: subgrid;
+    grid-row: 1;
+    grid-column: var(--first) / span var(--slots);
+  }
+
+  .flowBoard[data-named='false'] .steps::before {
+    top: 50%;
+    bottom: auto;
+    left: 0.75rem;
+    right: 0.75rem;
+    width: auto;
+    height: 1px;
+  }
+
+  .flowBoard[data-named='false'] .step {
+    grid-row: 1;
+    grid-column: var(--at);
+    min-height: 3.4rem;
+  }
+
+  .flowBoard[data-named='false'] .step:not(:first-child)::before {
+    top: calc(50% - 3.5px);
+    left: -0.75rem;
+    transform: rotate(-45deg);
+  }
+}
+
+@container (min-width: 44rem) {
+  .flowBoard[data-named='true'] {
+    --f-gap: 1.9rem;
+    grid-template-columns: max-content repeat(var(--slots), minmax(0, 1fr));
+    grid-template-rows: none;
+    grid-auto-rows: auto;
+    column-gap: var(--f-gap);
+    row-gap: 1.1rem;
+  }
+
+  .flowBoard[data-named='true'][data-join='true'] {
+    grid-template-columns:
+      max-content repeat(var(--slots), minmax(0, 1fr))
+      minmax(0, 1.25fr);
+  }
+
+  .flowBoard[data-named='true'] .lane {
+    grid-template-rows: none;
+    grid-template-columns: subgrid;
+    grid-row: var(--lane);
+    grid-column: 1 / span var(--rows);
+  }
+
+  .flowBoard[data-named='true'] .laneName {
+    grid-row: 1;
+    grid-column: 1;
+    align-self: center;
+  }
+
+  .flowBoard[data-named='true'] .steps {
+    grid-template-rows: none;
+    grid-template-columns: subgrid;
+    grid-row: 1;
+    grid-column: var(--first) / span var(--slots);
+  }
+
+  .flowBoard[data-named='true'] .steps::before {
+    top: 50%;
+    bottom: auto;
+    left: 0.75rem;
+    right: 0.75rem;
+    width: auto;
+    height: 1px;
+  }
+
+  .flowBoard[data-named='true'][data-join='true'] .steps::before {
+    right: calc(-1 * var(--f-gap));
+    bottom: auto;
+  }
+
+  .flowBoard[data-named='true'] .step {
+    grid-row: 1;
+    grid-column: var(--at);
+    min-height: 3.4rem;
+  }
+
+  .flowBoard[data-named='true'] .step:not(:first-child)::before {
+    top: calc(50% - 3.5px);
+    left: -0.8rem;
+    transform: rotate(-45deg);
+  }
+
+  .flowBoard[data-named='true'] .join {
+    grid-column: -2 / -1;
+    grid-row: 1 / span var(--lanes);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+}
+
+/* ---------- Beside the screen (rail) ---------- */
+
+.sheet[data-sheet='rail'] .main {
+  padding: 2rem var(--s-pad) 3rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.sheet[data-sheet='rail'] .lead {
+  display: flex;
+  flex-direction: column;
+  gap: 1.9rem;
+}
+
+.sheet[data-sheet='rail'] .flow {
+  order: 2;
+}
+
+.sheet[data-sheet='rail'] .factsLead {
+  order: 3;
+  border-bottom: 1px solid var(--s-line);
+}
+
+.sheet[data-sheet='rail'] .factsBody {
+  display: none;
+}
+
+.sheet[data-sheet='rail'] .body {
+  margin-top: 2.25rem;
+}
+
+/* ---------- On the screen ---------- */
+
+.sheet[data-sheet='screen'] .whereName {
+  display: inline;
+}
+
+.sheet[data-sheet='screen'] .main {
+  display: grid;
+  grid-template-columns: minmax(0, 0.44fr) minmax(0, 0.56fr);
+}
+
+.sheet[data-sheet='screen'] .title {
+  font-size: clamp(1.75rem, 1.2rem + 1vw, 2.15rem);
+}
+
+.sheet[data-sheet='screen'] .lead {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  min-height: 0;
+  padding: 1.6rem var(--s-pad) 1.25rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-right: 1px solid var(--s-line);
+}
+
+.sheet[data-sheet='screen'] .body {
+  min-height: 0;
+  padding: 2rem var(--s-pad) 2.5rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.sheet[data-sheet='screen'] .factsLead {
+  display: none;
+}
+
+.sheet[data-sheet='screen'] .factsBody {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: 1.5rem;
+  margin-bottom: 2rem;
+  padding-bottom: 0.4rem;
+  border-bottom: 1px solid var(--s-line);
+}
+
+.sheet[data-sheet='screen'] .factsBody .fact {
+  padding-top: 0;
+  border-top: 0;
+}
+
+/* ---------- Case study page ---------- */
+
+.sheet[data-sheet='page'] {
+  --s-pad: clamp(1.25rem, 5vw, 4.5rem);
+}
+
+.sheet[data-sheet='page'] .bar {
+  padding-inline: var(--s-pad);
+  background: var(--s-box);
+}
+
+.sheet[data-sheet='page'] .close {
+  order: -1;
+  margin: 0 auto 0 -0.4rem;
+  padding: 0 1rem 0 0.8rem;
+  background: var(--s-bg);
+}
+
+.sheet[data-sheet='page'] .where {
+  margin-right: 0.5rem;
+}
+
+.sheet[data-sheet='page'] .pagerLink span {
+  display: inline;
+}
+
+.sheet[data-sheet='page'] .main {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.sheet[data-sheet='page'] .lead {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 4fr);
+  column-gap: clamp(2rem, 6vw, 6rem);
+  row-gap: clamp(2.25rem, 4vw, 3.5rem);
+  max-width: 78rem;
+  margin-inline: auto;
+  padding: clamp(2.5rem, 6vw, 5rem) var(--s-pad) 0;
+}
+
+.sheet[data-sheet='page'] .title {
+  max-width: 17ch;
+  font-size: clamp(2.4rem, 1.3rem + 3.6vw, 4.4rem);
+  line-height: 1.03;
+  letter-spacing: -0.025em;
+}
+
+.sheet[data-sheet='page'] .kind {
+  margin-top: 1.4rem;
+  font-size: 1rem;
+}
+
+.sheet[data-sheet='page'] .summary {
+  max-width: 44ch;
+  margin-top: 0.7rem;
+  color: var(--s-body);
+  font-size: clamp(1.15rem, 1rem + 0.5vw, 1.4rem);
+  line-height: 1.5;
+}
+
+.sheet[data-sheet='page'] .out {
+  color: var(--s-bg);
+  background: var(--s-ink);
+  border-color: var(--s-ink);
+}
+
+.sheet.sheet.sheet[data-sheet='page'] .out:hover {
+  color: var(--s-bg);
+  background: var(--s-accent);
+  border-color: var(--s-accent);
+}
+
+.sheet[data-sheet='page'] .factsLead {
+  align-self: end;
+  border-bottom: 1px solid var(--s-line);
+}
+
+.sheet[data-sheet='page'] .fact dt {
+  color: var(--s-accent);
+}
+
+.sheet[data-sheet='page'] .flow {
+  grid-column: 1 / -1;
+}
+
+/* The figure is the picture from the screen: the monitor's slate inside its frame. */
+.sheet[data-sheet='page'] .flowBoard {
+  padding: clamp(1.1rem, 3vw, 2.25rem);
+  border: 3px solid #a98c5c;
+  border-radius: 0.55rem;
+  background: linear-gradient(180deg, #223142 0%, #18222e 100%);
+}
+
+.sheet[data-sheet='page'] .base {
+  color: var(--f-dim);
+}
+
+.sheet[data-sheet='page'] .body {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 7fr) minmax(0, 1.5fr);
+  column-gap: clamp(2rem, 6vw, 6rem);
+  max-width: 78rem;
+  margin-inline: auto;
+  padding: clamp(2.5rem, 5vw, 4rem) var(--s-pad) 5rem;
+}
+
+.sheet[data-sheet='page'] .factsBody {
+  display: none;
+}
+
+.sheet[data-sheet='page'] .toc {
+  position: sticky;
+  top: 2rem;
+  display: block;
+  align-self: start;
+}
+
+.tocLabel {
+  margin-bottom: 0.6rem;
+  color: var(--s-accent);
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.toc ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--s-line);
+}
+
+.toc li {
+  border-bottom: 1px solid var(--s-line);
+}
+
+.toc button {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 0.6rem 0;
+  border: 0;
+  color: var(--s-ink);
+  background: transparent;
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sheet.sheet.sheet .toc button:hover {
+  color: var(--s-accent);
+}
+
+.sheet[data-sheet='page'] .section + .section {
+  margin-top: 2.5rem;
+  padding-top: 2.5rem;
+  border-top: 1px solid var(--s-line);
+}
+
+.sheet[data-sheet='page'] .section h3 {
+  margin-bottom: 0.8rem;
+  font-family: var(--p-display, Georgia, serif);
+  font-size: 1.55rem;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+
+.sheet[data-sheet='page'] .section p {
+  font-size: 1.1rem;
+  line-height: 1.75;
+}
+
+.sheet[data-sheet='page'] .nextTitle {
+  font-size: clamp(1.6rem, 1.2rem + 1.4vw, 2.3rem);
+}
+
+/* ---------- Narrower windows ---------- */
+
+@media (max-width: 63.99rem) {
+  .sheet[data-sheet='screen'] .main {
+    display: block;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .sheet[data-sheet='screen'] .lead,
+  .sheet[data-sheet='screen'] .body {
+    overflow: visible;
+    border-right: 0;
+  }
+
+  .sheet[data-sheet='screen'] .lead {
+    padding-bottom: 0;
+  }
+
+  .sheet[data-sheet='screen'] .factsLead {
+    display: block;
+    order: 3;
+    border-bottom: 1px solid var(--s-line);
+  }
+
+  .sheet[data-sheet='screen'] .factsBody {
+    display: none;
+  }
+
+  .sheet[data-sheet='page'] .lead,
+  .sheet[data-sheet='page'] .body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sheet[data-sheet='page'] .toc {
+    display: none;
+  }
+}
+
+@media (max-width: 47.99rem) {
+  .dialog.dialog[data-sheet='screen'] {
+    width: 100%;
+    height: calc(100vh - 0.75rem);
+    height: calc(100dvh - 0.75rem);
+    margin: auto 0 0;
+    border-width: 3px 0 0;
+    border-radius: 0.8rem 0.8rem 0 0;
+  }
+
+  .sheet {
+    --s-pad: 1.25rem;
+  }
+
+  .bar {
+    padding-right: 0.5rem;
+  }
+
+  .where {
+    gap: 0.6rem;
+    font-size: 0.86rem;
+  }
+
+  .sheet[data-sheet='page'] .pagerLink span,
+  .sheet[data-sheet='screen'] .whereName {
+    display: none;
+  }
+
+  .sheet[data-sheet='rail'] .main {
+    padding-top: 1.5rem;
+  }
+}
+
+/*
+ * Beside the screen needs a wide window. On a phone, or any upright window, the rail becomes a
+ * sheet over the lower part of the room and the screen sits in the strip above it. The scene
+ * frames the screen from this same query (scene/controller.ts).
+ */
+@media (max-width: 47.99rem), (max-aspect-ratio: 4/5) {
+  .dialog.dialog[data-sheet='rail'] {
+    inset: auto 0 0 0;
+    width: min(100%, 46rem);
+    height: 72vh;
+    height: 72dvh;
+    margin-inline: auto;
+    border: 1px solid var(--s-line-strong);
+    border-bottom: 0;
+    border-radius: 1.1rem 1.1rem 0 0;
+    box-shadow: 0 -2rem 4rem rgba(0, 0, 0, 0.45);
+  }
+
+  @starting-style {
+    .dialog.dialog[data-sheet='rail'][open] {
+      transform: translateY(3rem);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dialog.dialog[open] {
+    transition: none;
+  }
+}
+
+/* ---------- The prototype's own switcher: not part of any direction ---------- */
+
+.switcher {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.3rem 0.6rem;
+  border-bottom: 1px dashed rgba(200, 205, 214, 0.45);
+  color: #c8cdd6;
+  background: #0c0d10;
+  font:
+    600 0.74rem/1 system-ui,
+    sans-serif;
+}
+
+.switcherLabel {
+  margin-right: 0.35rem;
+  opacity: 0.8;
+}
+
+.switcher button {
+  min-height: 28px;
+  padding: 0 0.6rem;
+  border: 1px solid rgba(200, 205, 214, 0.32);
+  border-radius: 4px;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+
+.switcher button[aria-pressed='true'] {
+  color: #0c0d10;
+  background: #c8cdd6;
+}

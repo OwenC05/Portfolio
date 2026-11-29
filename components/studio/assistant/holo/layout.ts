@@ -925,6 +925,29 @@ export function threadCurve(from: Point, to: Point): { d: string; points: Cubic 
  * projector's light; above it they would cross the robot itself.
  */
 export const BODY_CLEAR_ABOVE_TRAY = 0.15
+
+/**
+ * PROTOTYPE (direction round 2): the tray ring is gone, so light threads start at the tip of
+ * the robot's body and the cradle they draw under it turns up just below the mittens.
+ * ?ring=1 restores the tray origin. The old tray anchor is still published and still sets
+ * the robot's span, so every other measure here is unchanged.
+ */
+export const RINGLESS =
+  typeof window !== 'undefined' &&
+  new URLSearchParams(window.location.search).get('ring') !== '1'
+/** The body tip (0.83) plus a hair, as a share of the way from the head anchor to the tray anchor. */
+const TIP_SHARE = 0.84
+/** The mittens end 0.71 of the way down, so 0.28 of the span above the tray anchor. */
+const BODY_CLEAR_RINGLESS = 0.28
+const tipPoint = { x: 0, y: 0 }
+
+/** Where light threads start and cards are born. The point is reused; read it at once. */
+export function threadOrigin(robot: RobotPoints): Point {
+  if (!RINGLESS) return robot.tray
+  tipPoint.x = robot.head.x + (robot.tray.x - robot.head.x) * TIP_SHARE
+  tipPoint.y = robot.head.y + (robot.tray.y - robot.head.y) * TIP_SHARE
+  return tipPoint
+}
 /** Clearance kept between a detouring thread and the robot's silhouette. */
 export const THREAD_PAD = 8
 
@@ -934,7 +957,7 @@ export const THREAD_PAD = 8
  */
 export function robotBody(robot: RobotPoints): Box {
   const box = robotBox(robot)
-  const bottom = robot.tray.y - robotSpan(robot) * BODY_CLEAR_ABOVE_TRAY
+  const bottom = robot.tray.y - robotSpan(robot) * (RINGLESS ? BODY_CLEAR_RINGLESS : BODY_CLEAR_ABOVE_TRAY)
   return {
     x: box.x - THREAD_PAD,
     y: box.y,

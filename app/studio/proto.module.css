@@ -1,0 +1,636 @@
+/*
+ * SCRATCH PROTOTYPE (direction round 2): the room's chrome without plates.
+ * Text sits on the room's own darkness; the one warm control belongs to the robot.
+ *   ?type=besley|park     type direction
+ *   ?intro=done           the state after the visitor's first move
+ *   ?stage=1|2            arrival stills (title card, room fading up)
+ */
+
+.root.root {
+  --p-display: 'Besley', Georgia, 'Times New Roman', serif;
+  --p-ui: 'Hanken Grotesk', system-ui, 'Segoe UI', Arial, sans-serif;
+  --p-name-weight: 500;
+  --p-name-track: -0.012em;
+  --p-cream: #f6ecd9;
+  --p-dim: rgba(246, 236, 217, 0.76);
+  --p-lamp: #ffb968;
+  --p-night: 8, 9, 12;
+  --p-pad: clamp(1rem, 2vw, 1.9rem);
+  /* The sections below the room pick the same two families up. */
+  --serif: var(--p-display);
+  --mono: var(--p-ui);
+  font-family: var(--p-ui);
+}
+
+.root.root[data-type='park'] {
+  --p-display: 'National Park', system-ui, sans-serif;
+  --p-ui: 'National Park', system-ui, sans-serif;
+  --p-name-weight: 600;
+  --p-name-track: -0.005em;
+}
+
+.root.root[data-type='current'] {
+  --p-display: Georgia, 'Times New Roman', serif;
+  --p-ui: Arial, Helvetica, sans-serif;
+  --p-name-weight: 400;
+}
+
+/* ---------- Top: who this is, and where the rest of the page goes ---------- */
+
+.top {
+  position: absolute;
+  z-index: 3;
+  inset: 0 0 auto 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: max(4.4rem, env(safe-area-inset-top))
+    max(var(--p-pad), env(safe-area-inset-right)) 0
+    max(var(--p-pad), env(safe-area-inset-left));
+  pointer-events: none;
+  transition: opacity 0.3s ease-out;
+}
+
+/* Two soft corners of shadow where the plates used to be. */
+.top::before,
+.top::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  pointer-events: none;
+}
+
+.top::before {
+  left: 0;
+  width: min(45rem, 100%);
+  height: 31rem;
+  background: radial-gradient(
+    ellipse 100% 100% at 0 0,
+    rgba(var(--p-night), 0.92) 0%,
+    rgba(var(--p-night), 0.7) 36%,
+    rgba(var(--p-night), 0) 70%
+  );
+  transition: opacity 0.6s ease-out;
+}
+
+.top::after {
+  right: 0;
+  width: 27rem;
+  height: 9rem;
+  background: radial-gradient(
+    ellipse 100% 100% at 100% 0,
+    rgba(var(--p-night), 0.8) 0%,
+    rgba(var(--p-night), 0) 70%
+  );
+}
+
+.title {
+  max-width: 23.5rem;
+  pointer-events: auto;
+}
+
+.name {
+  color: var(--p-cream);
+  font-family: var(--p-display);
+  font-size: clamp(2rem, 3.1vw, 2.9rem);
+  font-weight: var(--p-name-weight);
+  line-height: 1;
+  letter-spacing: var(--p-name-track);
+}
+
+.role {
+  margin-top: 0.55rem;
+  color: var(--p-dim);
+  font-size: 0.98rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.lede {
+  margin-top: 1.05rem;
+  color: var(--p-cream);
+  font-size: 1.07rem;
+  line-height: 1.5;
+  text-wrap: pretty;
+  text-shadow: 0 1px 14px rgba(0, 0, 0, 0.6);
+}
+
+.invite {
+  display: grid;
+  grid-template-rows: 1fr;
+  color: var(--p-dim);
+  font-size: 0.95rem;
+  line-height: 1.5;
+  text-wrap: pretty;
+  text-shadow: 0 1px 14px rgba(0, 0, 0, 0.6);
+  transition:
+    grid-template-rows 0.5s ease,
+    opacity 0.4s ease;
+}
+
+.invite > span {
+  min-height: 0;
+  padding-top: 0.6rem;
+  overflow: hidden;
+}
+
+/* After the first move the instructions have done their job. */
+.root[data-intro='done'] .invite {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+
+.root[data-intro='done'] .top::before {
+  opacity: 0.8;
+}
+
+.nav {
+  position: absolute;
+  top: calc(max(var(--p-pad), env(safe-area-inset-top)) - 0.45rem);
+  right: calc(max(var(--p-pad), env(safe-area-inset-right)) - 0.7rem);
+  display: flex;
+  align-items: center;
+  gap: 0.1rem;
+  pointer-events: auto;
+}
+
+.nav a {
+  justify-content: center;
+  padding: 0 0.8rem;
+  border-radius: 0.55rem;
+  color: var(--p-cream);
+  font-size: 0.98rem;
+  font-weight: 600;
+  text-decoration: none;
+  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.7);
+}
+
+.nav a:hover {
+  color: var(--p-lamp);
+  background: rgba(246, 236, 217, 0.08);
+}
+
+/* ---------- The robot's own invitation, pinned to it by the scene ---------- */
+
+.tag {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-height: 44px;
+  padding: 0 1.05rem 0 0.9rem;
+  border: 1px solid rgba(255, 185, 104, 0.62);
+  border-radius: 999px;
+  color: #ffe7c4;
+  background: rgb(33, 23, 13);
+  box-shadow:
+    0 0 1.6rem rgba(255, 160, 70, 0.32),
+    0 0.5rem 1.4rem rgba(0, 0, 0, 0.42);
+  font-family: var(--p-ui);
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  will-change: transform;
+  transition:
+    background-color 0.2s,
+    color 0.2s,
+    border-color 0.2s,
+    box-shadow 0.2s,
+    opacity 0.35s;
+}
+
+/* The tail points back at the robot. */
+.tag::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: -6px;
+  width: 10px;
+  height: 10px;
+  margin-top: -5px;
+  border-bottom: 1px solid rgba(255, 185, 104, 0.62);
+  border-left: 1px solid rgba(255, 185, 104, 0.62);
+  border-radius: 0 0 0 2px;
+  background: inherit;
+  transform: rotate(45deg);
+}
+
+.tag[data-side='below']::before {
+  top: -6px;
+  left: 36%;
+  margin: 0 0 0 -5px;
+  border-bottom: 0;
+  border-top: 1px solid rgba(255, 185, 104, 0.62);
+}
+
+.tagDot {
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--p-lamp);
+  box-shadow: 0 0 0.6rem rgba(255, 170, 80, 0.9);
+}
+
+.tag:hover,
+.tag:focus-visible,
+.tag[data-hot='true'] {
+  border-color: #ffdcae;
+  color: #2a1a08;
+  background: var(--p-lamp);
+  box-shadow:
+    0 0 2.4rem rgba(255, 170, 80, 0.6),
+    0 0.5rem 1.4rem rgba(0, 0, 0, 0.42);
+}
+
+.tag:hover .tagDot,
+.tag:focus-visible .tagDot,
+.tag[data-hot='true'] .tagDot {
+  background: #2a1a08;
+  box-shadow: none;
+}
+
+.root[data-assistant-open='true'] .tag,
+.root[data-selected-project] .tag,
+.root[data-stage='1'] .tag,
+.root[data-stage='2'] .tag {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ---------- Bottom: one quiet strip ---------- */
+
+.bottom {
+  position: absolute;
+  z-index: 2;
+  inset: auto 0 0 0;
+  display: grid;
+  grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto;
+  grid-template-areas: 'projects hint look';
+  align-items: end;
+  column-gap: 1.5rem;
+  padding: 5rem max(var(--p-pad), env(safe-area-inset-right))
+    max(0.8rem, env(safe-area-inset-bottom))
+    max(var(--p-pad), env(safe-area-inset-left));
+  background: linear-gradient(
+    to top,
+    rgba(var(--p-night), 0.88) 0%,
+    rgba(var(--p-night), 0.6) 38%,
+    rgba(var(--p-night), 0) 100%
+  );
+  pointer-events: none;
+  transition: opacity 0.3s ease-out;
+}
+
+.root[data-assistant-open='true'] .top,
+.root[data-assistant-open='true'] .bottom,
+.root[data-stage='1'] .bottom {
+  opacity: 0;
+}
+
+.root[data-stage='1'] .sceneFade {
+  opacity: 0 !important;
+}
+
+.root[data-stage='2'] .sceneFade {
+  opacity: 0.55 !important;
+}
+
+.projectsToggle {
+  display: none;
+}
+
+.projects {
+  grid-area: projects;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
+  min-width: 0;
+  pointer-events: auto;
+}
+
+.projects:focus {
+  border-radius: 0.4rem;
+  outline: 3px solid var(--focus);
+  outline-offset: 6px;
+}
+
+.projectsLabel {
+  color: var(--p-dim);
+  font-size: 0.92rem;
+  font-weight: 500;
+}
+
+.projectList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
+}
+
+.projectLink {
+  color: var(--p-cream);
+  font-size: 0.98rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: rgba(246, 236, 217, 0.32);
+  text-underline-offset: 0.32em;
+  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.7);
+}
+
+.projectLink:hover,
+.projectLink[aria-current='true'] {
+  color: var(--p-lamp);
+  text-decoration-color: currentColor;
+}
+
+.hint {
+  grid-area: hint;
+  justify-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-height: 44px;
+  color: var(--p-dim);
+  font-size: 0.92rem;
+  font-weight: 500;
+  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.7);
+  transition: opacity 0.5s ease;
+}
+
+.hint svg {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
+.touchText {
+  display: none;
+}
+
+.root[data-intro='done'] .hint[data-kind='ready'],
+.root[data-stage='2'] .hint {
+  opacity: 0;
+}
+
+.ask {
+  display: none;
+}
+
+/* The Ask entry is the robot's, so it carries the robot's lamp colour. */
+.ask > button {
+  width: 100%;
+  border-color: rgba(255, 185, 104, 0.62);
+  color: #ffe7c4;
+  background: rgb(33, 23, 13);
+  box-shadow:
+    0 0 1.6rem rgba(255, 160, 70, 0.28),
+    0 0.5rem 1.4rem rgba(0, 0, 0, 0.42);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.ask > button::before {
+  background: var(--p-lamp);
+  box-shadow: 0 0 0.6rem rgba(255, 170, 80, 0.9);
+}
+
+.look {
+  grid-area: look;
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  margin-right: -0.6rem;
+  pointer-events: auto;
+}
+
+.lookButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 0.55rem;
+  color: var(--p-dim);
+  background: transparent;
+}
+
+.lookButton svg {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
+.lookButton:hover:not(:disabled) {
+  color: var(--p-cream);
+  background: rgba(246, 236, 217, 0.1);
+}
+
+.lookButton:active:not(:disabled) {
+  color: #2a1a08;
+  background: var(--p-lamp);
+}
+
+.lookButton:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.lookReset {
+  margin-left: 0.3rem;
+}
+
+.root[data-enhanced='false'] .look {
+  display: none;
+}
+
+/* ---------- Compact rooms: phones and short landscape windows ---------- */
+
+@media (max-width: 47.99rem), (max-height: 34rem) {
+  .top {
+    padding-top: max(0.9rem, env(safe-area-inset-top));
+  }
+
+  .top::before {
+    width: 100%;
+    height: 15.5rem;
+    background: linear-gradient(
+      to bottom,
+      rgba(var(--p-night), 0.95) 0%,
+      rgba(var(--p-night), 0.9) 62%,
+      rgba(var(--p-night), 0) 100%
+    );
+  }
+
+  .root[data-intro='done'] .top::before {
+    opacity: 0.7;
+  }
+
+  .top::after {
+    display: none;
+  }
+
+  .title {
+    flex: 1;
+    max-width: none;
+  }
+
+  .name {
+    font-size: 1.45rem;
+  }
+
+  .role {
+    margin-top: 0.4rem;
+    font-size: 0.9rem;
+  }
+
+  .lede {
+    max-width: 21.5rem;
+    margin-top: 0.8rem;
+    font-size: 1rem;
+  }
+
+  .invite {
+    max-width: 21.5rem;
+    font-size: 0.92rem;
+  }
+
+  /* On a small screen the statement steps back with the instructions. */
+  .root[data-intro='done'] .lede {
+    display: none;
+  }
+
+  .nav {
+    top: max(0.3rem, env(safe-area-inset-top));
+    right: 0.3rem;
+  }
+
+  .nav a {
+    min-width: 0;
+    padding: 0 0.5rem;
+    font-size: 0.92rem;
+  }
+
+  .bottom {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      'hint hint'
+      'projects projects'
+      'ask ask'
+      'toggle look';
+    row-gap: 0.35rem;
+    column-gap: 0.5rem;
+    padding: 4rem max(0.75rem, env(safe-area-inset-right))
+      max(0.5rem, env(safe-area-inset-bottom))
+      max(0.75rem, env(safe-area-inset-left));
+  }
+
+  .pointerText {
+    display: none;
+  }
+
+  .touchText {
+    display: inline;
+  }
+
+  .ask {
+    grid-area: ask;
+    display: flex;
+  }
+
+  /* The robot carries its own invitation whenever it is in the shot. */
+  :global(#studio[data-robot-in-view]) .ask {
+    display: none;
+  }
+
+  .projectsToggle {
+    grid-area: toggle;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    min-height: 44px;
+    padding: 0 0.6rem 0 0.15rem;
+    border: 0;
+    color: var(--p-cream);
+    background: none;
+    font-size: 0.98rem;
+    font-weight: 600;
+    pointer-events: auto;
+  }
+
+  .bottom[data-projects-open='true'] .projectsToggle {
+    color: var(--p-lamp);
+  }
+
+  .bottom[data-projects-open='true'] .projectsToggle svg {
+    transform: rotate(180deg);
+  }
+
+  .projects {
+    display: block;
+    padding: 0.35rem 0.9rem;
+    border: 1px solid rgba(246, 236, 217, 0.14);
+    border-radius: 0.8rem;
+    background: rgba(20, 18, 15, 0.95);
+  }
+
+  .projectsLabel {
+    display: none;
+  }
+
+  .projectList {
+    display: grid;
+  }
+
+  .projectLink {
+    width: 100%;
+    min-height: 3rem;
+    text-decoration: none;
+  }
+
+  .root[data-enhanced='true']
+    .bottom[data-projects-open='false']
+    .projects:not(:focus-within) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .invite,
+  .hint,
+  .tag,
+  .top,
+  .bottom {
+    transition: none;
+  }
+}
+
+/* ---------- Project sheets (direction round 3) ---------- */
+
+/*
+ * Beside the screen: the room stays lit next to the reading rail and the chosen monitor is the
+ * picture, so the room's own words and controls step back until the sheet closes. The name went
+ * too: the camera puts a different part of the wall behind it for each monitor, and over the top
+ * screen its letters crossed that screen's drawing.
+ */
+.root[data-sheet='rail'][data-selected-project] .top,
+.root[data-sheet='rail'][data-selected-project] .bottom,
+.root[data-sheet='screen'][data-selected-project] .top,
+.root[data-sheet='screen'][data-selected-project] .bottom {
+  opacity: 0;
+  pointer-events: none;
+}

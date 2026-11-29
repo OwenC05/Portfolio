@@ -24,6 +24,7 @@ import {
   isShortLayout,
   launchDelay,
   pathPoint,
+  threadOrigin,
   threadPath,
   type Box,
   type ChatPlacement,
@@ -576,7 +577,7 @@ export function createHoloStage({
       const ty = box.y + box.h / 2 + shift.y * follow
       if (Number.isNaN(card.x)) {
         // First placement: launch from the tray in orbit, else appear in place.
-        const origin = motion && layout.origin && orbitRobot ? orbitRobot.tray : null
+        const origin = motion && layout.origin && orbitRobot ? threadOrigin(orbitRobot) : null
         card.x = origin ? origin.x : tx
         card.y = origin ? origin.y : ty
         card.scale = origin ? 0.2 : motion ? 0.96 : 1
@@ -634,7 +635,7 @@ export function createHoloStage({
       liveAvoid.h = layout.avoid.h
       avoid = liveAvoid
     }
-    const origin = layout.origin && orbitRobot ? orbitRobot.tray : null
+    const origin = layout.origin && orbitRobot ? threadOrigin(orbitRobot) : null
     drawThreads(now, origin, avoid, expanded, motion)
     if (busy || pendingMode || !modeDecided || !placed) schedule()
   }

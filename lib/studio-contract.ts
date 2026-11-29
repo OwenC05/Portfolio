@@ -17,6 +17,9 @@ export interface StudioAssistantInput {
   readonly attentionRequested?: boolean;
 }
 
+/** How the scene frames a selected project's monitor while its sheet is open. */
+export type ProjectFraming = 'rail' | 'screen';
+
 export interface StudioSceneProps {
   selectedProjectId: ProjectId | null;
   reducedMotion: boolean;
@@ -31,6 +34,18 @@ export interface StudioSceneProps {
   onRobotStatusChange?: (status: SceneStatus) => void;
   /** Stable channel the scene publishes robot screen anchors to, for the hologram layer. */
   assistantAnchors?: AnchorChannel;
+  /**
+   * Frames the selected project's monitor for its open sheet: beside the reading rail ('rail')
+   * or behind the forward panel ('screen'). Absent or null leaves the view with the visitor.
+   */
+  projectFraming?: ProjectFraming | null;
+  /**
+   * Plays the arrival move once, when the room first becomes visible. Ignored under reduced
+   * motion and while a project or the assistant is open.
+   */
+  arrival?: boolean;
+  /** Called once when the arrival move has settled, or at once when it does not play. */
+  onArrivalSettled?: () => void;
 }
 
 export interface StudioProject {

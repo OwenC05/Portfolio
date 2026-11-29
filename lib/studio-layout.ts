@@ -51,3 +51,23 @@ export const NOT_COMPACT_WIDTH_QUERY = `not all and (max-width: ${COMPACT_MAX_WI
 export function isShortLayout(width: number, height: number): boolean {
   return height > 0 && height <= SHORT_MAX_HEIGHT && !isCompactLayout(width, height)
 }
+
+/**
+ * The project sheet stacks under the room as a bottom sheet, instead of docking beside it, when
+ * the window is at most 47.99rem wide or its aspect ratio is at most 4/5. The scene frames the
+ * selected monitor above the sheet from this rule, and the sheet's stylesheet mirrors
+ * `SHEET_STACK_QUERY` exactly. It is wider than the compact rule above on purpose: the reading
+ * rail needs more room beside it than the chat does.
+ */
+export const SHEET_STACK_QUERY = '(max-width: 47.99rem), (max-aspect-ratio: 4/5)'
+
+/**
+ * The reading rail of the sheet that docks beside the room is
+ * `min(SHEET_RAIL_MAX_REM rem, SHEET_RAIL_SHARE of the window width)` wide. The scene keeps the
+ * selected monitor in the room left of the rail from these numbers, and the sheet's stylesheet
+ * mirrors them.
+ */
+export const SHEET_RAIL_MAX_REM = 36
+
+/** The rail's width as a share of the window width, where that is narrower than the maximum. */
+export const SHEET_RAIL_SHARE = 0.44

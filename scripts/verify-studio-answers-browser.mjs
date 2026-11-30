@@ -187,12 +187,14 @@ async function checkPage(browser, width, height, enabled, pace, offReason) {
       await send('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...point })
     }
     await send('Page.navigate', { url: origin + '/ask' })
-    await until(() => read("!!document.querySelector('article h2')"), 'Ask workbench')
+    // The static heading can appear before React attaches the controlled form.
+    await until(() => read("!!window.next?.router?.push && !!document.querySelector('article h2')"), 'hydrated Ask workbench')
     assert.equal(await read("document.querySelector('article h2').textContent.trim()"), enabled ? 'Answer' : 'Results')
     assert.equal(await read("document.body.innerText.includes('Source-search preview.')"), !enabled)
     await pace()
     await click("document.querySelector('form textarea')")
     await send('Input.insertText', { text: 'What has Owen worked on at LexisNexis?' })
+    await until(() => read("!!document.querySelector('form button[type=submit]:enabled')"), 'workbench submit enabled')
     await click("document.querySelector('form button[type=submit]')")
     await until(() => responses.length === 1 && finished.has(responses[0].id), 'workbench answer')
     const workbenchEvents = (await send('Network.getResponseBody', { requestId: responses[0].id })).body.trim().split('\n').map(JSON.parse)

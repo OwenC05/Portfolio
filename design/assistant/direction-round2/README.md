@@ -22,11 +22,16 @@ The owner read the board for the joined build and answered its six choices: "the
 3. **Home page.** The studio becomes `/` and the older template retires.
 4. **Words.** The role line reads "Data scientist and AI engineer". He did not comment on the sentence "This is my studio. Open a screen to read a project, or ask the robot about my work.", so it stays as the coordinator's draft.
 5. **A phone opens on the robot** and eases across to the desk.
-6. **Ask writes answers.** Amazon Nova Micro through the Vercel AI Gateway, with a hard cap of $5 a month set at the gateway. The code is built and tested with the feature off. Nothing is switched on and no model is called until he has set up the gateway's billing and said go.
+6. **Ask writes answers.** He first agreed to Amazon Nova Micro through the Vercel AI Gateway with a hard cap of $5 a month. Later the same evening he changed where the answers come from: "it seems the claude plan comes with included monthly api credits, lets use that for the llm". So a Claude model writes the answers through the Claude API, paid from the monthly API credits that come with his Claude plan. The $5 a month stays as the cap, set as the spend limit of a Console workspace that only the site uses. The code is built and tested with the feature off. Nothing is switched on and no model is called until he has linked the credits, made the key and said go.
+
+What the coordinator checked about those credits on 30 November, on Anthropic's page "API credits for Max, Ultra, and Team plans": a Max plan includes $100 a month and an Ultra plan $200, claimed on claude.ai under Settings, Billing, API credits by linking one Claude Console organisation. They pay for the Claude API through any key of that organisation, and not for Claude Code or the Claude apps. Every key and workspace of the organisation draws on the one balance. They lapse at the end of each billing cycle. No payment method is needed, and when the balance is spent, requests fail until the next credits arrive and nothing is charged to the plan.
 
 ## Still open
 
 These are the owner's choices. Keep each one a small change, and do not settle any of them in code.
+
+- Which Claude model writes the answers. The build names Claude Haiku 5.5, the cheapest, because he asked for the cheapest when the plan was to pay per question. A larger model is a small change.
+- The words on the sheet's button: "Reading view" and "Room view". They are the coordinator's.
 
 - The amounts: motion sizes, glow strength, dim levels, and the arrival's timing on a desktop and on a phone. He has seen the arrival only as stills. Keep them as named constants.
 - The warm palette for Ask. He asked for it and has seen it as frames; the values are the coordinator's, and they are in the code since the join. Also how the robot's glow behaves while Ask is open.
@@ -172,20 +177,36 @@ The arrival's timing, as given to `r2-arrival`. These are the coordinator's firs
 - The robot arrives late and all at once. It is requested only after the view settles, so at 1440 by 900 it appears about 0.65 s later, in one step, after a frame that holds the page for 548 ms. A visitor who starts to drag as soon as the hint appears meets that frame. `r2-phone-arrival` changes this.
 - The production build fails now and then at the font step. Google sometimes serves National Park's files from a URL that `next/font` cannot read; one request in three did so on 30 November, and Besley and Hanken Grotesk were unaffected in three tries each. Removing National Park, which the owner has now chosen against, removes the fault. Until then, run the build again.
 
+### The browser checks joined, 30 November
+
+`r2-browser-checks` finished at d745b6b and was merged as 37d7048. Its report is beside this file. It brought the two older browser scripts up to date with round 2 and changed no application code. Against a production build of b14f70d, three runs in a row gave the same results.
+
+- `scripts/verify-studio-assistant-lifecycle.mjs` passes 84 of 84: both sheets, the camera's framing of the picked monitor within 2 CSS px, paging, resizing across the stack breakpoint, focus return, and idle drawing.
+- `scripts/verify-studio-assistant-browser.mjs` passes 38 of 46. Its eight failures come from three defects in the page, and the report gives the smallest reproduction of each.
+- **F1.** On a phone, closing Ask with Escape leaves keyboard focus on the document body. It should end on the full-width Ask button. Focus goes first to the robot's tag, which is in shot while Ask frames the robot, and is lost when the view returns to the desk and the tag hides. Four checks.
+- **C1.** Several paints on the answer cards use fixed colours and do not follow the `--holo-*` properties: borders, shadows, highlights, the scanline and the shimmer. Three checks.
+- **C2.** The same for the threads' glow, flow and spark. One check.
+
+A visitor does not see C1 or C2. Every fixed colour in the stylesheet is one of the warm ones, and none of the old cyan is left. What they cost is that the Ask palette, which is still the owner's to tune, cannot be changed in one place.
+
 ### Lanes after the decisions
 
 | Lane | Starts | Does |
 | --- | --- | --- |
-| `r2-answers` | 30 November, from 1284767 | Written answers for Ask in the Studio, built and tested with the feature off: Nova Micro on the allow-list, the answer in the hologram, a stub gateway for local checks, and a live evaluation script that it does not run. |
-| `r2-phone-arrival` | 30 November, from 1284767 | The robot is ready before the room is shown, on every device. A phone opens on the robot and eases across to the desk. |
-| `r2-home` | When `r2-browser-checks` has been merged | The studio at `/`, the button between the two sheets, National Park and the two URL switches removed, the role line, and the two older browser scripts brought along. |
+| `r2-answers` | 30 November, from 8bab24c | Written answers for Ask in the Studio, built and tested with the feature off: the answer in the hologram, a stub server for local checks, and a live evaluation script that it does not run. It was briefed for Nova Micro before the owner changed the provider and finishes as briefed. What a visitor sees does not depend on the provider. |
+| `r2-phone-arrival` | 30 November, from 8bab24c | The robot is ready before the room is shown, on every device. A phone opens on the robot and eases across to the desk. |
+| `r2-home` | 30 November, from the commit that adds this table | The studio at `/`, the button between the two sheets, National Park and the two URL switches removed, the role line, and the two older browser scripts brought along. It does not repair F1, C1 or C2. |
+| `r2-answers-claude` | When `r2-answers` has been merged | Replaces the gateway call with the Claude API, and the stub, the live evaluation script and the switching-on notes with it. Makes every Ask paint follow the `--holo-*` properties, which repairs C1 and C2. |
+| `r2-join` | When every lane above has been merged | Repairs F1. Points the arrival script at `/`. Runs every check and every browser script on the joined branch. |
 
 What each owns, so the branches merge:
 
 - `r2-answers`: `lib/assistant/**`, `app/api/assistant/**`, `components/assistant/**`, `components/studio/assistant/**`, the tests under `tests/assistant/` for those, `scripts/assistant-eval.cjs`, new scripts of its own, and `docs/assistant-*.md`. For this lane only, that lifts the earlier rule that nobody edits `assistant.module.css` or `StudioAssistantPanel.tsx`. It also passes one new prop, `generationEnabled`, from `app/studio/page.tsx` through `components/studio/StudioExperience.tsx` to the panel, and touches nothing else in those two files.
 - `r2-phone-arrival`: `components/studio/scene/**`, `components/studio/StudioScene.tsx`, `components/studio/RobotTag.tsx`, the arrival and tag rules in `app/studio/studio-room.module.css`, the arrival's part of `StudioExperience.tsx`, and `scripts/verify-studio-arrival-browser.mjs`.
-- `r2-home`: the rest of `app/**`, `components/studio/StudioShell.tsx`, `ProjectSheet.tsx`, `lib/studio-content.ts`, `next.config.mjs`, the sheet and type parts of `StudioExperience.tsx`, the old template's components, and the two older browser scripts.
+- `r2-home`: the rest of `app/**`, `components/studio/StudioShell.tsx`, `ProjectSheet.tsx`, `lib/studio-content.ts`, `next.config.mjs`, the sheet and type parts of `StudioExperience.tsx`, the old template's components, and the two older browser scripts with their helper.
+- `r2-answers-claude`: what `r2-answers` owned.
+- `r2-join`: whatever the joined branch needs, once nothing else is running.
 
-`StudioExperience.tsx`, `tests/assistant/studio-experience.test.cjs` and `tests/assistant/studio-panel.test.cjs` are shared by all three. Change only the lines your task needs there, do not reorder or reformat anything, and list the lines you touched in your report.
+`StudioExperience.tsx`, `tests/assistant/studio-experience.test.cjs` and `tests/assistant/studio-panel.test.cjs` are shared by the lanes that run together. Change only the lines your task needs there, do not reorder or reformat anything, and list the lines you touched in your report.
 
 Still the owner's: everything under "Still open" above.

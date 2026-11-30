@@ -30,13 +30,13 @@ What the coordinator checked about those credits on 30 November, on Anthropic's 
 
 These are the owner's choices. Keep each one a small change, and do not settle any of them in code.
 
-- Which Claude model writes the answers. The build names Claude Haiku 5.5, the cheapest, because he asked for the cheapest when the plan was to pay per question. A larger model is a small change.
+- Which Claude model writes the answers. The allow-list is to hold Claude Haiku 5.5, Sonnet 5.5 and Opus 5.5, so the choice is a setting. The notes name Haiku 5.5 first, because he asked for the cheapest when the plan was to pay per question. The coordinator suggests running the evaluation on Haiku and on Sonnet and choosing from the two sets of answers.
 - The words on the sheet's button: "Reading view" and "Room view". They are the coordinator's.
 
 - The amounts: motion sizes, glow strength, dim levels, and the arrival's timing on a desktop and on a phone. He has seen the arrival only as stills. Keep them as named constants.
 - The warm palette for Ask. He asked for it and has seen it as frames; the values are the coordinator's, and they are in the code since the join. Also how the robot's glow behaves while Ask is open.
 - The second sentence of the opening words, quoted above.
-- How a written answer looks in the hologram, and the words around it. The coordinator's first design is in the `r2-answers` brief. He has not seen it.
+- How a written answer looks in the hologram, and the words around it. The coordinator's first design is in the `r2-answers` brief, and it is in the build since that lane was merged. He has not seen it.
 - Whether the hologram's lettering moves to the page's type.
 
 ## The direction, as behaviour
@@ -189,14 +189,25 @@ The arrival's timing, as given to `r2-arrival`. These are the coordinator's firs
 
 A visitor does not see C1 or C2. Every fixed colour in the stylesheet is one of the warm ones, and none of the old cyan is left. What they cost is that the Ask palette, which is still the owner's to tune, cannot be changed in one place.
 
+### The written answers joined, 30 November
+
+`r2-answers` finished at f490c83 and was merged as 3aa7baa. Its report is beside this file. With the switch off, which is what ships, the panel's words, structure and requests are unchanged. With it on, Ask writes a short answer above the passages.
+
+- The worker's evidence, on its own branch: typecheck and lint clean, 274 Studio checks, 206 assistant tests, 17 of 17 retrieval fixtures, 16 of 16 pages with the switch off and with it on, and 28 production Chrome cases across 1440 by 900 and 390 by 844. Static JavaScript grew by 3,515 bytes raw and 1,104 gzip.
+- Every provider reply in that evidence came from a stub on the loopback address. No model was called.
+- The Studio page is static, so it reads the switch when the site is built. Switching on needs a build with the switch set. A changed setting alone does nothing.
+- The evaluation script asks 25 questions: the 17 retrieval fixtures and 8 policy probes. 20 of them reach the model, and 5 are declined before it for want of a passage. The requests in the rehearsal averaged about 2,250 characters.
+- It was built for Nova Micro through the gateway, as briefed. `r2-answers-claude` replaces that.
+- Not yet done: the coordinator has not been through the answer view in a browser, the owner has not seen it, and the two older browser scripts have not run against this code. Screen-reader speech is unverified. The worker checked the accessibility tree only.
+
 ### Lanes after the decisions
 
 | Lane | Starts | Does |
 | --- | --- | --- |
-| `r2-answers` | 30 November, from 8bab24c | Written answers for Ask in the Studio, built and tested with the feature off: the answer in the hologram, a stub server for local checks, and a live evaluation script that it does not run. It was briefed for Nova Micro before the owner changed the provider and finishes as briefed. What a visitor sees does not depend on the provider. |
+| `r2-answers` | 30 November, from 8bab24c. Finished at f490c83 and merged as 3aa7baa | Written answers for Ask in the Studio, built and tested with the feature off: the answer in the hologram, a stub server for local checks, and a live evaluation script that it did not run. It was briefed for Nova Micro before the owner changed the provider and finished as briefed. What a visitor sees does not depend on the provider. |
 | `r2-phone-arrival` | 30 November, from 8bab24c | The robot is ready before the room is shown, on every device. A phone opens on the robot and eases across to the desk. |
 | `r2-home` | 30 November, from the commit that adds this table | The studio at `/`, the button between the two sheets, National Park and the two URL switches removed, the role line, and the two older browser scripts brought along. It does not repair F1, C1 or C2. |
-| `r2-answers-claude` | When `r2-answers` has been merged | Replaces the gateway call with the Claude API, and the stub, the live evaluation script and the switching-on notes with it. Makes every Ask paint follow the `--holo-*` properties, which repairs C1 and C2. |
+| `r2-answers-claude` | 30 November, from the commit that records the join of `r2-answers` | Replaces the gateway call with the Claude API through Anthropic's SDK, and the stub, the live evaluation script and the switching-on notes with it. The allow-list holds Haiku 5.5, Sonnet 5.5 and Opus 5.5. Makes every Ask paint follow the `--holo-*` properties, which repairs C1 and C2. Uses ports 4333 and 4334, which `r2-answers` has released. |
 | `r2-join` | When every lane above has been merged | Repairs F1. Points the arrival script at `/`. Runs every check and every browser script on the joined branch. |
 
 What each owns, so the branches merge:
@@ -204,7 +215,7 @@ What each owns, so the branches merge:
 - `r2-answers`: `lib/assistant/**`, `app/api/assistant/**`, `components/assistant/**`, `components/studio/assistant/**`, the tests under `tests/assistant/` for those, `scripts/assistant-eval.cjs`, new scripts of its own, and `docs/assistant-*.md`. For this lane only, that lifts the earlier rule that nobody edits `assistant.module.css` or `StudioAssistantPanel.tsx`. It also passes one new prop, `generationEnabled`, from `app/studio/page.tsx` through `components/studio/StudioExperience.tsx` to the panel, and touches nothing else in those two files.
 - `r2-phone-arrival`: `components/studio/scene/**`, `components/studio/StudioScene.tsx`, `components/studio/RobotTag.tsx`, the arrival and tag rules in `app/studio/studio-room.module.css`, the arrival's part of `StudioExperience.tsx`, and `scripts/verify-studio-arrival-browser.mjs`.
 - `r2-home`: the rest of `app/**`, `components/studio/StudioShell.tsx`, `ProjectSheet.tsx`, `lib/studio-content.ts`, `next.config.mjs`, the sheet and type parts of `StudioExperience.tsx`, the old template's components, and the two older browser scripts with their helper.
-- `r2-answers-claude`: what `r2-answers` owned.
+- `r2-answers-claude`: what `r2-answers` owned, and one added line in `package.json` with its entries in the lockfile. `r2-home` may remove packages that only the old template used, so the two may meet in the lockfile; `r2-join` regenerates it if they do.
 - `r2-join`: whatever the joined branch needs, once nothing else is running.
 
 `StudioExperience.tsx`, `tests/assistant/studio-experience.test.cjs` and `tests/assistant/studio-panel.test.cjs` are shared by the lanes that run together. Change only the lines your task needs there, do not reorder or reformat anything, and list the lines you touched in your report.

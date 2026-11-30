@@ -6,14 +6,14 @@ import { SceneResources } from './resources';
 import type { SceneActivation, StudioModel, StudioPilotAsset } from './types';
 import type { RobotAsset, RobotPresentation } from './robot/types';
 import { loadStudioPilot } from './load-pilot';
-import { ASSISTANT_VIEW, PROJECT_VIEW, STUDIO_VIEW } from './view-config';
+import { ARRIVAL_VIEW, ASSISTANT_VIEW, PROJECT_VIEW, STUDIO_VIEW } from './view-config';
 import { pickScene } from './picking';
 import { createRobotProto, readProtoOptions, type RobotProto } from './robot/proto-look';
 import { ALL_LAYERS_MASK, LIVE_LAYER, ROOM_LAYER, createRenderPipeline, probePostSupport, type ContactShadowState, type RenderPipeline } from './render/pipeline';
 import { LOOK } from './render/look';
 import { easeInOut, forwardFor, solveFraming } from './render/framing';
 
-type SceneState = Pick<StudioSceneProps, 'selectedProjectId' | 'reducedMotion' | 'viewCommand' | 'interactionEnabled' | 'assistant' | 'projectFraming'>;
+type SceneState = Pick<StudioSceneProps, 'selectedProjectId' | 'reducedMotion' | 'viewCommand' | 'interactionEnabled' | 'assistant' | 'projectFraming' | 'arrival'>;
 
 export interface StudioController {
   update(state: SceneState): void;
@@ -101,6 +101,10 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
   let renderCount = 0;
   let selected = props.selectedProjectId;
   let projectFraming = props.projectFraming;
+  let arrival = props.arrival;
+  let arrivalState: 'waiting' | 'moving' | 'finished' | 'reported' = 'waiting';
+  let arrivalStarted = 0;
+  const arrivalInput = new AbortController();
   let hovered: ProjectId | null = null;
   let interactionEnabled = props.interactionEnabled ?? true;
   let home: { yaw: number; pitch: number } | null = null;
@@ -236,8 +240,12 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
 
   function fail() {
     if (disposed) return;
-    // Deliver the terminal status while mounted; cleanup also runs if the host callback throws.
-    try { props.onStatusChange('unavailable'); } finally { dispose(); }
+    // A context lost after ready ends this visit's move. A failed first draw never reports ready.
+    try {
+      if (ready && arrivalState === 'moving') interruptArrival();
+    } finally {
+      try { props.onStatusChange('unavailable'); } finally { dispose(); }
+    }
   }
 
   function withdrawAnchors() {
@@ -415,7 +423,37 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
     frame = window.requestAnimationFrame(render);
   }
 
-  /** Suspension stops time: transitions jump to their end state, like the robot's settle(). */
+  function reportArrival() {
+    if (disposed || !ready || arrivalState !== 'finished') return;
+    arrivalState = 'reported';
+    arrivalInput.abort();
+    props.onArrivalSettled?.();
+  }
+
+  function interruptArrival() {
+    if (arrivalState === 'reported') return;
+    arrivalState = 'finished';
+    reportArrival();
+  }
+
+  /** First visible frame starts the clock. Yaw always holds the visitor's last drawn heading. */
+  function advanceArrival(now: number) {
+    if (arrivalState === 'waiting') {
+      if (!arrival || reducedMotion || selected || assistant?.panelOpen) {
+        arrivalState = 'finished';
+        return;
+      }
+      arrivalState = 'moving';
+      arrivalStarted = now;
+    }
+    if (arrivalState !== 'moving' || !home) return;
+    const progress = THREE.MathUtils.clamp((now - arrivalStarted) / ARRIVAL_VIEW.durationMs, 0, 1);
+    const start = THREE.MathUtils.clamp(home.yaw - ARRIVAL_VIEW.leftDegrees, ...STUDIO_VIEW.yawBounds);
+    yaw = THREE.MathUtils.lerp(start, home.yaw, ARRIVAL_VIEW.easeOutCubic(progress));
+    if (progress === 1) arrivalState = 'finished';
+  }
+
+  /** Finish sheet and Ask transitions at their target when rendering is suspended. */
   function settleView() {
     if (projectTurn) { projectPose = projectTurn.to; projectTurn = null; }
     viewMix = mixFrom = mixTo;
@@ -427,11 +465,12 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
     stopFrame();
     animating = false;
     robot?.settle();
+    if (arrivalState === 'moving') interruptArrival();
     settleView();
     setLoopMode('suspended');
   }
 
-  /** Starts the assistant framing transition toward open (1) or closed (0). */
+  /** Blend from the visitor to a sheet or Ask (1), or back to the visitor (0). */
   function setViewTarget(open: boolean, snap: boolean) {
     const target = open ? 1 : 0;
     if (snap) {
@@ -593,7 +632,7 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
       }
       // Idle-only motion may run below the display rate; anything else draws now.
       if (beatPending) { beatPending = false; beatUntil = now + LOOK.loop.beatHoldMs; }
-      if (!dirty && animating && LOOK.loop.idleFps > 0 && viewMix === mixTo && !projectTurn && now >= beatUntil
+      if (!dirty && animating && LOOK.loop.idleFps > 0 && viewMix === mixTo && !projectTurn && arrivalState !== 'moving' && now >= beatUntil
         && now - lastFrameAt < 1000 / LOOK.loop.idleFps - 4) {
         setLoopMode('idle-throttled');
         frame = window.requestAnimationFrame(render);
@@ -602,7 +641,8 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
       dirty = false;
       let robotMoving = false;
       try { robotMoving = robot?.advance(now) ?? false; } catch { robotFailed(); }
-      const viewMoving = advanceView(now);
+      advanceArrival(now);
+      const framingMoving = advanceView(now);
       updateCamera();
       if (robot) {
         try {
@@ -657,6 +697,7 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
         ready = true;
         props.onStatusChange('ready');
       }
+      reportArrival();
       // Continuous only while something moves on screen: robot motion in view, or a camera or dim
       // transition. Out of view the robot waits; camera moves request frames, and its time-based
       // motion picks up on the first frame that shows it again.
@@ -670,6 +711,7 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
         }
       } else robotInView = true;
       setHook('studioRobotInView', robotInView ? 'true' : 'false');
+      const viewMoving = framingMoving || arrivalState === 'moving';
       animating = (robotMoving && robotInView) || viewMoving;
       const idleOnly = LOOK.loop.idleFps > 0 && !viewMoving && now >= beatUntil;
       setLoopMode(animating ? (idleOnly ? 'idle-throttled' : 'continuous') : 'on-demand');
@@ -768,6 +810,7 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
     // and out-of-order sequences are consumed without replay, including when disabled.
     if (!command || !Number.isFinite(command.sequence) || command.sequence <= lastSequence) return;
     lastSequence = command.sequence;
+    interruptArrival();
     if (interactionEnabled && !assistant?.panelOpen) applyCommand(command.action);
   }
 
@@ -940,6 +983,8 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
       const framingChanged = projectFraming !== state.projectFraming;
       selected = state.selectedProjectId;
       projectFraming = state.projectFraming;
+      arrival = state.arrival;
+      if (selected || assistant?.panelOpen || (arrivalState === 'moving' && (!arrival || reducedMotion))) interruptArrival();
       if (selectionChanged) styleTargets();
       if (selectionChanged || framingChanged || Boolean(assistant?.panelOpen) !== Boolean(previousAssistant?.panelOpen)
         || (reducedMotion && !previousReduced)) {
@@ -967,6 +1012,12 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
     props.onStatusChange('loading');
     if (!window) throw new Error('No browser window');
     listen(canvas, 'webglcontextlost', fail);
+    // HTML controls and the canvas both belong to the visit, including input consumed by a dialog.
+    const visitorInput = (event: Event) => { if (event.isTrusted) interruptArrival(); };
+    cleanups.push(() => arrivalInput.abort());
+    for (const type of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'click', 'input']) {
+      document.addEventListener(type, visitorInput, { passive: true, capture: true, signal: arrivalInput.signal });
+    }
     // The post chain antialiases in its own targets; the canvas keeps MSAA only for the direct path.
     const antialias = !probePostSupport(document);
     renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias, powerPreference: 'high-performance' });
@@ -1005,7 +1056,7 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
     const resize = () => invalidate(true);
     listen(window, 'resize', resize);
     listen(window, 'orientationchange', resize);
-    listen(window, 'scroll', () => { canvasRect = null; cancelPointer(); });
+    listen(window, 'scroll', (event) => { visitorInput(event); canvasRect = null; cancelPointer(); });
     // Moving the window to a display with another pixel ratio, or browser zoom, fires no resize
     // on the host, so the canvas would keep its old backing size. A query for the current ratio
     // stops matching when it changes; re-arm it for the new ratio and resize.

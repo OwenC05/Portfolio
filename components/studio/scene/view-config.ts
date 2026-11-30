@@ -41,3 +41,10 @@ export const PROJECT_VIEW = {
   stackedRail: { top: 0.04, widthShare: 0.74, heightShare: 0.34, minFov: 40, maxFov: 74, dim: 1 },
   screen: { ndcY: 0.02, desktopFov: 34, phoneFov: 46, dim: 0.5 },
 };
+
+/** The first view arrives from the left of the visitor's home heading, at a fixed eye. */
+export const ARRIVAL_VIEW = {
+  leftDegrees: 12,
+  durationMs: 1400,
+  easeOutCubic: (progress: number) => 1 - (1 - progress) ** 3,
+};

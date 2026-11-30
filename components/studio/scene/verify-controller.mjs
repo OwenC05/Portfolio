@@ -316,6 +316,8 @@ function harness(options = {}) {
     controller = createStudioController(host, {
       selectedProjectId: options.selectedProjectId ?? null,
       projectFraming: options.projectFraming,
+      arrival: options.arrival,
+      onArrivalSettled: options.onArrivalSettled,
       reducedMotion: options.reducedMotion ?? false,
       interactionEnabled: options.interactionEnabled,
       viewCommand: options.viewCommand,
@@ -1071,7 +1073,8 @@ test('React adapter keeps one controller and forwards the latest callbacks and s
   const sharedAssistant = robotTest.input({ count: 2 });
   commit({
     ...original, selectedProjectId: 'copilot', reducedMotion: true,
-    assistant: sharedAssistant,
+    assistant: sharedAssistant, projectFraming: 'screen', arrival: true,
+    onArrivalSettled: () => messages.push('new:arrival'),
     onSelectProject: (id) => messages.push(`new:${id}`),
     onStatusChange: (status) => messages.push(`new:${status}`),
     onActivateAssistant: () => messages.push('new:assistant'),
@@ -1087,6 +1090,10 @@ test('React adapter keeps one controller and forwards the latest callbacks and s
   mountedControllers[0].props.onAssistantHoverChange(true);
   mountedControllers[0].props.onRobotStatusChange('ready');
   assert.deepEqual(messages.slice(-3), ['new:assistant', 'new:hover:true', 'new:robot:ready']);
+  mountedControllers[0].props.onArrivalSettled();
+  assert.equal(messages.at(-1), 'new:arrival');
+  assert.equal(mountedControllers[0].updates.at(-1).projectFraming, 'screen');
+  assert.equal(mountedControllers[0].updates.at(-1).arrival, true);
   assert.equal(mountedControllers[0].updates.at(-1).selectedProjectId, 'copilot');
   assert.equal(mountedControllers[0].updates.at(-1).reducedMotion, true);
   commit({ ...original, selectedProjectId: 'copilot', viewCommand: { action: 'right', sequence: 7 }, interactionEnabled: false });
@@ -2769,4 +2776,181 @@ test('removing framing and reducing motion during a project turn clear the lens 
   assert.equal(h.renderers[0].camera.view.enabled, false, 'cleared even though the same project is selected');
   assert.equal(h.frames.size, 0);
   controller.dispose(); h.assertReleased();
+});
+
+test('arrival starts on the first visible successful frame and eases to each bounded home over 1400 ms', async () => {
+  const previousFps = LOOK.loop.idleFps;
+  LOOK.loop.idleFps = 4;
+  try {
+    for (const mobile of [false, true]) {
+      const settled = [];
+      const h = harness({ realModel: true, mobile, deferLoad: true, arrival: true,
+        onArrivalSettled: () => settled.push({ ...visitorPose(h), status: h.statuses.at(-1) }) });
+      const size = mobile ? [390, 844] : [1440, 900];
+      sheetViewport(h, ...size);
+      const controller = h.mount();
+      h.document.hidden = true; h.document.dispatchEvent(new Event('visibilitychange'));
+      h.loads[0].resolve(); await h.flush(1000);
+      h.rect.width = 0; h.document.hidden = false; h.document.dispatchEvent(new Event('visibilitychange'));
+      await h.flush(3000);
+      assert.deepEqual(h.statuses, ['loading']); assert.deepEqual(settled, []);
+      h.rect.width = size[0]; h.observers[0].callback([]);
+      const start = 8000;
+      await h.flush(start);
+      const home = mobile ? h.view.mobileHome : h.view.desktopHome;
+      const left = home.yaw - 12;
+      assert.ok(left >= h.view.yawBounds[0] && left <= h.view.yawBounds[1], 'full arrival offset lies inside the art bounds');
+      const checkYaw = (elapsed) => closeTo(visitorPose(h).yaw, home.yaw - 12 * (1 - elapsed / 1400) ** 3, 1e-8, 'arrival ease-out cubic');
+      assert.deepEqual(h.statuses, ['loading', 'ready']);
+      checkYaw(0);
+      const count = h.renderers[0].renderCount;
+      for (const elapsed of [16, 350, 700, 1050, 1399]) {
+        if (elapsed === 700) {
+          h.rect.height += 20; h.observers[0].callback([]);
+        }
+        await h.flush(start + elapsed);
+        checkYaw(elapsed);
+        assert.equal(visitorPose(h).pitch, home.pitch);
+        assert.equal(visitorPose(h).fov, mobile ? h.view.mobileFov : h.view.desktopFov);
+        assert.deepEqual(h.renderers[0].camera.position.toArray(), Array.from(h.view.eye));
+        assert.equal(h.canvas.dataset.studioLoopMode, 'continuous');
+        assert.equal(h.frames.size, 1);
+        assert.equal(settled.length, 0);
+      }
+      assert.equal(h.renderers[0].renderCount, count + 5, 'arrival draws every requested frame even at a 4 Hz idle cap');
+      await h.flush(start + 1400);
+      checkYaw(1400);
+      assert.deepEqual(settled, [{ ...visitorPose(h), status: 'ready' }], 'settle once after the home frame is drawn');
+      assert.equal(h.canvas.dataset.studioLoopMode, 'on-demand');
+      assert.equal(h.frames.size, 0, 'the final arrival frame releases the loop');
+      for (const arrival of [false, true]) controller.update({ arrival, reducedMotion: false, selectedProjectId: null });
+      h.window.dispatchEvent(new Event('resize')); await h.flush(start + 1500);
+      checkYaw(1400); assert.equal(h.frames.size, 0); assert.equal(settled.length, 1);
+      controller.dispose(); h.assertReleased();
+    }
+  } finally { LOOK.loop.idleFps = previousFps; }
+});
+
+test('arrival skips on the first ready frame when disabled, reduced or already in a project or Ask', async () => {
+  for (const options of [
+    {}, { arrival: false }, { arrival: true, reducedMotion: true },
+    { arrival: true, selectedProjectId: 'copilot', projectFraming: 'screen' },
+    { arrival: true, assistant: robotTest.input({ panelOpen: true }) },
+  ]) {
+    const settled = [];
+    const h = harness({ ...options, onArrivalSettled: () => settled.push([h.statuses.at(-1), h.renderers[0].renderCount]) });
+    sheetViewport(h, 1440, 900);
+    const controller = h.mount();
+    assert.deepEqual(settled, []);
+    await h.flush(1200);
+    assert.deepEqual(settled, [['ready', 1]]);
+    if (options.assistant) {
+      closeTo(focusOnScreen(h).x, assistantView.desktop.headX, 1e-8);
+      assert.equal(visitorPose(h).fov, assistantView.desktop.fov);
+    } else if (options.selectedProjectId) {
+      checkSheet(h, 'copilot', 'screen', { stacked: false, compact: false });
+    } else assert.equal(visitorPose(h).yaw, h.view.desktopHome.yaw);
+    assert.equal(h.frames.size, 0);
+    const pose = visitorPose(h);
+    controller.update({ ...options, selectedProjectId: options.selectedProjectId ?? null, reducedMotion: false, arrival: true });
+    h.window.dispatchEvent(new Event('resize')); await h.flush(1900);
+    assert.deepEqual(visitorPose(h), pose);
+    assert.equal(h.frames.size, 0); assert.equal(settled.length, 1);
+    controller.dispose(); h.assertReleased();
+  }
+});
+
+test('visitor input interrupts arrival immediately at the drawn heading, including on HTML controls', async () => {
+  for (const type of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'click', 'input', 'scroll', 'command']) {
+    let settled = 0;
+    const h = harness({ arrival: true, onArrivalSettled: () => { settled++; } });
+    const controller = h.mount(); await h.flush(100); await h.flush(450);
+    const pose = visitorPose(h);
+    const point = h.pointFor(0);
+    if (type === 'command') {
+      controller.update({ selectedProjectId: null, reducedMotion: false, arrival: true, viewCommand: { action: 'right', sequence: 1 } });
+    } else {
+      const target = type === 'pointerdown' ? h.canvas : type === 'scroll' ? h.window : h.document;
+      h.event(type, point, { isTrusted: false }, target);
+      assert.equal(settled, 0, `synthetic ${type}`);
+      h.event(type, point, {}, target);
+    }
+    assert.equal(settled, 1, `synchronous interruption on ${type}`);
+    await h.flush(2000);
+    closeTo(visitorPose(h).yaw, pose.yaw + (type === 'command' ? 10 : 0), 1e-9, `${type} takes over from the drawn heading`);
+    assert.equal(h.canvas.dataset.studioLoopMode, 'on-demand');
+    assert.equal(h.frames.size, 0);
+    h.event('keydown', point, {}, h.document);
+    assert.equal(settled, 1);
+    controller.dispose(); h.assertReleased();
+  }
+});
+
+test('opening a project or Ask interrupts arrival and closing returns to the interrupted pose', async () => {
+  for (const panel of ['project', 'Ask']) {
+    let settled = 0;
+    const h = harness({ arrival: true, onArrivalSettled: () => { settled++; } });
+    sheetViewport(h, 1440, 900);
+    const controller = h.mount(); await h.flush(0); await h.flush(350);
+    const visitor = visitorPose(h);
+    const closed = { arrival: true, selectedProjectId: null, reducedMotion: false };
+    controller.update(panel === 'project' ? { ...closed, selectedProjectId: 'typeforge', projectFraming: 'rail' }
+      : { ...closed, assistant: robotTest.input({ panelOpen: true }) });
+    assert.equal(settled, 1);
+    await h.flush(400);
+    assert.deepEqual(visitorPose(h), visitor, 'panel opens from the last visible arrival frame');
+    await h.flush(1100);
+    if (panel === 'project') checkSheet(h, 'typeforge', 'rail', { stacked: false, compact: false });
+    else closeTo(focusOnScreen(h).x, assistantView.desktop.headX, 1e-6);
+    controller.update(closed); await h.flush(1200); await h.flush(1900);
+    assert.deepEqual(visitorPose(h), visitor);
+    assert.equal(h.frames.size, 0); assert.equal(settled, 1);
+    controller.dispose(); h.assertReleased();
+  }
+});
+
+test('pending arrival honours the latest props and pre-ready input, and failed first draws never settle', async () => {
+  for (const interrupt of [false, true]) {
+    const settled = [];
+    const h = harness({ deferLoad: true, arrival: false, onArrivalSettled: () => settled.push(h.statuses.at(-1)) });
+    const controller = h.mount();
+    controller.update({ arrival: true, reducedMotion: false, selectedProjectId: null });
+    if (interrupt) h.event('keydown', { x: 0, y: 0 }, {}, h.document);
+    await h.flush(120);
+    assert.deepEqual(settled, []);
+    h.loads[0].resolve(); await h.flush(4000);
+    assert.equal(visitorPose(h).yaw, h.view.desktopHome.yaw - (interrupt ? 0 : 12));
+    assert.equal(settled.length, interrupt ? 1 : 0);
+    await h.flush(5400);
+    assert.deepEqual(settled, ['ready']); assert.equal(h.frames.size, 0);
+    controller.dispose(); h.assertReleased();
+  }
+  for (const failure of ['renderFailure', 'lossDuringRender']) {
+    let settled = 0;
+    const h = harness({ [failure]: true, arrival: true, onArrivalSettled: () => { settled++; } });
+    h.mount(); await h.flush();
+    assert.deepEqual(h.statuses, ['loading', 'unavailable']); assert.equal(settled, 0);
+    h.assertReleased();
+  }
+});
+
+test('a running arrival ends once on opt-out, reduced motion, suspension or context loss', async () => {
+  for (const stop of ['opt-out', 'reduce', 'hidden', 'context']) {
+    let settled = 0;
+    const h = harness({ arrival: true, onArrivalSettled: () => { settled++; } });
+    const controller = h.mount(); await h.flush(50); await h.flush(400);
+    const pose = visitorPose(h);
+    if (stop === 'context') h.canvas.dispatchEvent(new Event('webglcontextlost'));
+    else if (stop === 'hidden') { h.document.hidden = true; h.document.dispatchEvent(new Event('visibilitychange')); }
+    else controller.update({ selectedProjectId: null, reducedMotion: stop === 'reduce', arrival: stop !== 'opt-out' });
+    assert.equal(settled, 1, stop);
+    h.canvas.dispatchEvent(new Event('webglcontextrestored'));
+    if (stop === 'context') assert.deepEqual(h.statuses, ['loading', 'ready', 'unavailable']);
+    h.document.hidden = false; h.document.dispatchEvent(new Event('visibilitychange'));
+    controller.update({ selectedProjectId: null, reducedMotion: false, arrival: true });
+    await h.flush(2400);
+    assert.deepEqual(visitorPose(h), pose);
+    assert.equal(h.frames.size, 0); assert.equal(settled, 1);
+    controller.dispose(); h.assertReleased();
+  }
 });

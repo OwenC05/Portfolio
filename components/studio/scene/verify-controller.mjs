@@ -41,7 +41,8 @@ const resourceModule = loadTs('./resources.ts', { three: THREE, 'three/addons/ge
 const lookModule = loadTs('./render/look.ts', {});
 const framingModule = loadTs('./render/framing.ts', { three: THREE });
 const pipelineModule = loadTs('./render/pipeline.ts', { three: THREE, 'three/addons/postprocessing/Pass.js': passModule, './look': lookModule }, { console });
-const assistantView = loadTs('./view-config.ts', {}).ASSISTANT_VIEW;
+const viewConfig = loadTs('./view-config.ts', {});
+const assistantView = viewConfig.ASSISTANT_VIEW;
 
 class TrackedTarget extends EventTarget {
   listeners = new Map();
@@ -61,13 +62,14 @@ class TrackedTarget extends EventTarget {
 }
 
 function harness(options = {}) {
-  const view = options.realModel ? loadTs('./view-config.ts', {}).STUDIO_VIEW : fixtureView;
+  const view = options.realModel ? viewConfig.STUDIO_VIEW : fixtureView;
   const frames = new Map();
   let nextFrame = 0;
   const window = new TrackedTarget();
   Object.assign(window, {
     innerWidth: options.mobile ? 390 : 1440,
     devicePixelRatio: 3,
+    location: { search: '' },
     requestAnimationFrame(callback) { frames.set(++nextFrame, callback); return nextFrame; },
     cancelAnimationFrame(id) { frames.delete(id); },
     ...(options.matchMedia ? { matchMedia: options.matchMedia } : {}),
@@ -274,14 +276,31 @@ function harness(options = {}) {
       return promise;
     },
   };
+  const lookCalls = { reads: [], creates: [], updates: [], disposals: 0 };
+  const robotLook = {
+    readProtoOptions(search) {
+      lookCalls.reads.push(search);
+      return { search };
+    },
+    createRobotProto(asset, scene, layer, settings) {
+      lookCalls.creates.push({ asset, scene, layer, settings });
+      return {
+        update(now, head, tray, camera, attention, reducedMotion, beatTime) {
+          lookCalls.updates.push({ now, head: head.clone(), tray: tray.clone(), camera, attention, reducedMotion, beatTime });
+        },
+        dispose() { lookCalls.disposals++; },
+      };
+    },
+  };
   const controllerModules = {
     three: { ...THREE, WebGLRenderer: Renderer },
     '@/lib/studio-contract': contract,
     '@/lib/studio-layout': layoutRule,
     './build-studio': { createStudio },
     './resources': resourceModule,
-    './view-config': { STUDIO_VIEW: view, ASSISTANT_VIEW: options.assistantView ?? assistantView },
+    './view-config': { ...viewConfig, STUDIO_VIEW: view, ASSISTANT_VIEW: options.assistantView ?? assistantView },
     './picking': picking,
+    './robot/proto-look': robotLook,
     './render/pipeline': pipelineModule,
     './render/look': lookModule,
     './render/framing': framingModule,
@@ -295,7 +314,10 @@ function harness(options = {}) {
   const mount = () => {
     sceneCanvasPending = true;
     controller = createStudioController(host, {
-      selectedProjectId: null,
+      selectedProjectId: options.selectedProjectId ?? null,
+      projectFraming: options.projectFraming,
+      arrival: options.arrival,
+      onArrivalSettled: options.onArrivalSettled,
       reducedMotion: options.reducedMotion ?? false,
       interactionEnabled: options.interactionEnabled,
       viewCommand: options.viewCommand,
@@ -353,7 +375,7 @@ function harness(options = {}) {
   };
   return {
     probes, view, loads, attachedPilots, mount, flush, event, pointFor, assertReleased, rect, host, document, window, frames, observers, statuses, selections, renderers,
-    robotLoads, robotStatuses, assistantHovers, assistantActivations, get robotImports() { return robotImports; },
+    robotLoads, robotStatuses, assistantHovers, assistantActivations, lookCalls, get robotImports() { return robotImports; },
     get canvas() { return canvas; }, get model() { return builtModel; }, get buildCount() { return buildCount; },
     get ledger() { return ledger; },
   };
@@ -1051,7 +1073,8 @@ test('React adapter keeps one controller and forwards the latest callbacks and s
   const sharedAssistant = robotTest.input({ count: 2 });
   commit({
     ...original, selectedProjectId: 'copilot', reducedMotion: true,
-    assistant: sharedAssistant,
+    assistant: sharedAssistant, projectFraming: 'screen', arrival: true,
+    onArrivalSettled: () => messages.push('new:arrival'),
     onSelectProject: (id) => messages.push(`new:${id}`),
     onStatusChange: (status) => messages.push(`new:${status}`),
     onActivateAssistant: () => messages.push('new:assistant'),
@@ -1067,6 +1090,10 @@ test('React adapter keeps one controller and forwards the latest callbacks and s
   mountedControllers[0].props.onAssistantHoverChange(true);
   mountedControllers[0].props.onRobotStatusChange('ready');
   assert.deepEqual(messages.slice(-3), ['new:assistant', 'new:hover:true', 'new:robot:ready']);
+  mountedControllers[0].props.onArrivalSettled();
+  assert.equal(messages.at(-1), 'new:arrival');
+  assert.equal(mountedControllers[0].updates.at(-1).projectFraming, 'screen');
+  assert.equal(mountedControllers[0].updates.at(-1).arrival, true);
   assert.equal(mountedControllers[0].updates.at(-1).selectedProjectId, 'copilot');
   assert.equal(mountedControllers[0].updates.at(-1).reducedMotion, true);
   commit({ ...original, selectedProjectId: 'copilot', viewCommand: { action: 'right', sequence: 7 }, interactionEnabled: false });
@@ -1515,39 +1542,45 @@ test('S-T3 actual model opaque omissions are exactly selectable surfaces and ded
   controller.dispose(); h.assertReleased();
 });
 
-test('S-T2 qualified click-negative matrix detects removal of identity or displacement guards in memory', async () => {
+/** Run one registered verifier test with a single source substitution in a separate VM. */
+async function mutationFailure(targetName, label, file, before, after) {
   const suiteURL = new URL('./verify-controller.mjs', import.meta.url);
-  const targetName = 'unrelated, programmatic and stale clicks consume no selection and cannot be retried';
   const body = readFileSync(suiteURL, 'utf8').replace(/^import .*;\r?\n/gm, '').replaceAll('import.meta.url', JSON.stringify(suiteURL.href));
+  let selectedTests = 0;
+  let replacements = 0;
+  let observedFailure;
+  let selectedPromise;
+  try {
+    vm.runInNewContext(body, {
+      assert, ts, THREE, RoundedBoxGeometry, passModule, robotTest, vm, URL, EventTarget, Event, AbortController, existsSync, queueMicrotask, structuredClone,
+      readFileSync(url, encoding) {
+        const source = readFileSync(url, encoding);
+        if (!url.href.endsWith('/' + file)) return source;
+        assert.ok(source.includes(before), `Mutation prerequisite: ${label} source is present`);
+        replacements++;
+        return source.replace(before, after);
+      },
+      test(name, options, callback) {
+        if (name !== targetName) return;
+        selectedTests++;
+        selectedPromise = (typeof options === 'function' ? options : callback)();
+      },
+    }, { filename: `${label}-mutation` });
+    await selectedPromise;
+  } catch (error) { observedFailure = error; }
+  assert.equal(selectedTests, 1);
+  assert.ok(replacements > 0);
+  return observedFailure;
+}
+
+test('S-T2 qualified click-negative matrix detects removal of identity or displacement guards in memory', async () => {
+  const targetName = 'unrelated, programmatic and stale clicks consume no selection and cannot be retried';
   const mutations = [
     { label: 'identity', guard: 'if (event.pointerId !== completed.pointerId || event.pointerType !== completed.pointerType) return;', expectedCase: 'wrong-id' },
     { label: 'displacement', guard: 'if (Math.hypot(event.clientX - completed.x, event.clientY - completed.y) > DRAG_THRESHOLD) return;', expectedCase: 'wrong-position' },
   ];
   for (const { label, guard, expectedCase } of mutations) {
-    let selectedTests = 0;
-    let removedGuards = 0;
-    let observedFailure;
-    let selectedPromise;
-    try {
-      vm.runInNewContext(body, {
-        assert, ts, THREE, RoundedBoxGeometry, passModule, robotTest, vm, URL, EventTarget, Event, AbortController, existsSync,
-        readFileSync(url, encoding) {
-          const source = readFileSync(url, encoding);
-          if (!url.href.endsWith('/controller.ts')) return source;
-          assert.ok(source.includes(guard), `Mutation prerequisite: ${label} guard is present`);
-          removedGuards++;
-          return source.replace(guard, '');
-        },
-        test(name, options, callback) {
-          if (name !== targetName) return;
-          selectedTests++;
-          selectedPromise = (typeof options === 'function' ? options : callback)();
-        },
-      }, { filename: `click-negative-${label}-mutation` });
-      await selectedPromise;
-    } catch (error) { observedFailure = error; }
-    assert.equal(selectedTests, 1);
-    assert.ok(removedGuards > 0);
+    const observedFailure = await mutationFailure(targetName, label, 'controller.ts', guard, '');
     assert.equal(observedFailure?.operator, 'deepStrictEqual', 'Failure must be the selection assertion, not a VM/setup error');
     assert.equal(observedFailure.message.split('\n')[0], expectedCase, 'The intended invalid click must reach the removed guard');
     assert.deepEqual(Array.from(observedFailure.actual), ['dissertation']);
@@ -2478,4 +2511,480 @@ test('R10 ASSISTANT_VIEW.focus stays within 5 cm of the loaded robot head anchor
   assert.ok(phone.y > 0 && phone.y < 0.45, `phone head in the upper 45 %: ${phone.y}`);
   assert.equal(phone.visible, true);
   controller.dispose(); h.assertReleased();
+});
+
+test('robot look receives the attachment, frame anchors, attention and motion clock, and releases once', async () => {
+  const assistant = { ...robotTest.input({ panelOpen: false }), attentionRequested: true };
+  let presentation;
+  const { h, controller, asset } = await robotHarness(assistant, { onPresentation: (value) => { presentation = value; } });
+  const calls = h.lookCalls;
+  assert.deepEqual(calls.reads, [h.window.location.search]);
+  assert.equal(calls.creates.length, 1);
+  const [created] = calls.creates;
+  assert.equal(created.asset, asset); assert.equal(created.scene, h.model.scene); assert.equal(created.layer, 1);
+  assert.deepEqual(created.settings, { search: calls.reads[0] });
+  await h.flush(43);
+  const last = calls.updates.at(-1);
+  const head = new THREE.Vector3(), tray = new THREE.Vector3();
+  presentation.readAnchors(head, tray);
+  assert.deepEqual(last.head.toArray(), head.toArray()); assert.deepEqual(last.tray.toArray(), tray.toArray());
+  assert.equal(last.camera, h.renderers[0].camera);
+  assert.deepEqual([last.now, last.attention, last.reducedMotion, last.beatTime], [43, true, false, presentation.time]);
+  await update(h, controller, { assistant: { ...assistant, panelOpen: true }, reducedMotion: true });
+  assert.deepEqual([calls.updates.at(-1).attention, calls.updates.at(-1).reducedMotion], [false, true]);
+  await update(h, controller);
+  controller.dispose(); h.assertReleased();
+  assert.equal(calls.disposals, 1);
+});
+
+function sheetViewport(h, width, height, rootRem = 16) {
+  Object.assign(h.rect, { width, height });
+  h.document.documentElement = {};
+  Object.assign(h.window, {
+    innerWidth: width, innerHeight: height,
+    getComputedStyle(element) {
+      assert.equal(element, h.document.documentElement);
+      return { fontSize: `${rootRem}px` };
+    },
+    matchMedia(media) {
+      if (media.startsWith('(resolution:')) return { matches: true };
+      assert.equal(media, layoutRule.SHEET_STACK_QUERY);
+      // Media queries use the initial font size. CSS rem widths use the computed root font size.
+      return { matches: width <= 47.99 * 16 || width / height <= 4 / 5 };
+    },
+  });
+}
+
+/** Check the reviewed monitor centre, lens, fixed eye, field of view and room brightness. */
+function checkSheet(h, id, framing, { stacked, compact, rem = 16 }) {
+  const { width, height } = h.rect;
+  const camera = h.renderers[0].camera;
+  const target = h.model.targets.find((item) => item.id === id).surface;
+  const centre = target.getWorldPosition(new THREE.Vector3());
+  const size = target.getWorldScale(new THREE.Vector3());
+  const distance = centre.distanceTo(new THREE.Vector3(...h.view.eye));
+  const rail = Math.min(36 * rem, 0.44 * h.window.innerWidth);
+  const halfWidth = size.x / (2 * distance * (width / height));
+  const halfHeight = size.y / (2 * distance);
+  const fit = (x, y, min, max) => THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(2 * Math.atan(Math.max(halfWidth / x, halfHeight / y))), min, max);
+  const screen = framing === 'screen';
+  const fov = screen ? (compact ? 46 : 34) : stacked ? fit(0.74, 0.34, 40, 74) : fit(0.75 * (1 - rail / width), 0.46, 30, 58);
+  const shift = !screen && stacked ? 0.5 - 0.04 - halfHeight / (2 * Math.tan(THREE.MathUtils.degToRad(fov / 2))) : 0;
+  closeTo(camera.fov, fov, 1e-9, 'project FOV');
+  assert.deepEqual(Array.from(camera.position.toArray()), Array.from(h.view.eye));
+  assert.equal(camera.view?.enabled ?? false, shift !== 0, 'lens enabled only for the stacked rail');
+  if (shift) {
+    assert.deepEqual([camera.view.fullWidth, camera.view.fullHeight, camera.view.width, camera.view.height], [width, height, width, height], 'lens uses the current host size');
+    closeTo(camera.view.offsetY, shift * height, 1e-8, 'lens offset in current host pixels');
+  }
+  const ndc = centre.project(camera);
+  closeTo((ndc.x + 1) * width / 2, !screen && !stacked ? (width - rail) / 2 : width / 2, 1e-7, 'monitor centre x');
+  closeTo((1 - ndc.y) / 2, screen ? 0.49 : stacked ? 0.5 - shift : 0.475, 1e-9, 'monitor centre y');
+  closeTo(datasetNumber(h, 'studioDim'), screen ? 0.5 : stacked ? 1 : 0.9, 1e-9, 'room dim');
+}
+
+test('project framing uses the selected monitor, the computed rem rail and both sheet layouts', async () => {
+  const h = harness({ realModel: true });
+  sheetViewport(h, 1800, 900, 20);
+  const controller = h.mount(); await h.flush();
+  const layouts = [
+    [1800, 900, false, false], // 36 rem at a 20 px root caps the rail at 720 px.
+    [1100, 700, false, false], // The 44 vw branch now wins.
+    [720, 620, true, false],   // Bottom sheet on a non-compact viewport.
+    [900, 1200, true, true],   // Stacked by aspect alone.
+    [390, 844, true, true],
+  ];
+  for (const [w, hh, stacked, compact] of layouts) {
+    sheetViewport(h, w, hh, 20);
+    h.window.dispatchEvent(new Event('resize'));
+    for (const framing of ['rail', 'screen']) {
+      for (const [index, id] of contract.PROJECT_IDS.entries()) {
+        await update(h, controller, { selectedProjectId: id, projectFraming: framing, reducedMotion: true });
+        checkSheet(h, id, framing, { stacked, compact, rem: 20 });
+        assert.equal(tap(h, h.pointFor(index), 'mouse'), id, 'rendered monitor centre selects the framed monitor');
+        assert.equal(h.frames.size, 0, 'snapped framing stays on demand');
+      }
+    }
+  }
+  controller.dispose(); h.assertReleased();
+});
+
+test('project opening, switching sheets, adjacent selection, Ask and closing preserve the visitor pose', async () => {
+  const h = harness();
+  sheetViewport(h, 1440, 900);
+  const controller = h.mount(); await h.flush();
+  await update(h, controller, { viewCommand: { action: 'right', sequence: 1 } });
+  const visitor = visitorPose(h);
+  let state = { selectedProjectId: 'dissertation', projectFraming: 'rail', reducedMotion: false };
+  controller.update(state); await h.flush(100);
+  assert.deepEqual(visitorPose(h), visitor);
+  await h.flush(275); const quarter = visitorPose(h);
+  await h.flush(800);
+  checkSheet(h, 'dissertation', 'rail', { stacked: false, compact: false });
+  const rail = visitorPose(h);
+  for (const key of ['yaw', 'pitch', 'fov']) closeTo(quarter[key], THREE.MathUtils.lerp(visitor[key], rail[key], 0.15625), 1e-8, `opening ${key}`);
+  assert.equal(h.frames.size, 0);
+
+  async function turn(next, start) {
+    const from = visitorPose(h);
+    state = { ...state, ...next };
+    controller.update(state); await h.flush(start);
+    assert.deepEqual(visitorPose(h), from, 'retarget begins at the drawn pose');
+    await h.flush(start + 650 / 4); const quarter = visitorPose(h);
+    assert.equal(h.canvas.dataset.studioLoopMode, 'continuous', 'project retarget keeps rendering');
+    await h.flush(start + 650);
+    checkSheet(h, state.selectedProjectId, state.projectFraming, { stacked: false, compact: false });
+    const to = visitorPose(h);
+    for (const key of ['yaw', 'pitch', 'fov']) closeTo(quarter[key], THREE.MathUtils.lerp(from[key], to[key], 0.15625), 1e-8, `650 ms turn ${key}`);
+    assert.notDeepEqual(from, to);
+    assert.equal(h.frames.size, 0);
+  }
+  await turn({ projectFraming: 'screen' }, 1000);
+  await turn({ selectedProjectId: 'copilot' }, 1800);
+  controller.update({ ...state, assistant: robotTest.input({ panelOpen: true }) }); await h.flush(2600);
+  const head = focusOnScreen(h);
+  closeTo(head.x, assistantView.desktop.headX, 1e-6, 'Ask takes precedence over the project');
+  closeTo(head.y, assistantView.desktop.headY, 1e-6);
+  assert.equal(datasetNumber(h, 'studioDim'), LOOK.dim);
+  controller.update(state); await h.flush(2700);
+  checkSheet(h, 'copilot', 'screen', { stacked: false, compact: false });
+  const framed = visitorPose(h);
+  controller.update({ ...state, selectedProjectId: null }); await h.flush(3000);
+  assert.deepEqual(visitorPose(h), framed);
+  await h.flush(3350); closeTo(visitorPose(h).yaw, (visitor.yaw + framed.yaw) / 2, 1e-8);
+  await h.flush(3700);
+  assert.deepEqual(visitorPose(h), visitor);
+  assert.equal(datasetNumber(h, 'studioDim'), 1);
+  assert.equal(h.frames.size, 0);
+  for (const framing of [null, undefined]) {
+    await update(h, controller, { ...state, projectFraming: framing });
+    assert.deepEqual(visitorPose(h), visitor);
+  }
+  controller.dispose(); h.assertReleased();
+});
+
+test('an open sheet re-solves on host resize and rotation, including an unchanged fractional lens shift', async () => {
+  const id = 'copilot';
+  const h = harness({ selectedProjectId: id, projectFraming: 'rail' });
+  sheetViewport(h, 390, 780);
+  const controller = h.mount(); await h.flush();
+  checkSheet(h, id, 'rail', { stacked: true, compact: true });
+  const before = h.renderers[0].camera.view.offsetY;
+  sheetViewport(h, 420, 840); h.observers[0].callback([]); await h.flush(100);
+  checkSheet(h, id, 'rail', { stacked: true, compact: true });
+  closeTo(h.renderers[0].camera.view.offsetY / before, 840 / 780, 1e-9, 'same aspect, new offset in pixels');
+  const source = visitorPose(h);
+  sheetViewport(h, 900, 420, 22); h.window.dispatchEvent(new Event('orientationchange')); await h.flush(300);
+  assert.deepEqual(visitorPose(h), source);
+  await h.flush(625); const mid = visitorPose(h);
+  await h.flush(950);
+  checkSheet(h, id, 'rail', { stacked: false, compact: false, rem: 22 });
+  closeTo(mid.yaw, (source.yaw + visitorPose(h).yaw) / 2, 1e-8, 'rotation retargets over 650 ms');
+  assert.equal(h.frames.size, 0);
+  controller.dispose(); h.assertReleased();
+});
+
+test('controller has no prototype window global or sheet event', () => {
+  const source = readFileSync(new URL('./controller.ts', import.meta.url), 'utf8');
+  assert.doesNotMatch(source, /__proto|proto-sheet/);
+});
+
+test('stacked lens agrees with picking, drawn anchors, frustum culling and post depth reconstruction', async () => {
+  const channel = loadTs('../../../lib/studio-anchors.ts', {}, { queueMicrotask }).createAnchorChannel();
+  const assistant = robotTest.input({ panelOpen: false });
+  const { h, controller, state, asset } = await movingRobot(assistant, { assistantAnchors: channel });
+  sheetViewport(h, 390, 844);
+  h.window.dispatchEvent(new Event('resize'));
+  const selected = { selectedProjectId: 'copilot', projectFraming: 'rail', assistant, reducedMotion: true };
+  await update(h, controller, selected);
+  const camera = h.renderers[0].camera;
+  checkSheet(h, 'copilot', 'rail', { stacked: true, compact: true });
+  const shiftPx = camera.view.offsetY;
+  const centred = camera.clone(); centred.clearViewOffset();
+  const screen = (point, lens) => {
+    const ndc = point.clone().project(lens);
+    return { x: (ndc.x + 1) * h.rect.width / 2, y: (1 - ndc.y) * h.rect.height / 2 };
+  };
+  const target = h.model.targets[1].surface.getWorldPosition(new THREE.Vector3());
+  const centre = screen(target, centred);
+  const click = { x: h.rect.left + centre.x, y: h.rect.top + centre.y - shiftPx };
+  assert.equal(tap(h, click, 'mouse'), 'copilot', 'click at the optically shifted centre');
+  assert.equal(tap(h, { x: click.x, y: click.y + shiftPx }, 'mouse'), null, 'old optical centre misses');
+
+  // Place the real robot just inside the lower edge that only the shifted lens can see.
+  const head = new THREE.Vector3(), tray = new THREE.Vector3();
+  const placeHead = (ndcY) => {
+    state.presentation.readAnchors(head, tray);
+    const depth = head.clone().project(camera).z;
+    const world = new THREE.Vector3(0, ndcY, depth).unproject(camera);
+    asset.root.position.add(world.sub(head));
+  };
+  placeHead(-0.70);
+  await update(h, controller, { ...selected, reducedMotion: false });
+  await h.flush(5100);
+  const bounds = new THREE.Box3().setFromObject(asset.root);
+  const sees = (lens) => new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(lens.projectionMatrix, lens.matrixWorldInverse)).intersectsBox(bounds);
+  assert.equal(sees(centred), false, 'unshifted frustum misses the entire robot');
+  assert.equal(sees(camera), true);
+  assert.equal(h.canvas.dataset.studioRobotInView, 'true', 'shifted frustum keeps the living robot in view');
+  assert.equal(h.canvas.dataset.studioLoopMode, 'continuous');
+  const anchors = channel.current();
+  assert.equal(anchors.visible, true, 'shifted robot anchors are visible');
+  state.presentation.readAnchors(head, tray);
+  for (const [name, world] of [['head', head], ['tray', tray]]) {
+    const expected = screen(world, centred);
+    closeTo(anchors[name].x, expected.x, 1e-7, `shifted ${name} x`);
+    closeTo(anchors[name].y, expected.y - shiftPx, 1e-7, `shifted ${name} y`);
+  }
+  const up = new THREE.Vector3(0, 0.01, 0).applyQuaternion(camera.quaternion);
+  const upper = screen(head.clone().add(up), centred);
+  closeTo(anchors.pxPerUnit, (screen(head, centred).y - upper.y) / 0.01, 1e-7, 'lens shift preserves pixels per world unit');
+  const pass = h.renderers[0].passes.findLast((entry) => entry.composite);
+  const uniforms = pass.composite.material.uniforms;
+  const ndc = head.clone().project(camera);
+  const recovered = ndc.applyMatrix4(uniforms.projectionInverse.value).applyMatrix4(uniforms.viewInverse.value);
+  closeTo(recovered.distanceTo(head), 0, 1e-8, 'post composite unprojects the same world point');
+  // On an unchanged room the live-layer scissor has to include the shifted robot too.
+  const buffer = pass.target;
+  assert.equal(buffer.scissorTest, true);
+  for (const { x, y } of [anchors.head, anchors.tray]) {
+    const px = x * buffer.width / h.rect.width, py = (h.rect.height - y) * buffer.height / h.rect.height;
+    assert.ok(px >= buffer.scissor.x && px <= buffer.scissor.x + buffer.scissor.z
+      && py >= buffer.scissor.y && py <= buffer.scissor.y + buffer.scissor.w, 'live post scissor contains the drawn anchor');
+  }
+  placeHead(1.8); await h.flush(5200);
+  bounds.setFromObject(asset.root);
+  assert.equal(sees(centred), true, 'the other edge is visible only without the shift');
+  assert.equal(sees(camera), false);
+  assert.equal(channel.current().visible, false);
+  assert.equal(h.canvas.dataset.studioRobotInView, 'false');
+  assert.equal(h.frames.size, 0);
+  controller.dispose(); h.assertReleased();
+});
+
+test('removing framing and reducing motion during a project turn clear the lens and restore the visitor', async () => {
+  const h = harness();
+  sheetViewport(h, 390, 844);
+  const controller = h.mount(); await h.flush();
+  const visitor = visitorPose(h);
+  const rail = { selectedProjectId: 'copilot', projectFraming: 'rail', reducedMotion: false };
+  controller.update(rail); await h.flush(100); await h.flush(800);
+  assert.equal(h.renderers[0].camera.view.enabled, true);
+  const screen = { ...rail, selectedProjectId: 'dissertation', projectFraming: 'screen' };
+  controller.update(screen); await h.flush(900); await h.flush(1100);
+  assert.ok(h.renderers[0].camera.view.offsetY > 0, 'lens is still moving to the new framing');
+  await update(h, controller, { ...screen, reducedMotion: true });
+  checkSheet(h, 'dissertation', 'screen', { stacked: true, compact: true });
+  assert.equal(h.frames.size, 0);
+  await update(h, controller, { ...rail, reducedMotion: true });
+  controller.update({ ...rail, projectFraming: null }); await h.flush(1200); await h.flush(1900);
+  assert.deepEqual(visitorPose(h), visitor);
+  assert.equal(h.renderers[0].camera.view.enabled, false, 'cleared even though the same project is selected');
+  assert.equal(h.frames.size, 0);
+  controller.dispose(); h.assertReleased();
+});
+
+test('arrival starts on the first visible successful frame and eases to each bounded home over 1400 ms', async () => {
+  const previousFps = LOOK.loop.idleFps;
+  LOOK.loop.idleFps = 4;
+  try {
+    for (const mobile of [false, true]) {
+      const settled = [];
+      const h = harness({ realModel: true, mobile, deferLoad: true, arrival: true,
+        onArrivalSettled: () => settled.push({ ...visitorPose(h), status: h.statuses.at(-1) }) });
+      const size = mobile ? [390, 844] : [1440, 900];
+      sheetViewport(h, ...size);
+      const controller = h.mount();
+      h.document.hidden = true; h.document.dispatchEvent(new Event('visibilitychange'));
+      h.loads[0].resolve(); await h.flush(1000);
+      h.rect.width = 0; h.document.hidden = false; h.document.dispatchEvent(new Event('visibilitychange'));
+      await h.flush(3000);
+      assert.deepEqual(h.statuses, ['loading']); assert.deepEqual(settled, []);
+      h.rect.width = size[0]; h.observers[0].callback([]);
+      const start = 8000;
+      await h.flush(start);
+      const home = mobile ? h.view.mobileHome : h.view.desktopHome;
+      const left = home.yaw - 12;
+      assert.ok(left >= h.view.yawBounds[0] && left <= h.view.yawBounds[1], 'full arrival offset lies inside the art bounds');
+      const checkYaw = (elapsed) => closeTo(visitorPose(h).yaw, home.yaw - 12 * (1 - elapsed / 1400) ** 3, 1e-8, 'arrival ease-out cubic');
+      assert.deepEqual(h.statuses, ['loading', 'ready']);
+      checkYaw(0);
+      const count = h.renderers[0].renderCount;
+      for (const elapsed of [16, 350, 700, 1050, 1399]) {
+        if (elapsed === 700) {
+          h.rect.height += 20; h.observers[0].callback([]);
+        }
+        await h.flush(start + elapsed);
+        checkYaw(elapsed);
+        assert.equal(visitorPose(h).pitch, home.pitch);
+        assert.equal(visitorPose(h).fov, mobile ? h.view.mobileFov : h.view.desktopFov);
+        assert.deepEqual(Array.from(h.renderers[0].camera.position.toArray()), Array.from(h.view.eye));
+        assert.equal(h.canvas.dataset.studioLoopMode, 'continuous');
+        assert.equal(h.frames.size, 1);
+        assert.equal(settled.length, 0);
+      }
+      assert.equal(h.renderers[0].renderCount, count + 5, 'arrival draws every requested frame even at a 4 Hz idle cap');
+      await h.flush(start + 1400);
+      checkYaw(1400);
+      assert.deepEqual(settled, [{ ...visitorPose(h), status: 'ready' }], 'settle once after the home frame is drawn');
+      assert.equal(h.canvas.dataset.studioLoopMode, 'on-demand');
+      assert.equal(h.frames.size, 0, 'the final arrival frame releases the loop');
+      for (const arrival of [false, true]) controller.update({ arrival, reducedMotion: false, selectedProjectId: null });
+      h.window.dispatchEvent(new Event('resize')); await h.flush(start + 1500);
+      checkYaw(1400); assert.equal(h.frames.size, 0); assert.equal(settled.length, 1, 'arrival callback remains single after resize');
+      controller.dispose(); h.assertReleased();
+    }
+  } finally { LOOK.loop.idleFps = previousFps; }
+});
+
+test('arrival skips on the first ready frame when disabled, reduced or already in a project or Ask', async () => {
+  for (const options of [
+    {}, { arrival: false }, { arrival: true, reducedMotion: true },
+    { arrival: true, selectedProjectId: 'copilot', projectFraming: 'screen' },
+    { arrival: true, assistant: robotTest.input({ panelOpen: true }) },
+  ]) {
+    const settled = [];
+    const h = harness({ ...options, onArrivalSettled: () => settled.push([h.statuses.at(-1), h.renderers[0].renderCount]) });
+    sheetViewport(h, 1440, 900);
+    const controller = h.mount();
+    assert.deepEqual(settled, []);
+    await h.flush(1200);
+    assert.deepEqual(settled, [['ready', 1]]);
+    if (options.assistant) {
+      closeTo(focusOnScreen(h).x, assistantView.desktop.headX, 1e-8);
+      assert.equal(visitorPose(h).fov, assistantView.desktop.fov);
+    } else if (options.selectedProjectId) {
+      checkSheet(h, 'copilot', 'screen', { stacked: false, compact: false });
+    } else assert.equal(visitorPose(h).yaw, h.view.desktopHome.yaw);
+    assert.equal(h.frames.size, 0);
+    const pose = visitorPose(h);
+    controller.update({ ...options, selectedProjectId: options.selectedProjectId ?? null, reducedMotion: false, arrival: true });
+    h.window.dispatchEvent(new Event('resize')); await h.flush(1900);
+    assert.deepEqual(visitorPose(h), pose);
+    assert.equal(h.frames.size, 0); assert.equal(settled.length, 1);
+    controller.dispose(); h.assertReleased();
+  }
+});
+
+test('visitor input interrupts arrival immediately at the drawn heading, including on HTML controls', async () => {
+  for (const type of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'click', 'input', 'scroll', 'command']) {
+    let settled = 0;
+    const h = harness({ arrival: true, onArrivalSettled: () => { settled++; } });
+    const controller = h.mount(); await h.flush(100); await h.flush(450);
+    const pose = visitorPose(h);
+    const point = h.pointFor(0);
+    if (type === 'command') {
+      controller.update({ selectedProjectId: null, reducedMotion: false, arrival: true, viewCommand: { action: 'right', sequence: 1 } });
+    } else {
+      const target = type === 'pointerdown' ? h.canvas : type === 'scroll' ? h.window : h.document;
+      h.event(type, point, { isTrusted: false }, target);
+      assert.equal(settled, 0, `synthetic ${type}`);
+      h.event(type, point, {}, target);
+    }
+    assert.equal(settled, 1, `synchronous interruption on ${type}`);
+    await h.flush(2000);
+    closeTo(visitorPose(h).yaw, pose.yaw + (type === 'command' ? 10 : 0), 1e-9, `${type} takes over from the drawn heading`);
+    assert.equal(h.canvas.dataset.studioLoopMode, 'on-demand');
+    assert.equal(h.frames.size, 0);
+    h.event('keydown', point, {}, h.document);
+    assert.equal(settled, 1);
+    controller.dispose(); h.assertReleased();
+  }
+});
+
+test('opening a project or Ask interrupts arrival and closing returns to the interrupted pose', async () => {
+  for (const panel of ['project', 'Ask']) {
+    let settled = 0;
+    const h = harness({ arrival: true, onArrivalSettled: () => { settled++; } });
+    sheetViewport(h, 1440, 900);
+    const controller = h.mount(); await h.flush(0); await h.flush(350);
+    const visitor = visitorPose(h);
+    const closed = { arrival: true, selectedProjectId: null, reducedMotion: false };
+    controller.update(panel === 'project' ? { ...closed, selectedProjectId: 'typeforge', projectFraming: 'rail' }
+      : { ...closed, assistant: robotTest.input({ panelOpen: true }) });
+    assert.equal(settled, 1, 'settles as the panel opens');
+    await h.flush(400);
+    assert.deepEqual(visitorPose(h), visitor, 'panel opens from the last visible arrival frame');
+    await h.flush(1100);
+    if (panel === 'project') checkSheet(h, 'typeforge', 'rail', { stacked: false, compact: false });
+    else closeTo(focusOnScreen(h).x, assistantView.desktop.headX, 1e-6);
+    controller.update(closed); await h.flush(1200); await h.flush(1900);
+    assert.deepEqual(visitorPose(h), visitor);
+    assert.equal(h.frames.size, 0); assert.equal(settled, 1);
+    controller.dispose(); h.assertReleased();
+  }
+});
+
+test('pending arrival honours the latest props and pre-ready input, and failed first draws never settle', async () => {
+  for (const interrupt of [false, true]) {
+    const settled = [];
+    const h = harness({ deferLoad: true, arrival: false, onArrivalSettled: () => settled.push(h.statuses.at(-1)) });
+    const controller = h.mount();
+    controller.update({ arrival: true, reducedMotion: false, selectedProjectId: null });
+    if (interrupt) h.event('keydown', { x: 0, y: 0 }, {}, h.document);
+    await h.flush(120);
+    assert.deepEqual(settled, []);
+    h.loads[0].resolve(); await h.flush(4000);
+    assert.equal(visitorPose(h).yaw, h.view.desktopHome.yaw - (interrupt ? 0 : 12));
+    assert.equal(settled.length, interrupt ? 1 : 0);
+    await h.flush(5400);
+    assert.deepEqual(settled, ['ready']); assert.equal(h.frames.size, 0);
+    controller.dispose(); h.assertReleased();
+  }
+  for (const failure of ['renderFailure', 'lossDuringRender']) {
+    let settled = 0;
+    const h = harness({ [failure]: true, arrival: true, onArrivalSettled: () => { settled++; } });
+    h.mount(); await h.flush();
+    assert.deepEqual(h.statuses, ['loading', 'unavailable']); assert.equal(settled, 0);
+    h.assertReleased();
+  }
+});
+
+test('a running arrival ends once on opt-out, reduced motion, suspension or context loss', async () => {
+  for (const stop of ['opt-out', 'reduce', 'hidden', 'context']) {
+    let settled = 0;
+    const h = harness({ arrival: true, onArrivalSettled: () => { settled++; } });
+    const controller = h.mount(); await h.flush(50); await h.flush(400);
+    const pose = visitorPose(h);
+    if (stop === 'context') h.canvas.dispatchEvent(new Event('webglcontextlost'));
+    else if (stop === 'hidden') { h.document.hidden = true; h.document.dispatchEvent(new Event('visibilitychange')); }
+    else controller.update({ selectedProjectId: null, reducedMotion: stop === 'reduce', arrival: stop !== 'opt-out' });
+    assert.equal(settled, 1, stop);
+    h.canvas.dispatchEvent(new Event('webglcontextrestored'));
+    if (stop === 'context') assert.deepEqual(h.statuses, ['loading', 'ready', 'unavailable']);
+    h.document.hidden = false; h.document.dispatchEvent(new Event('visibilitychange'));
+    controller.update({ selectedProjectId: null, reducedMotion: false, arrival: true });
+    await h.flush(2400);
+    assert.deepEqual(visitorPose(h), pose);
+    assert.equal(h.frames.size, 0); assert.equal(settled, 1);
+    controller.dispose(); h.assertReleased();
+  }
+});
+
+test('camera mutation checks reject regressions in sheet layout, lens consumers and arrival', async () => {
+  const layout = 'project framing uses the selected monitor, the computed rem rail and both sheet layouts';
+  const resize = 'an open sheet re-solves on host resize and rotation, including an unchanged fractional lens shift';
+  const turn = 'project opening, switching sheets, adjacent selection, Ask and closing preserve the visitor pose';
+  const lens = 'stacked lens agrees with picking, drawn anchors, frustum culling and post depth reconstruction';
+  const arrival = 'arrival starts on the first visible successful frame and eases to each bounded home over 1400 ms';
+  const takeover = 'opening a project or Ask interrupts arrival and closing returns to the interrupted pose';
+  const centreLens = 'const centred = camera.clone(); centred.clearViewOffset(); ';
+  const mutations = [
+    [layout, 'fixed rem', 'controller.ts', 'Number.parseFloat(window.getComputedStyle(document.documentElement).fontSize)', '16', 'monitor centre x'],
+    [turn, 'stale variant', 'controller.ts', 'const framingChanged = projectFraming !== state.projectFraming;', 'const framingChanged = false;', 'project retarget keeps rendering'],
+    [resize, 'stale pixel offset', 'controller.ts', ' || (shift !== 0 && (camera.view?.fullWidth !== width || camera.view.fullHeight !== height))', '', 'lens uses the current host size'],
+    [lens, 'centred picking', 'controller.ts', 'return pickScene(model, camera,', centreLens + 'return pickScene(model, centred,', 'click at the optically shifted centre'],
+    [lens, 'centred anchors', 'controller.ts', 'anchorProbe.copy(world).project(camera);', centreLens + 'anchorProbe.copy(world).project(centred);', 'shifted robot anchors are visible'],
+    [lens, 'centred culling', 'controller.ts', 'viewProjection.multiplyMatrices(camera.projectionMatrix,', centreLens + 'viewProjection.multiplyMatrices(centred.projectionMatrix,', 'shifted frustum keeps the living robot in view'],
+    [lens, 'centred post depth', 'render/pipeline.ts', 'uniforms.projectionInverse.value = camera.projectionMatrixInverse;', centreLens + 'uniforms.projectionInverse.value = centred.projectionMatrixInverse;', 'post composite unprojects the same world point'],
+    [arrival, 'linear arrival', 'view-config.ts', '1 - (1 - progress) ** 3', 'progress', 'arrival ease-out cubic'],
+    [arrival, 'missing arrival frames', 'controller.ts', "framingMoving || arrivalState === 'moving'", 'framingMoving', 'arrival ease-out cubic'],
+    [arrival, 'duplicate settle', 'controller.ts', "arrivalState = 'reported';", "arrivalState = 'finished';", 'arrival callback remains single after resize'],
+    [takeover, 'late panel interruption', 'controller.ts', "selected || assistant?.panelOpen || (arrivalState === 'moving' && (!arrival || reducedMotion))", "arrivalState === 'moving' && (!arrival || reducedMotion)", 'settles as the panel opens'],
+  ];
+  for (const [probe, label, file, before, after, expected] of mutations) {
+    const failure = await mutationFailure(probe, label, file, before, after);
+    assert.equal(failure?.code, 'ERR_ASSERTION', `${label} must reach the verifier assertion`);
+    assert.ok(failure.message.startsWith(expected), `${label} expected "${expected}", got "${failure.message}"`);
+  }
 });

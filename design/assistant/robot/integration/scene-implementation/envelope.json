@@ -1,35 +1,55 @@
 {
   "candidate": "65f1dea3b1d35a748bdfc2089dea0feed1d054cc8b0eb957645ea2d669578a12",
-  "method": "identity-centered geodesically-convex quaternion caps plus translation intervals and recursive rotational displacement bounds",
+  "method": "rig-enforced identity-centred rotation caps (< pi/2) and per-axis translation limits, eye-scale, curtain and shard bounds, recursive rotational displacement bounds (placedWorldUnits: the 8a8b7d1 padding; exactPerLevelWorldUnits: exact rotated-box extremes per level)",
   "assumptions": [
-    "all imported scales exactly one",
-    "normalized shortest slerp with common nonovershooting smoothstep parameter",
-    "arbitrary finite retarget count",
-    "card layout/lift/scale exactly cards.ts",
+    "imported scales exactly one; eye scale and curtain height only as the rig writes them",
+    "the rig eases every summed transform into ENVELOPE before it is written (motion/limit.ts)",
+    "arbitrary finite retarget count, beats and spring states",
+    "card layout, shard bounds and projector exactly cards.ts",
     "wrapper applied once"
   ],
+  "envelope": {
+    "knee": 0.8,
+    "rotationCapsDegrees": {
+      "APA_lid_lower_L": 19,
+      "APA_lid_lower_R": 19,
+      "APA_bookmark_ribbon": 20,
+      "APA_head": 34,
+      "APA_mitten_L": 47,
+      "APA_mitten_R": 64,
+      "APA_body": 9,
+      "APA_tray": 18,
+      "APA_root": 10.5
+    },
+    "lidOpenDegrees": 8.5,
+    "pupilVisible": 0.5,
+    "beamScale": [
+      0.02,
+      1.3
+    ]
+  },
   "localMetres": {
     "min": [
-      -0.203774842545682,
-      -0.2999632093617204,
-      -0.1983770403268872
+      -0.46702474480289174,
+      -0.49834747515321287,
+      -0.4616269425840969
     ],
     "max": [
-      0.20061725482373816,
-      0.4191511734337507,
-      0.20030532037182477
+      0.4711876163083999,
+      0.762520273580396,
+      0.48625796225737417
     ]
   },
   "placedWorldUnits": {
     "min": [
-      0.37577408301737386,
-      2.320058865021247,
-      -0.6183889351451409
+      -0.18899867134887194,
+      2.002644039754859,
+      -1.1691905097849489
     ],
     "max": [
-      1.2183757618372915,
-      3.470641877494001,
-      0.21929367964410745
+      1.7799890563041414,
+      4.020032437728633,
+      0.8081303275528409
     ]
   },
   "maxAnglesRadians": {
@@ -39,22 +59,70 @@
     "APA_highlight_L": 0,
     "APA_pupil_L": 0,
     "APA_eye_L": 0,
-    "APA_lid_lower_L": 0.08148860856255148,
+    "APA_lid_lower_L": 0.33161255787892263,
     "APA_highlight_R": 0,
     "APA_pupil_R": 0,
     "APA_eye_R": 0,
-    "APA_lid_lower_R": 0.08148860856255148,
-    "APA_bookmark_ribbon": 0,
+    "APA_lid_lower_R": 0.33161255787892263,
+    "APA_bookmark_ribbon": 0.3490658503988659,
     "APA_bookmark_post": 0,
-    "APA_head": 0.2274622521628041,
+    "APA_head": 0.5934119456780721,
     "APA_collar": 0,
     "APA_body_cap": 0,
-    "APA_mitten_L": 0.4188790819237175,
-    "APA_mitten_R": 0.5585052789613354,
-    "APA_body": 0,
+    "APA_mitten_L": 0.8203047484373349,
+    "APA_mitten_R": 1.117010721276371,
+    "APA_body": 0.15707963267948966,
     "APA_tray_glow": 0,
-    "APA_tray": 0.2443461365175909,
-    "APA_root": 0
+    "APA_tray": 0.3141592653589793,
+    "APA_root": 0.1832595714594046
+  },
+  "exactPerLevelWorldUnits": {
+    "min": [
+      0.08008066551133397,
+      2.186004674966588,
+      -0.9204645946244017
+    ],
+    "max": [
+      1.522235380246241,
+      3.670222394633887,
+      0.5134843289063795
+    ]
+  },
+  "oldProvedWorldUnits": {
+    "min": [
+      0.3756824067261831,
+      2.319820511151667,
+      -0.6183889351451409
+    ],
+    "max": [
+      1.2183757618372915,
+      3.470641877494001,
+      0.21951369788148173
+    ]
+  },
+  "growthWorldUnits": {
+    "min": [
+      0.5647,
+      0.3172,
+      0.5508
+    ],
+    "max": [
+      0.5616,
+      0.5494,
+      0.5886
+    ]
+  },
+  "exactPerLevelGrowthWorldUnits": {
+    "min": [
+      0.2956,
+      0.1338,
+      0.3021
+    ],
+    "max": [
+      0.3039,
+      0.1996,
+      0.294
+    ]
   },
   "approximateP2NeighbourComparison": {
     "method": "conservative world AABB angular enclosure versus approximate P2 neighbour angles; not silhouette intersection",
@@ -65,47 +133,115 @@
     ],
     "angularDegrees": {
       "azimuth": [
-        14.98736132470383,
-        31.095390918351267
+        6.381231628703084,
+        43.736311872216724
       ],
       "elevation": [
-        -8.134600680168418,
-        11.29517935756761
+        -16.795244256251397,
+        24.788679317952763
       ]
     },
     "marginsDegrees": {
-      "typeforge": -1.9726386752961709,
-      "wallLights": -3.4151793575676104,
-      "speaker": -0.7146006801684184
+      "typeforge": -10.578768371296917,
+      "wallLights": -16.908679317952764,
+      "speaker": -9.375244256251397
+    },
+    "exactPerLevelMarginsDegrees": {
+      "typeforge": -6.725238585656031,
+      "wallLights": -8.346992118193867,
+      "speaker": -4.184096410399178
+    },
+    "oldProvedMarginsDegrees": {
+      "typeforge": -1.97,
+      "wallLights": -3.42,
+      "speaker": -0.72
+    },
+    "sampledMarginsDegrees": {
+      "typeforge": -0.58,
+      "wallLights": -2.8,
+      "speaker": 0.41
     }
   },
-  "discreteSamples": 5000,
+  "discreteSamples": 18058,
   "sampledWorldMeshAabbUnion": {
     "min": [
-      0.5156297777672209,
-      2.3559684070457787,
-      -0.515297392708089
+      0.4624829225752649,
+      2.376150510646,
+      -0.5542396745553908
     ],
     "max": [
-      1.1047596833744229,
-      3.3718792537315725,
-      0.10334416762678214
+      1.1399912000869008,
+      3.450498032291025,
+      0.15326131084845618
     ]
   },
-  "maxQuaternionLengthError": 2.220446049250313e-16,
-  "continuousIndependentPupilLidGapMetres": {
-    "L": 0.00034901362477007813,
-    "R": 0.00034901362477007813
+  "sampledInsideOldProved": true,
+  "sharedBeatStress": {
+    "ratesHz": [
+      15,
+      30,
+      60,
+      120,
+      240
+    ],
+    "variableFrames": 241,
+    "checkedBindingBoxes": 22,
+    "coincidences": 45,
+    "minPeakRatio": 0.9999999999991841,
+    "additionalSamples": 6658,
+    "originalDriveSamples": 11400,
+    "originalDriveWorldMeshAabbUnion": {
+      "min": [
+        0.4624829225752649,
+        2.376150510646,
+        -0.5469557035842196
+      ],
+      "max": [
+        1.1378921714215775,
+        3.450498032291025,
+        0.15326131084845618
+      ]
+    }
+  },
+  "lowestPointWorldUnits": {
+    "sampled": 2.3762,
+    "oldProved": 2.3198,
+    "newProved": 2.0026,
+    "exactPerLevel": 2.186
+  },
+  "maxQuaternionLengthError": 4.440892098500626e-16,
+  "eyeRule": {
+    "rule": "outside a blink each lower lid stays within lidOpen, so at least pupilVisible of each pupil shows; a blink widens the lid cap toward the full lid cap in proportion to the blink",
+    "continuousVisibleShare": {
+      "L": 0.512,
+      "R": 0.512
+    },
+    "openLowerEdgeMarginMetres": {
+      "L": -0.014723712151456226,
+      "R": -0.014723712151456226
+    },
+    "visibleShareAtFullLidCap": {
+      "L": -0.217,
+      "R": -0.217
+    },
+    "observedMinVisibleShare": 0.77,
+    "maxOpenLidDegrees": 8.45,
+    "sampledPupilFrontMarginMetres": {
+      "L": 0.00008002767198126088,
+      "R": 0.00008002767198148292
+    },
+    "blinkSamples": 1142,
+    "blinkSamplesPastLidOpen": 96
   },
   "cards": {
     "maxVisible": 4,
     "geometries": 2,
-    "materials": 1,
-    "trianglesAtFour": 304,
-    "maxPrimaryDraws": 4,
-    "supportRadiusMetres": 0.11227482810674412,
+    "materials": 5,
+    "trianglesAtFour": 72,
+    "maxPrimaryDraws": 5,
+    "supportRadiusMetres": 0.10681558526637952,
     "trayInnerRadiusMetres": 0.11755819618701935,
-    "radialMarginMetres": 0.0052833680802752275
+    "radialMarginMetres": 0.010742610920639828
   },
   "imported": {
     "primaryDraws": 21,

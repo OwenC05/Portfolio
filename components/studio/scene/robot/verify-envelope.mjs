@@ -7,12 +7,23 @@
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import * as THREE from 'three';
-import { profile, realAsset, input, presentationModule, cardsModule, rigModule, limitModule, poseSet, loadTs } from './test-support.mjs';
+import { profile, realAsset, input, presentationModule, presentationModules, cardsModule, rigModule, limitModule, beatsModule, springModule, noiseModule, poseSet, loadTs } from './test-support.mjs';
 
-const { ENVELOPE, MOTION, RIBBON_PIVOT, envelopeLimits } = rigModule;
+const { ENVELOPE, MOTION, SYNC, RIBBON_PIVOT, envelopeLimits } = rigModule;
 const { CARD_LAYOUT, PROJECTOR, SHARD_BOUNDS } = cardsModule;
 const asset = await realAsset();
-const p = presentationModule.createPresentation(asset);
+// Observe the actual spring peaks to align them with the actual idle clock.
+// The constructor records references; targets, integration and transform publication run as shipped.
+const scalars = [];
+class ObservedSpring extends springModule.Spring {
+  constructor(...args) { super(...args); scalars.push(this); }
+}
+const observedRigs = loadTs('./motion/rig.ts', { three: THREE, './beats': beatsModule, './limit': limitModule, './noise': noiseModule,
+  './spring': { ...springModule, Spring: ObservedSpring } });
+let rig;
+const observedPresentation = loadTs('./presentation.ts', { ...presentationModules,
+  './motion/rig': { ...observedRigs, createRig(...args) { rig = observedRigs.createRig(...args); return rig; } } });
+const p = observedPresentation.createPresentation(asset);
 const names = Object.keys(profile.poses);
 const bindings = new Map(profile.bindings.map((b) => [b.name, b]));
 const moving = profile.bindings.filter((b) => b.moving).map((b) => b.name);
@@ -29,6 +40,7 @@ const lidCap = ENVELOPE.rotation.APA_lid_lower_L;
 const OLD_PROVED = new THREE.Box3(new THREE.Vector3(0.3756824067261831, 2.319820511151667, -0.6183889351451409), new THREE.Vector3(1.2183757618372915, 3.470641877494001, 0.21951369788148173));
 const OLD_MARGINS = { typeforge: -1.97, wallLights: -3.42, speaker: -0.72 };
 const caps = {};
+const bindingBoxes = new Map();
 
 // For every vector v in a box and every rotation R at most theta from identity,
 // |Rv-v| <= 2 sin(theta/2)|v|. Expanding each axis by that radius loses correlation
@@ -81,6 +93,7 @@ function trayLights() {
 function bound(name, rotateBox) {
   const binding = bindings.get(name), node = asset.bindings.get(name);
   const box = new THREE.Box3();
+  if (rotateBox === exactRotation) bindingBoxes.set(name, box);
   if (node instanceof THREE.Mesh) { node.geometry.computeBoundingBox(); box.copy(node.geometry.boundingBox); }
   for (const child of profile.bindings.filter((child) => child.parent === name)) box.union(bound(child.name, rotateBox));
   if (name === 'APA_tray') box.union(trayLights());
@@ -146,6 +159,28 @@ for (const side of ['L', 'R']) {
 const sampled = new THREE.Box3(), scratch = new THREE.Vector3(), expectedRibbon = new THREE.Vector3();
 const lives = { samples: 0, blinkSamples: 0, blinkSamplesPastLidOpen: 0, maxOpenLidDegrees: 0, minObservedVisibleShare: Infinity, maxQuaternionError: 0 };
 const constant = profile.bindings.filter((b) => !b.moving && !EYES.includes(b.name) && b.name !== RIBBON);
+const observedBoxes = new Map(profile.bindings.map(({ name }) => [name, new THREE.Box3()]));
+const childrenFirst = [];
+asset.bindings.get('APA_root').traverse((node) => { if (bindings.has(node.name)) childrenFirst.unshift(node); });
+assert.equal(childrenFirst.length, bindingBoxes.size);
+const lightBox = new THREE.Box3();
+for (const mesh of [projector, ...p.cards]) mesh.geometry.computeBoundingBox();
+
+function checkBindingBoxes() {
+  for (const node of childrenFirst) {
+    const box = observedBoxes.get(node.name);
+    if (node.isMesh) box.copy(node.geometry.boundingBox); else box.makeEmpty();
+  }
+  const tray = observedBoxes.get('APA_tray');
+  for (const mesh of [projector, ...p.cards.filter((card) => card.visible)]) {
+    tray.union(lightBox.copy(mesh.geometry.boundingBox).applyMatrix4(mesh.matrix));
+  }
+  for (const node of childrenFirst) {
+    const actual = observedBoxes.get(node.name).applyMatrix4(node.matrix);
+    assert.ok(!actual.isEmpty() && bindingBoxes.get(node.name).containsBox(actual), node.name + ' subtree in its parent-frame box');
+    observedBoxes.get(node.parent?.name)?.union(actual);
+  }
+}
 
 function observe() {
   asset.root.updateMatrixWorld(true);
@@ -154,6 +189,7 @@ function observe() {
     mesh.geometry.computeBoundingBox();
     box.union(mesh.geometry.boundingBox.clone().applyMatrix4(mesh.matrixWorld));
   }
+  checkBindingBoxes();
   assert.ok(world.containsBox(box), 'implemented trajectory must remain inside the continuous enclosure');
   assert.ok(worldExact.containsBox(box), 'implemented trajectory must remain inside the exact-per-level enclosure');
   assert.ok(OLD_PROVED.containsBox(box), 'sampled motion must remain inside the old proved box');
@@ -171,7 +207,11 @@ function observe() {
     const node = asset.bindings.get(b.name);
     assert.deepEqual([...node.position.toArray(), ...node.quaternion.toArray(), ...node.scale.toArray()], [...b.neutral.translation, ...b.neutral.rotationXyzw, ...b.neutral.scale], `${b.name} stays at neutral`);
   }
+  const tray = asset.bindings.get('APA_tray'), trayRest = bindings.get(tray.name).neutral;
+  assert.deepEqual(tray.position.toArray(), trayRest.translation, 'ringless anchor at rest');
+  assert.deepEqual(tray.quaternion.toArray(), trayRest.rotationXyzw, 'ringless anchor upright');
   const ribbon = asset.bindings.get(RIBBON);
+  assert.deepEqual(ribbon.scale.toArray(), [1, 1, 1]);
   assert.ok(ribbon.quaternion.angleTo(identity) <= caps[RIBBON] + 1e-9, 'ribbon cap');
   expectedRibbon.copy(ribbonPivot).applyQuaternion(ribbon.quaternion).negate().add(ribbonPivot);
   assert.ok(ribbon.position.distanceTo(expectedRibbon) < 1e-12, 'ribbon turns about its pivot');
@@ -185,6 +225,9 @@ function observe() {
     assert.ok(card.scale.x === card.scale.y && card.scale.y === card.scale.z && card.quaternion.angleTo(identity) === 0);
   });
   for (const part of Object.values(eyeParts)) {
+    const rest = bindings.get(part.eye.name).neutral;
+    assert.deepEqual(part.eye.position.toArray(), rest.translation);
+    assert.deepEqual(part.eye.quaternion.toArray(), rest.rotationXyzw);
     const s = part.eye.scale, blink = (1 - s.y) / MOTION.blinkSquash, lidAngle = part.lid.quaternion.angleTo(identity);
     assert.ok(s.x >= eyeScale.min.x && s.x <= eyeScale.max.x && s.y >= eyeScale.min.y - 1e-12 && s.y <= 1 && s.z === 1, 'eye scale');
     assert.ok(lidAngle <= ENVELOPE.lidOpen + (lidCap - ENVELOPE.lidOpen) * blink + 1e-9, 'lids rise past lidOpen only with a blink');
@@ -242,6 +285,94 @@ for (const [pose, count, phase] of [['idle', 0, 'idle'], ['attention', 0, 'reque
 }
 p.setPointer(null);
 assert.ok(lives.blinkSamples > 0 && lives.blinkSamplesPastLidOpen > 0, 'the drive includes blinks that cross the open-lid cap');
+
+// Measure each beat's spring peak first, then replay the identical gesture with that
+// peak on the head's crest. A simultaneous authored root-height change excites both
+// followers, even on a head-only gesture. Also align each follower's own overshoot.
+const priorSamples = lives.samples, priorBox = sampled.clone();
+const findSpring = ([omega, zeta]) => {
+  const matches = scalars.filter((s) => s.omega === omega && s.zeta === zeta);
+  assert.equal(matches.length, 1, 'unambiguous probe of the live spring');
+  return matches[0];
+};
+const bodyFollow = findSpring(SYNC.bodyFollow), handFollow = findSpring(SYNC.handFollow);
+const error = (s) => s.value - s.target;
+const { CHANNEL, CHANNEL_SPRINGS } = beatsModule;
+const channelPeak = (index) => {
+  const spring = findSpring(CHANNEL_SPRINGS[index]);
+  return () => Math.abs(spring.value);
+};
+const drives = [
+  ['summoned', 'attention', channelPeak(CHANNEL.lift)],
+  ['thinking', 'attention', channelPeak(CHANNEL.nod)],
+  ['presenting', 'sources', channelPeak(CHANNEL.mittens)],
+  ['no-match', 'no-match', channelPeak(CHANNEL.shrug)],
+  ['no-match', 'no-match', channelPeak(CHANNEL.shake)],
+  ['goodbye', 'dismissal', channelPeak(CHANNEL.bow)],
+  ['selection', 'sources', channelPeak(CHANNEL.nod)],
+  ['summoned', 'attention', () => error(bodyFollow)],
+  ['summoned', 'attention', () => error(handFollow)],
+];
+const rates = [15, 30, 60, 120, 240], corners = [[1, 1], [-1, -1], [1, -1], [-1, 1]];
+let coincidences = 0, worstPeakRatio = 1;
+for (const hz of rates) for (const [index, [beat, pose, readPeak]] of drives.entries()) {
+  const dt = 1 / hz, [x, y] = corners[(index + rates.indexOf(hz)) % corners.length];
+  const state = input({ panelOpen: pose !== 'dismissal', phase: beat === 'thinking' ? 'requesting' : 'answered',
+    pose, count: pose === 'sources' ? 4 : 0 });
+  function prepare() {
+    p.apply(state, false, true); p.setPointer({ x, y });
+    rig.setPose(poseSet[names.indexOf(pose === 'attention' ? 'dismissal' : 'attention')]);
+    rig.settle(); p.advance(clock);
+  }
+  function trigger() {
+    rig.setPose(poseSet[names.indexOf(pose)]);
+    rig.trigger(beat, x * MOTION.glanceClamp);
+  }
+  const tick = () => p.advance(clock += 1000 * dt);
+  prepare(); trigger();
+  let peak = 0, at = 0;
+  const frames = Math.ceil(1.5 * hz);
+  for (let i = 1; i <= frames; i++) {
+    tick(); const value = readPeak();
+    if (value > peak) { peak = value; at = i; }
+  }
+  assert.ok(peak > 1e-4 && at > 0, 'calibration reaches a nonzero peak');
+  prepare();
+  const crest = SYNC.beat * (Math.ceil((p.time + 4 * SYNC.beat + at * dt) / SYNC.beat - 0.25) + 0.25);
+  const start = crest - at * dt;
+  while (start - p.time > 1e-9) p.advance(clock += 1000 * Math.min(dt, start - p.time));
+  trigger();
+  let bodyMin = 0, bodyMax = 0, handMin = 0, handMax = 0;
+  for (let i = 1; i <= frames; i++) {
+    tick(); observe();
+    bodyMin = Math.min(bodyMin, error(bodyFollow)); bodyMax = Math.max(bodyMax, error(bodyFollow));
+    handMin = Math.min(handMin, error(handFollow)); handMax = Math.max(handMax, error(handFollow));
+    if (i === at) {
+      assert.ok(Math.abs(p.time - crest) < 1e-8, 'peak frame coincides with the head float crest');
+      const ratio = readPeak() / peak;
+      assert.ok(Math.abs(ratio - 1) < 1e-8, `${beat} at ${hz} Hz: ${ratio} of calibrated peak at idle crest`);
+      worstPeakRatio = Math.min(worstPeakRatio, ratio); coincidences++;
+    }
+  }
+  assert.ok(bodyMin < -1e-5 && bodyMax > 1e-5 && handMin < -1e-5 && handMax > 1e-5, 'both followers pass their moving targets');
+  // Retarget in flight, stall for 30 s, then take one ordinary frame.
+  rig.trigger('summoned'); tick(); observe();
+  const held = p.time; p.advance(clock += 30000); observe();
+  assert.ok(Math.abs(p.time - held - 0.1) < 1e-10, 'stalled frame is capped');
+  tick(); observe();
+}
+assert.equal(coincidences, rates.length * drives.length);
+// Change frame length every update and traverse 241 distinct steps, including both endpoints.
+const variableFrames = 241;
+for (let i = 0; i < variableFrames; i++) {
+  if (i % 30 === 0) {
+    const [beat, pose] = drives[i / 30];
+    rig.setPose(poseSet[names.indexOf(pose)]); rig.trigger(beat, MOTION.glanceClamp);
+    const [x, y] = corners[(i / 30) % corners.length]; p.setPointer({ x, y });
+  }
+  const fraction = (i * 73 % variableFrames) / (variableFrames - 1);
+  p.advance(clock += 1000 * (1 / 240 + fraction * (1 / 15 - 1 / 240))); observe();
+}
 
 const visibleCards = cardsModule.createCards(new THREE.Group());
 const cardTriangles = visibleCards.cards.reduce((sum, card) => sum + (card.geometry.index?.count ?? card.geometry.getAttribute('position').count) / 3, 0);
@@ -316,12 +447,16 @@ const report = { candidate: profile.sha256,
     marginsDegrees: margins(angles), exactPerLevelMarginsDegrees: margins(anglesExact), oldProvedMarginsDegrees: OLD_MARGINS,
     sampledMarginsDegrees: Object.fromEntries(Object.entries(margins(angular(sampled))).map(([k, v]) => [k, round(v, 2)])) },
   discreteSamples: lives.samples, sampledWorldMeshAabbUnion: serializeBox(sampled), sampledInsideOldProved: OLD_PROVED.containsBox(sampled),
+  sharedBeatStress: { ratesHz: rates, variableFrames, checkedBindingBoxes: bindingBoxes.size, coincidences, minPeakRatio: worstPeakRatio, additionalSamples: lives.samples - priorSamples,
+    originalDriveSamples: priorSamples, originalDriveWorldMeshAabbUnion: serializeBox(priorBox) },
   lowestPointWorldUnits: { sampled: round(sampled.min.y), oldProved: round(OLD_PROVED.min.y), newProved: round(world.min.y), exactPerLevel: round(worldExact.min.y) },
   maxQuaternionLengthError: lives.maxQuaternionError,
   eyeRule: { rule: 'outside a blink each lower lid stays within lidOpen, so at least pupilVisible of each pupil shows; a blink widens the lid cap toward the full lid cap in proportion to the blink',
     continuousVisibleShare: Object.fromEntries(Object.entries(eyeParts).map(([side, part]) => [side, round(part.continuousVisibleShare, 3)])),
+    openLowerEdgeMarginMetres: Object.fromEntries(Object.entries(eyeParts).map(([side, part]) => [side, (part.continuousVisibleShare - 1) * part.height])),
     visibleShareAtFullLidCap: Object.fromEntries(Object.entries(eyeParts).map(([side, part]) => [side, round(part.fullLidCapShare, 3)])),
     observedMinVisibleShare: round(lives.minObservedVisibleShare, 3), maxOpenLidDegrees: round(lives.maxOpenLidDegrees, 2),
+    sampledPupilFrontMarginMetres: pupilMargin,
     blinkSamples: lives.blinkSamples, blinkSamplesPastLidOpen: lives.blinkSamplesPastLidOpen },
   cards: { maxVisible: visibleCards.cards.length, geometries: new Set([...visibleCards.cards, visibleCards.projector].map((mesh) => mesh.geometry)).size,
     materials: new Set([...visibleCards.cards, visibleCards.projector].map((mesh) => mesh.material)).size, trianglesAtFour: cardTriangles, maxPrimaryDraws: visibleCards.cards.length + 1,

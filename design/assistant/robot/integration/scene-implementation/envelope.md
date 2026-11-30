@@ -1,32 +1,68 @@
-# Interrupted-motion and card enclosure
+# Robot motion envelope
 
-18 November 2026. [verify-envelope.mjs](../../../../../components/studio/scene/robot/verify-envelope.mjs) reproduces [envelope.json](envelope.json) using the real pinned export and production presentation code. This is a positional enclosure, not continuous mesh nonintersection or room clearance.
+29 November 2026. The shared-beat rig stays inside its continuous positional enclosure. All 22 binding subtrees also stayed inside their own parent-frame boxes in 18,058 samples of the pinned v03 GLB. The proof covers the placed robot, including the retained tray anchor and legacy projector/shard geometry. Room silhouettes, camera readability and physical-device rendering still require integration review. [Verifier](../../../../../components/studio/scene/robot/verify-envelope.mjs) · [Full numeric result](envelope.json)
 
-## Implemented policy
+## What the rig bounds
 
-All ten moving nodes use one common 250 ms smoothstep parameter, translation lerp and normalized shortest quaternion slerp from their current local transforms to one of five authored endpoints. No scale, gaze, lid, overshoot, emission or independent node-clock embellishment is added. A close can traverse dismissal then neutral, at most two 250 ms segments; a new semantic target or epoch during dismissal invalidates that continuation. Done/selection revisions do not replay robot poses, even if a caller advances epoch. Selection has its own bounded 120 ms scalar, driven by the same controller RAF; it affects only that card's 0..6 mm lift and 1..1.15 scale. New/replaced card data adopts the new identity and selection immediately.
+The rig combines the authored pose springs, gaze, gestures and idle motion, then eases each local translation and rotation into its binding's limits. Translations have a linear region extending to 80% of the available room and a smooth saturation beyond it. Rotation keeps the axis and eases the total angle from identity. All rotation caps are below 90°. Each translation interval includes 6% of the authored span for overshoot. The ribbon rotates about its attachment, the eyes can squash during a blink, and the tray holds its imported local rest transform even during presentation and on suspension.
 
-Late load, reduced-motion ON and suspension adopt the newest settled target. OFF starts no frame. Hidden/offscreen/zero-size discards remaining motion. No animation callback mutates root state.
-
-## Continuous bound, including arbitrary repeated interruption
-
-For each node, translations remain in the componentwise interval spanned by the five endpoints, including arbitrary repeated current-to-third-target lerps. Every authored neutral rotation is identity. The largest endpoint rotation is 0.558505279 rad (right mitten), below pi/2; the head cap is 0.227462252 rad and tray cap 0.244346137 rad. Each identity-centred quaternion cap is geodesically convex: its positive-w representatives have positive mutual dot products, and shortest slerp remains in the cap. Induction therefore includes any finite number of interruptions. This is broader than the author/independent review's common-parameter endpoint-pair envelope.
-
-For any vector in a node's child enclosure, `|R v - v| <= 2 sin(theta/2) |v|`. The verifier recursively unions actual local geometry boxes and child enclosures, expands each coordinate by this displacement using the farthest box corner, then adds translation intervals. It adds 1e-7 m per node for numerical tolerance. Generated card geometry is included at the extrema of scale/lift before tray rotation is enclosed. The exact single wrapper then transforms the local box. This deliberately drops inter-node and axis correlations; it is conservative rather than an optimized silhouette bound.
-
-| Bound | Minimum | Maximum |
+| Binding | Shipped at `6f11d6e` | Reviewed base `0001ddc` and production |
 | --- | --- | --- |
-| glTF local metres | [-0.203774843, -0.299963209, -0.198377040] | [0.200617255, 0.419151173, 0.200305320] |
-| Placed world units | [0.375774083, 2.320058865, -0.618388935] | [1.218375762, 3.470641877, 0.219293680] |
+| Body rotation | 0° | 9° |
+| Body Y room below / above authored range | 0 / 0 mm | 30 / 12 mm |
+| Left and right mitten Y room | ±3 mm | ±30 mm |
+| Left and right mitten rotation | 47° / 64° | 47° / 64° |
 
-The independent analytic eye check here is more conservative than the coupled author-pair result: it combines the lowest pupil vertex/translation with each lid vertex's maximum Y over the full local-X angular interval, including interior derivative roots. Both eyes retain **0.349014 mm** vertical separation even under those independent extremes. The script asserts fixed lid pivots, local-X-only rotation and identity pupil rotations. This is a head-local vertical gap, not a camera appearance or all-surface collision claim.
+The verifier recursively unions geometry and child boxes, including the projector through a full spin and the shard flight extrema. Its padded proof expands every coordinate by `2 sin(θ/2)` times the farthest corner radius. Its tighter proof takes the maximum projection of each box corner over its allowed rotation. Both include numerical padding and apply the placement wrapper once. The proof continues to reserve the historical tray translation interval and 18° cap. The separate rest-pose checks constrain the actual anchor more tightly. [Production caps](../../../../../components/studio/scene/robot/motion/rig.ts)
 
-## Cards
+## Enclosures
 
-Use the approved matte `#F4E8CC` rounded paper vocabulary, no emission, source text or scores. Width/height are 34x46 mm for rank1 and 30x36 mm for ranks2..4; thickness5 mm, corner6 mm, lean10 degrees. The APA tray adaptation uses 90 mm slot radius at -56/-18/+18/+56 degrees, with negative X rank1 (viewer-left in the facing view), and local baseY -2 mm, just above the actual floor. The actual inner tray radius is117.558196 mm. Across all vertices and selection scales the radial support is112.274828 mm, leaving **5.283368 mm**. Lift is vertical in the tray frame and does not change that radial margin. This certifies card radial support within the tray, not card/body nonintersection or projected readability.
+Local coordinates are glTF metres. Placed and sampled coordinates are world units. The November 18 row comes from the earlier smoothstep animation and paper cards at `3a8b466`. The November 19 spring-free comparator used by the current verifier has a slightly wider placed box, with minimum `(0.375682, 2.319821, −0.618389)` and maximum `(1.218376, 3.470642, 0.219514)`.
 
-## Discrete probes and room residuals
+| Version and bound | Minimum X, Y, Z | Maximum X, Y, Z |
+| --- | --- | --- |
+| November 18 local | −0.203775, −0.299963, −0.198377 | 0.200617, 0.419151, 0.200305 |
+| November 18 placed | 0.375774, 2.320059, −0.618389 | 1.218376, 3.470642, 0.219294 |
+| Shipped local, padded | −0.467025, −0.488089, −0.461627 | 0.471188, 0.762520, 0.486258 |
+| Round 2 local, padded | −0.467025, −0.498347, −0.461627 | 0.471188, 0.762520, 0.486258 |
+| Shipped placed, padded | −0.188999, 2.019058, −1.169191 | 1.779989, 4.020032, 0.808130 |
+| Round 2 placed, padded | −0.188999, 2.002644, −1.169191 | 1.779989, 4.020032, 0.808130 |
+| Shipped and Round 2 placed, exact per level | 0.080081, 2.186005, −0.920465 | 1.522235, 3.670222, 0.513484 |
+| Shipped, original 11,400 samples | 0.461020, 2.322962, −0.546228 | 1.136908, 3.450498, 0.155001 |
+| Reviewed base, original 11,400 samples | 0.462483, 2.355968, −0.546956 | 1.137892, 3.450498, 0.153261 |
+| Production, original 11,400 samples | 0.462483, 2.376151, −0.546956 | 1.137892, 3.450498, 0.153261 |
+| Reviewed base, expanded 18,058 samples | 0.462483, 2.355968, −0.554240 | 1.139991, 3.450498, 0.153261 |
+| Production, expanded 18,058 samples | 0.462483, 2.376151, −0.554240 | 1.139991, 3.450498, 0.153261 |
 
-The verifier records **5,000 states** through all125 ordered pose triples at interruption fractions .17/.49/.83, plus a500-step deterministic repeated-interruption chain. It uses the actual presentation owner, all four cards, selection changes and closed dismissal. At each sampled state transformed mesh AABBs lie inside the continuous enclosure and quaternion length error is at most2.22e-16. These sampled enclosures are checks on implementation, not the derivation of the continuous bound and not collision tests.
+The widened body/mitten bounds lowered the padded world floor by 0.016414 units before this lane began. Fixing the immediate settled tray pose raises the sampled floor by 0.020182 units on matched inputs. All sampled world boxes fit both continuous proofs and the historical spring-free comparator.
 
-The new conservative world-box angular enclosure against P2's approximate neighbour angles gives TypeForge **-1.972639 degrees**, wall lights **-3.415179 degrees**, speaker **-0.714601 degrees**. These use the actual fixed eye[-0.7,2.8,3.4] and the nearest horizontal point of the world box for conservative elevation. Negative values are overlap warnings; they do not demonstrate silhouette intersections. The older author-pair-only wall-light margin **-0.986454511 degrees** remains a separate, narrower result. The five static clear endpoint images cannot settle interrupted clearance. Anchor, actual silhouettes/cards, phone visibility, backdrop readability, combined transfer/draw cost and performance remain root browser/Claude gates. Nothing was moved or shrunk to hide these residuals.
+## Margins
+
+The placement check projects a world AABB from the fixed eye `(−0.7, 2.8, 3.4)` against the approximate P2 neighbour angles. A negative angular gap marks overlapping angular intervals. Actual silhouette clearance is open.
+
+| P2 margin in degrees | TypeForge | Wall lights | Speaker |
+| --- | ---: | ---: | ---: |
+| November 18 smoothstep proof | −1.972639 | −3.415179 | −0.714601 |
+| Shipped padded proof | −10.578768 | −16.908679 | −9.048411 |
+| Round 2 padded proof | −10.578768 | −16.908679 | −9.375244 |
+| Shipped and Round 2 exact-per-level proof | −6.725239 | −8.346992 | −4.184096 |
+| Shipped, original samples | −0.57 | −2.81 | −0.46 |
+| Reviewed base, original samples | −0.55 | −2.80 | +0.08 |
+| Production, original samples | −0.55 | −2.80 | +0.41 |
+| Reviewed base, expanded samples | −0.58 | −2.80 | +0.08 |
+| Production, expanded samples | −0.58 | −2.80 | +0.41 |
+
+The earlier author-pair-only wall-light gap was −0.986454511°. The Round 2 import worsened the padded speaker gap by 0.326833°. Adding the harder samples worsens the observed TypeForge gap by 0.03° on both base and production. On identical inputs, the only change at the reported precision is the sampled speaker gap improving by 0.33°. No P2 margin crossed from positive to negative in this lane.
+
+| Eye or marker measurement | Historical reference | Production |
+| --- | --- | --- |
+| Pupil versus lower lid | The November 18 five-pose proof kept each whole pupil 0.349014 mm above its lid. The shipped rig introduced deliberate downward gaze, smiles and blinks. | Outside a blink the proof guarantees 51.2% of each pupil visible, 1.2 percentage points above the 50% rule. The conservative lower-edge gap is −14.724 mm. At the full 19° blink cap the visibility bound is −21.7%, permitting full closure. |
+| Sampled open eyes | Minimum visible share 86.2% over the original drive. Maximum open-lid angle 8.45°. | The expanded drive reaches 77.0% on both base and production, 27.0 points above the rule. Maximum open-lid angle 8.45° against 8.5°. Of 1,142 per-eye blink observations, 96 cross the open-lid cap. |
+| Pupil versus eye-white surface | The base also runs the real-mesh gaze probe. | Minimum sampled front clearance is +0.080028 mm for each eye. Disc samples stay over the eye-white footprint outside blinks. |
+| Tray radial support | November 18 paper cards reach 112.274828 mm inside a 117.558196 mm inner radius, leaving +5.283368 mm. | The retained shard rest-slot probe reaches 106.815585 mm against the same radius, leaving +10.742611 mm on base and production. The enclosure includes the separate flight extremes. |
+
+## Stress and reproduction
+
+The original drive covers interrupted poses, repeated retargeting, all pointer corners and live blinks. The additional 6,658 samples exercise seven gesture peaks and the two follow-through overshoots. Each peak is calibrated on the live spring and replayed at the crest of the head float with corner gaze and a simultaneous authored root-height change. Both followers cross their targets. All 45 coincidences at 15, 30, 60, 120 and 240 Hz match their calibrated peaks to within one part in 100 million. The drive also includes a 30-second stall followed by an ordinary frame and a sequence of 241 distinct changing frame lengths. Maximum quaternion length error is 4.44 × 10⁻¹⁶.
+
+Run `node components/studio/scene/robot/verify-envelope.mjs --write` to regenerate the numeric result. The lane report includes the matched historical comparison, CI runs, motion parity and benchmark. [Round 2 motion report](../../../direction-round2/r2-motion-report.md)

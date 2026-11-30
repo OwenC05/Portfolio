@@ -1,16 +1,17 @@
-// Run against a production /studio on 4331. Set CHROME_PATH to select a local Chromium executable.
-// node scripts/verify-studio-arrival-browser.mjs [--runs=5] [--first-visit] [--profile-gl]
+// Run against the production site on port 4335. Set CHROME_PATH to select a local Chromium executable.
+// node scripts/verify-studio-arrival-browser.mjs [--url=URL] [--runs=5] [--first-visit] [--profile-gl] [--throttle]
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-const url = 'http://127.0.0.1:4331/studio';
 const args = process.argv.slice(2);
+const url = new URL(args.find((arg) => arg.startsWith('--url='))?.slice(6) ?? 'http://127.0.0.1:4335/studio');
+const throttle = args.includes('--throttle');
 const runs = Number(args.find((arg) => arg.startsWith('--runs='))?.slice(7) ?? 5);
 assert.ok(Number.isSafeInteger(runs) && runs >= 1);
 const profileGL = args.includes('--profile-gl');
@@ -20,6 +21,18 @@ const chrome = process.env.CHROME_PATH || [
   '/usr/bin/chromium', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
 ].find(existsSync);
 assert.ok(chrome, 'set CHROME_PATH to the local browser');
+
+const assetName = 'assistant-apprentice-v03.glb';
+const asset = readFileSync(new URL('../public/studio/' + assetName, import.meta.url));
+const jsonSize = asset.readUInt32LE(12), json = JSON.parse(asset.toString('utf8', 20, 20 + jsonSize));
+const headMesh = json.nodes.find((node) => node.name === 'APA_head').mesh;
+const indices = json.accessors[json.meshes[headMesh].primitives[0].indices];
+assert.equal(indices.componentType, 5123);
+const offset = 28 + jsonSize + (json.bufferViews[indices.bufferView].byteOffset ?? 0) + (indices.byteOffset ?? 0);
+const headBytes = asset.subarray(offset, offset + indices.count * 2);
+let hash = 2166136261;
+for (const value of headBytes) hash = Math.imul(hash ^ value, 16777619);
+const head = { count: indices.count, bytes: headBytes.length, hash: hash >>> 0 };
 
 // The DevTools pipe belongs to this process. There is no debugging listener or shared profile.
 async function launch() {
@@ -31,7 +44,7 @@ async function launch() {
   { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'], windowsHide: true });
   const closed = once(proc, 'exit');
   const pending = new Map();
-  let serial = 0, input = '', onHalfway;
+  let serial = 0, input = '', onHalfway, onPaused;
   function failPending(error) {
     for (const request of pending.values()) request.reject(error);
     pending.clear();
@@ -46,7 +59,8 @@ async function launch() {
     while ((end = input.indexOf('\0')) >= 0) {
       const message = JSON.parse(input.slice(0, end));
       input = input.slice(end + 1);
-      if (message.method === 'Runtime.bindingCalled' && message.params.name === 'arrivalHalfway') onHalfway?.(message.sessionId);
+      if (message.method === 'Runtime.bindingCalled' && message.params.name === 'arrivalHalfway') onHalfway?.(message.sessionId, message.params.payload);
+      if (message.method === 'Fetch.requestPaused') onPaused?.(message.sessionId, message.params.requestId);
       const request = pending.get(message.id);
       if (!request) continue;
       pending.delete(message.id);
@@ -65,7 +79,7 @@ async function launch() {
       proc.stdio[3].write(JSON.stringify({ id, method, params, sessionId }) + '\0');
     });
   }
-  return { send, halfway(handler) { onHalfway = handler; }, async close() {
+  return { send, paused(handler) { onPaused = handler; }, halfway(handler) { onHalfway = handler; }, async close() {
     if (proc.exitCode === null && proc.signalCode === null) {
       try { await send('Browser.close'); } catch { proc.kill(); }
     }
@@ -78,11 +92,36 @@ async function launch() {
 
 // Installed before the application in every document, including reload. Read one sample per rAF,
 // independently of the scene loop. Include ancestor opacity: the first visit used to fade its wrapper.
-function probe({ home, interrupt, openAsk, profileGL }) {
+function probe({ home, mode, head, openAsk, profileGL }) {
   const rows = [], stages = [], reports = [], presses = [], tasks = [], calls = [], longTasks = [];
   const data = window.arrivalRecording = { rows, stages, reports, presses, tasks, calls, longTasks };
   const raf = window.requestAnimationFrame.bind(window);
   const canvas = () => document.querySelector('[data-scene-status] canvas');
+
+  // Identify the live head's actual indexed WebGL draw, including its VAO. A loaded GLB alone
+  // cannot prove that this geometry was submitted in the first visible frame.
+  const gl = WebGL2RenderingContext.prototype;
+  const headBuffers = new WeakSet(), elementByVAO = new WeakMap(), vaoByGL = new WeakMap();
+  let draws = 0, drawnHead = false, stamp = null;
+  function observe(name, observeCall) {
+    const original = gl[name];
+    gl[name] = function (...args) { const result = original.apply(this, args); observeCall(this, ...args); return result; };
+  }
+  observe('bindVertexArray', (ctx, vao) => vaoByGL.set(ctx, vao ?? ctx));
+  observe('bindBuffer', (ctx, target, buffer) => {
+    if (target === ctx.ELEMENT_ARRAY_BUFFER) elementByVAO.set(vaoByGL.get(ctx) ?? ctx, buffer);
+  });
+  observe('bufferData', (ctx, target, bytes) => {
+    if (target !== ctx.ELEMENT_ARRAY_BUFFER || bytes?.byteLength !== head.bytes || !ArrayBuffer.isView(bytes)) return;
+    const values = new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    let hash = 2166136261;
+    for (const value of values) hash = Math.imul(hash ^ value, 16777619);
+    const buffer = elementByVAO.get(vaoByGL.get(ctx) ?? ctx);
+    if (buffer && (hash >>> 0) === head.hash) headBuffers.add(buffer);
+  });
+  observe('drawElements', (ctx, mode, count) => {
+    if (count === head.count && mode === ctx.TRIANGLES && headBuffers.has(elementByVAO.get(vaoByGL.get(ctx) ?? ctx))) draws++;
+  });
   const glMethods = ['getProgramInfoLog', 'getShaderInfoLog', 'getShaderParameter', 'getError', 'getProgramParameter', 'getUniformLocation', 'getActiveUniform', 'getActiveAttrib',
     'getAttribLocation', 'linkProgram', 'compileShader', 'shaderSource', 'texImage2D', 'texSubImage2D',
     'getParameter', 'checkFramebufferStatus', 'drawElements', 'drawArrays', 'useProgram', 'bufferData', 'blitFramebuffer'];
@@ -102,14 +141,15 @@ function probe({ home, interrupt, openAsk, profileGL }) {
         }
       };
     }
-    window.requestAnimationFrame = (callback) => raf((time) => {
-      const start = performance.now();
-      try { callback(time); } finally {
-        const ms = performance.now() - start;
-        tasks.push({ start, ms, frame: canvas()?.dataset.studioRenderCount, robot: canvas()?.dataset.assistantCardCount !== undefined });
-      }
-    });
   }
+  window.requestAnimationFrame = (callback) => raf((time) => {
+    const c = canvas(), frame = c?.dataset.studioRenderCount, before = draws;
+    const start = profileGL ? performance.now() : 0;
+    try { callback(time); } finally {
+      if (c && c.dataset.studioRenderCount !== frame) { stamp = time; drawnHead = draws > before; }
+      if (profileGL) tasks.push({ start, ms: performance.now() - start, frame: c?.dataset.studioRenderCount, robot: c?.dataset.assistantCardCount !== undefined });
+    }
+  });
   const observer = new MutationObserver((records) => {
     for (const record of records) {
       if (record.attributeName === 'data-studio-arrival' && record.target.dataset.studioArrival === 'settled') reports.push(performance.now());
@@ -151,13 +191,21 @@ function probe({ home, interrupt, openAsk, profileGL }) {
     }
     const tag = document.querySelector('#studio > button[aria-haspopup="dialog"]');
     const ask = document.querySelector('#studio [data-projects-open] button[aria-haspopup="dialog"]');
-    const row = { t: performance.now(), yaw, opacity, stage: shell?.dataset.arrival, robot: c?.dataset.assistantCardCount !== undefined,
-      tag: visible(tag), ask: visible(ask) };
+    // checkVisibility omits CSS filters. During loading the real tag is rasterised fully transparent.
+    const tagVisible = visible(tag) && !tag.hidden && getComputedStyle(tag).filter !== 'opacity(0)';
+    const rect = tagVisible && tag.getBoundingClientRect();
+    const x = rect && rect.x + rect.width / 2, y = rect && rect.y + rect.height / 2;
+    const pressable = tagVisible && !tag.inert && !tag.disabled && tag.contains(document.elementFromPoint(x, y));
+    const row = { t: performance.now(), stamp, yaw, pitch: Number(c?.dataset.studioPitch), opacity, stage: shell?.dataset.arrival,
+      robot: c?.dataset.assistantCardCount !== undefined, headDraw: drawnHead, inShot: document.getElementById('studio')?.hasAttribute('data-robot-in-view'),
+      tag: tagVisible, pressable, ask: visible(ask), dialog: shell?.dataset.assistantOpen === 'true' && !!document.querySelector('dialog[open]') };
     rows.push(row);
-    // Half the move's time is seven eighths of the cubic's distance.
-    if (interrupt && !data.signalled && yaw !== null && yaw >= home - 1.5 && yaw < home && row.stage === 'arriving') {
+    const desktopMidway = mode === 'interrupt' && yaw >= home - 1.5 && yaw < home;
+    const phoneHold = (mode === 'hold' || mode === 'tag') && yaw === 17 && pressable;
+    const phoneTurn = mode === 'turn' && yaw <= 2 && yaw > -3;
+    if (!data.signalled && row.stage === 'arriving' && yaw !== null && (desktopMidway || phoneHold || phoneTurn)) {
       data.signalled = true;
-      window.arrivalHalfway('');
+      window.arrivalHalfway(JSON.stringify(mode === 'tag' ? { x, y } : { x: 2, y: 2 }));
     }
     raf(sample);
   }
@@ -171,18 +219,32 @@ async function pageIn(browser, width, height, mode) {
   const send = (method, params) => browser.send(method, params, sessionId);
   await send('Page.enable');
   await send('Runtime.enable');
+  if (throttle) await send('Network.emulateNetworkConditions', { offline: false, latency: 40, downloadThroughput: 1000000, uploadThroughput: 375000, connectionType: 'cellular4g' });
   await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: mode === 'reduced' ? 'reduce' : 'no-preference' }] });
   const home = width === 390 ? -13 : -4;
   await send('Runtime.addBinding', { name: 'arrivalHalfway' });
-  let press;
-  browser.halfway((id) => {
-    if (id === sessionId && !press) {
-      press = send('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', buttons: 1, clickCount: 1, x: 2, y: 2 });
-      press.catch(() => {});
-    }
+  let press, intercepted = 0, fetchAction;
+  browser.halfway((id, payload) => {
+    if (id !== sessionId || press) return;
+    const point = JSON.parse(payload);
+    const event = { button: 'left', clickCount: 1, ...point };
+    press = send('Input.dispatchMouseEvent', { ...event, type: 'mousePressed', buttons: 1 })
+      .then(() => send('Input.dispatchMouseEvent', { ...event, type: 'mouseReleased', buttons: 0 }));
+    press.catch(() => {});
   });
-  const options = { home, interrupt: mode === 'interrupt', openAsk: mode === 'ask', profileGL: profileGL && mode === 'natural' };
+  if (mode === 'delay' || mode === 'fail') {
+    browser.paused((id, requestId) => {
+      if (id !== sessionId) return;
+      intercepted++;
+      fetchAction = mode === 'fail'
+        ? send('Fetch.failRequest', { requestId, errorReason: 'Failed' })
+        : sleep(3000).then(() => send('Fetch.continueRequest', { requestId }));
+      fetchAction.catch(() => {});
+    });
+    await send('Fetch.enable', { patterns: [{ urlPattern: '*/' + assetName, requestStage: 'Request' }] });
+  }
+  const options = { home, mode, head, openAsk: mode === 'ask', profileGL: profileGL && mode === 'natural' };
   await send('Page.addScriptToEvaluateOnNewDocument', { source: '(' + probe + ')(' + JSON.stringify(options) + ')' });
   await send('Page.bringToFront');
   async function read(expression) {
@@ -196,23 +258,111 @@ async function pageIn(browser, width, height, mode) {
     else await send('Page.navigate', { url: url + (mode === 'project' ? '#project-copilot' : '') });
     const deadline = Date.now() + 60000;
     while (Date.now() < deadline) {
-      const ready = await read('performance.timeOrigin !== ' + oldOrigin + ' && !!window.arrivalRecording?.rows.some(r => r.robot && r.stage === "settled" && performance.now() - r.t > 400)').catch(() => false);
+      const tail = mode === 'natural' && !reload ? 1550 : 400;
+      const done = 'r.stage === "settled" && ' + (mode === 'fail' ? 'true' : 'r.robot');
+      const ready = await read('performance.timeOrigin !== ' + oldOrigin + ' && !!window.arrivalRecording?.rows.some(r => ' + done + ' && performance.now() - r.t > ' + tail + ')').catch(() => false);
       if (ready) {
-        if (press) {
-          await press;
-          await send('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', buttons: 0, clickCount: 1, x: 2, y: 2 });
-        }
+        await press;
+        await fetchAction;
+        if (mode === 'delay' || mode === 'fail') assert.equal(intercepted, 1, 'one intercepted robot request');
         return read(`({ ...window.arrivalRecording, robotRequest: performance.getEntriesByType('resource')
-          .find(entry => entry.name.endsWith('/assistant-apprentice-v03.glb'))?.startTime })`);
+          .find(entry => entry.name.endsWith('/' + ${JSON.stringify(assetName)}))?.startTime })`);
       }
       await sleep(75);
     }
     throw new Error('Room/robot did not settle: ' + JSON.stringify(await read('window.arrivalRecording?.rows.at(-1)')));
-  }, async close() { browser.halfway(undefined); await browser.send('Target.disposeBrowserContext', { browserContextId }); } };
+  }, async closePanelTo(home) {
+    await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    const deadline = Date.now() + 5000;
+    while (Date.now() < deadline) {
+      if (await read('!document.querySelector(\'dialog[open]\') && window.arrivalRecording.rows.at(-1).yaw === ' + home)) return;
+      await sleep(50);
+    }
+    assert.fail('closing the initial panel must return to the resting desk');
+  }, async close() { browser.halfway(undefined); browser.paused(undefined); await browser.send('Target.disposeBrowserContext', { browserContextId }); } };
 }
 
 const round = (n) => n == null ? null : Math.round(n * 10) / 10;
-function verifyNatural(data, home, entry) {
+
+function timing(data) {
+  const rows = data.rows.filter((r) => r.yaw !== null);
+  const first = rows.find((r) => r.opacity > 0), rest = rows.find((r) => r.stage === 'settled');
+  assert.ok(first && rest, 'visible room and settlement');
+  const settleTime = data.reports[0] ?? rest.t;
+  const longest = (from, crossing = false) => Math.max(0, ...rows.slice(1).map((r, i) =>
+    (crossing ? r.t > from : rows[i].t >= from) && rows[i].t < settleTime + 1500 ? r.t - rows[i].t : 0));
+  const report = { firstVisible: round(first.t), longest: round(longest(first.t)), post: round(longest(settleTime, true)),
+    firstYaw: round(first.yaw), firstHeadDraw: first.headDraw, firstHeadInShot: first.inShot, settled: round(rest.t),
+    firstRobot: round(rows.find((r) => r.robot)?.t), robotRequest: round(data.robotRequest) };
+  console.log(JSON.stringify({ timings: report }));
+  if (data.tasks.length) {
+    const active = data.tasks.filter((task) => task.start >= first.t && task.start < settleTime);
+    const longTasks = data.longTasks.filter((task) => task.start >= rows[0].t && task.start < settleTime);
+    console.log(JSON.stringify({ longestArrivalCallback: round(Math.max(0, ...active.map((task) => task.ms))),
+      longTasks, slowRafs: data.tasks.filter((task) => task.ms >= 12), slowGL: data.calls }));
+  }
+  return { rows, first, rest, post: longest(settleTime, true) };
+}
+
+function verifyPhone(data, rows) {
+  const visible = rows.slice(rows.findIndex((r) => r.opacity > 0));
+  const first = visible[0];
+  assert.ok(Math.abs(first.yaw - 17) <= 0.1 && first.pitch === -8, 'phone opens at 17/-8');
+  // Reconstruct elapsed time from presented rAF timestamps. Seed only the first fractional
+  // step from opacity. A slow draw earns at most 50 ms throughout the hold and turn.
+  let elapsed = 900 * (1 - Math.cbrt(1 - first.opacity)), previous = first.stamp;
+  let tenth, midpoint, taggedAt, turnStart, rest, entries = 0;
+  for (const r of visible) {
+    elapsed += Math.min(50, Math.max(0, r.stamp - previous));
+    previous = r.stamp;
+    if (r.stage === 'arriving') {
+      assert.equal(r.pitch, -8);
+      const t = Math.max(0, Math.min(1, (elapsed - 1400) / 1800));
+      const progress = t < 0.5 ? 4 * t ** 3 : 1 - 4 * (1 - t) ** 3;
+      assert.ok(Math.abs(r.yaw - (17 - 30 * progress)) <= 0.1, 'phone heading follows the capped cubic at ' + elapsed);
+      const fade = 1 - (1 - Math.min(elapsed / 900, 1)) ** 3;
+      assert.ok(Math.abs(r.opacity - fade) < 0.001, 'phone fades at the opening view');
+      if (elapsed < 1399.9) assert.equal(r.yaw, 17, 'hold through 1400');
+      if (elapsed < 899.9) assert.ok(!r.tag && !r.pressable, 'tag waits for 900');
+      if (elapsed > 900.1 && r.inShot) assert.ok(r.tag && r.pressable, 'tag follows the visible robot and accepts a press');
+      if (r.inShot) assert.equal(r.ask, false, 'robot owns the invitation in shot');
+      else if (elapsed > 900.1) assert.ok(r.ask && !r.tag, 'dock takes over outside the shot');
+      if (t > 0 && t < 1) entries++;
+      if (!tenth || Math.abs(t - 0.1) < Math.abs(tenth.t - 0.1)) tenth = { t, yaw: r.yaw };
+      if (!midpoint || Math.abs(t - 0.5) < Math.abs(midpoint.t - 0.5)) midpoint = { t, yaw: r.yaw };
+    }
+    if (r.tag && taggedAt === undefined) taggedAt = elapsed;
+    if (r.yaw === 17) turnStart = r.t;
+    if (r.yaw === -13 && !rest) rest = r;
+  }
+  assert.ok(taggedAt >= 899.9 && taggedAt <= 950.1, 'phone invitation at fade completion: ' + taggedAt);
+  assert.ok(entries >= 20 && rest && turnStart && Math.abs(rest.t - turnStart - 1800) <= 90, '30 degrees in 1800 ms ±5%: ' + (rest?.t - turnStart));
+  assert.ok(Math.abs(tenth.t - 0.1) < 0.025 && (17 - tenth.yaw) / 30 <= 0.03, 'first tenth covers up to 3%');
+  assert.ok(Math.abs(midpoint.t - 0.5) < 0.025 && Math.abs((17 - midpoint.yaw) / 30 - 0.5) <= 0.03, 'midpoint covers half within 3%');
+  assert.ok(visible.at(-1).ask && !visible.at(-1).tag && !visible.at(-1).inShot);
+  console.log(JSON.stringify({ holdUntil: round(turnStart - first.t), turnMs: round(rest.t - turnStart), tagAt: round(taggedAt),
+    tenthTravel: round((17 - tenth.yaw) * 100 / 30), midpointTravel: round((17 - midpoint.yaw) * 100 / 30) }));
+}
+
+function verifyVisit(data, home, entry, mode) {
+  const { rows, first, post } = timing(data);
+  const early = mode === 'natural';
+  assert.ok(data.robotRequest < rows[0].t, 'robot file requested while the room loads');
+  assert.equal(data.stages.filter(([, before, after]) => before === 'arriving' && after === 'settled').length, 1);
+  assert.equal(data.reports.length, 1, 'one controller settlement notification');
+  if (early) {
+    assert.ok(first.robot && first.headDraw && first.inShot, 'first visible frame draws the robot head in shot');
+    assert.ok(rows.some((r) => r.t < first.t && r.opacity === 0 && r.headDraw && r.inShot), 'the head has already drawn behind the dark canvas');
+    if (home === -13) { verifyPhone(data, rows); return; }
+    const tag = rows.find((r) => r.tag);
+    assert.ok(tag?.pressable && tag.stage === 'settled' && tag.t - data.reports[0] <= 100, 'desktop tag accepts a press at settlement');
+    assert.ok(post <= 100, 'longest frame in the 1500 ms after settling: ' + post);
+  }
+  verifyPlain(data, home, entry, early, mode === 'fail');
+}
+
+function verifyPlain(data, home, entry, early, failed) {
   const rows = data.rows.filter((r) => r.yaw !== null);
   const start = rows[0], rest = rows.find((r) => r.yaw === home);
   assert.ok(start && rest, 'room must draw both ends of the move');
@@ -225,15 +375,11 @@ function verifyNatural(data, home, entry) {
   const first = (pred) => rows.find(pred)?.t;
   const firstVisible = first((r) => r.opacity > 0);
   const settled = first((r) => r.stage === 'settled');
-  const activeCalls = data.tasks.filter((task) => Number(task.frame) > 1 && !task.robot && task.start < (data.reports[0] ?? settled));
-  const maxRender = Math.max(0, ...activeCalls.map((task) => task.ms));
-  const longTasks = data.longTasks.filter((task) => task.start >= start.t && task.start < settled);
-  const slowRafs = data.tasks.filter((task) => task.ms >= 12);
   console.log(JSON.stringify({ measured: { firstDraw: round(start.t), firstVisible: round(firstVisible),
     longestMoveFrame: round(Math.max(0, ...intervals)), firstRobotFrame: round(first((r) => r.robot)),
     firstEntry: round(first((r) => r[entry])), settled: round(settled), robotRequest: round(data.robotRequest),
     arrivalValues: unique, changeDuration: round(duration), largestStep: round(Math.max(0, ...steps)),
-    fullOpacity: round(first((r) => r.opacity === 1)) }, ...(profileGL ? { longestArrivalCallback: round(maxRender), longTasks, slowRafs, slowGL: data.calls } : {}) }));
+    fullOpacity: round(first((r) => r.opacity === 1)) } }));
   assert.equal(start.yaw, home - 12);
   assert.ok(unique - 2 >= 20, 'at least 20 intermediate headings; observed ' + (unique - 2));
   assert.ok(duration >= 1300, 'first to last change in at least 1300 ms');
@@ -249,38 +395,44 @@ function verifyNatural(data, home, entry) {
       const expected = 1 - (1 - Math.min(1, elapsed / 900)) ** 3;
       assert.ok(Math.abs(r.opacity - expected) < 0.001, 'camera and room share the same eased fade clock');
     }
-    if (r.yaw !== home) { assert.equal(r.robot, false); assert.equal(r[entry], false); }
+    if (r.yaw !== home) { if (!early) assert.equal(r.robot, false); assert.equal(r[entry], false); }
   }
-  assert.ok(data.rows.every((r) => r.stage === 'settled' || (!r.robot && !r[entry])), 'invitation and robot wait for settlement');
+  assert.ok(data.rows.every((r) => r.stage === 'settled' || (!r[entry] && (early || !r.robot))), 'plain invitation and any late robot wait for settlement');
   assert.ok(rows.slice(rows.indexOf(rest)).every((r) => r.yaw === home));
-  assert.ok(rows.some((r) => r.stage === 'settled' && r[entry]), 'settled invitation is visible');
-  assert.equal(data.stages.filter(([, before, after]) => before === 'arriving' && after === 'settled').length, 1);
-  assert.equal(data.reports.length, 1, 'one controller settlement notification');
-  assert.ok(first((r) => r.robot) > rest.t, 'robot draws after the final heading');
-  assert.ok(data.robotRequest >= data.reports[0], 'robot fetch starts after the controller reports settlement');
+  assert.equal(rows.at(-1)[entry], !failed || entry === 'ask', 'settled invitation follows robot availability');
+  if (!early) {
+    if (failed) assert.ok(rows.every((r) => !r.robot && !r.headDraw && !r.tag), 'failed robot stays unavailable');
+    else assert.ok(first((r) => r.robot) >= data.reports[0], 'late attachment draws after settlement');
+  }
 }
 
-function verifyInterrupt(data, home) {
+function verifyInterrupt(data, home, mode) {
   assert.equal(data.presses.length, 1, 'one trusted midway pointer press');
   const [press] = data.presses;
   const fraction = 1 - Math.cbrt((home - press.yaw) / 12);
-  assert.ok(fraction >= 0.44 && fraction <= 0.75, 'press during the middle of the turn');
+  if (mode === 'hold' || mode === 'tag') assert.equal(press.yaw, 17);
+  else if (mode === 'turn') assert.ok(press.yaw >= -4 && press.yaw <= 2, 'press during the phone turn');
+  else assert.ok(fraction >= 0.44 && fraction <= 0.75, 'press during the middle of the turn');
   const after = data.rows.filter((r) => r.t >= press.t && r.yaw !== null);
+  if (mode === 'tag') { assert.ok(after.some((r) => r.dialog), 'a trusted press on the opening tag opens Ask'); assert.equal(data.reports.length, 1); return; }
   assert.ok(after.length && after.every((r) => Math.abs(r.yaw - press.yaw) <= 0.5), 'hold the presented heading');
   const full = after.find((r) => r.opacity === 1);
   assert.ok(full && full.t - press.t <= 200, 'interrupted room reaches full opacity within 200 ms');
   assert.equal(after.at(-1).stage, 'settled');
+  if (mode === 'hold') assert.ok(after.at(-1).tag && after.at(-1).pressable, 'tag stays when the held robot is in shot');
   console.log(JSON.stringify({ interruptedAtYaw: round(press.yaw), heldYaw: round(after.at(-1).yaw), fullOpacityAfterMs: round(full.t - press.t) }));
   assert.equal(data.reports.length, 1);
 }
 
-function verifySkip(data, home) {
+function verifySkip(data, home, mode) {
   const rows = data.rows.filter((r) => r.yaw !== null);
   assert.ok(rows.length);
   assert.ok(!data.stages.some(([, before, after]) => before === 'arriving' || after === 'arriving'));
   assert.ok(data.rows.every((r) => r.stage !== 'arriving'));
   assert.ok(rows.every((r) => r.yaw !== home - 12), 'skip stays off the start heading');
   assert.ok(rows.every((r) => r.yaw === rows[0].yaw), 'skip opens in place');
+  if (mode !== 'project' && mode !== 'ask') assert.equal(rows[0].yaw, home, 'resting desk on reduced motion and reload');
+  if (home === -13) assert.ok(rows.every((r) => r.yaw !== 17), 'skips do not use the phone opening');
   assert.equal(rows.at(-1).stage, 'settled');
   const ready = rows.find((r) => r.stage === 'settled');
   assert.ok(rows.find((r) => r.opacity === 1)?.t <= ready.t + 200, 'skip shows the full room within 200 ms');
@@ -293,20 +445,25 @@ for (let run = 1; run <= runs; run++) {
     console.log('Run ' + run + ' at ' + width + ' x ' + height);
     const browser = await launch();
     try {
-      const modes = firstVisitOnly ? ['natural'] : ['natural', 'interrupt', 'reduced', 'project'];
-      if (!firstVisitOnly && width === 390) modes.push('ask');
+      if (run === 1 && width === 1440) console.log((await browser.send('Browser.getVersion')).product);
+      const modes = firstVisitOnly ? ['natural'] : ['natural', ...(width === 390 ? ['hold', 'turn', 'tag', 'ask'] : ['interrupt', 'ask']), 'delay', 'fail', 'reduced', 'project'];
       for (const mode of modes) {
         const page = await pageIn(browser, width, height, mode);
         try {
           const data = await page.record();
-          if (mode === 'natural') {
-            verifyNatural(data, home, entry);
-            if (!firstVisitOnly) verifySkip(await page.record(true), home);
-          } else if (mode === 'interrupt') verifyInterrupt(data, home);
+          if (['natural', 'delay', 'fail'].includes(mode)) {
+            verifyVisit(data, home, entry, mode);
+            if (!firstVisitOnly && mode === 'natural') verifySkip(await page.record(true), home, 'reload');
+          } else if (['interrupt', 'hold', 'turn', 'tag'].includes(mode)) verifyInterrupt(data, home, mode);
           else {
-            if (mode === 'ask') assert.ok(data.entryFocused && data.askOpenedBeforeRoom, 'the loading phone entry can focus and open Ask before the room');
-            verifySkip(data, home);
+            if (mode === 'ask') {
+              assert.ok(data.askOpenedBeforeRoom, 'Ask is already open before the room');
+              if (width === 390) assert.ok(data.entryFocused, 'the loading phone entry accepts focus');
+            }
+            verifySkip(data, home, mode);
+            if (mode === 'project' || mode === 'ask') await page.closePanelTo(home);
           }
+          console.log('  PASS ' + mode + (mode === 'natural' && !firstVisitOnly ? ' and reload' : ''));
         } finally { await page.close(); }
       }
       console.log('PASS');

@@ -23,6 +23,7 @@ export default function StudioScene(props: StudioSceneProps) {
       onActivateAssistant: () => current.current.onActivateAssistant?.(),
       onAssistantHoverChange: (hovered) => current.current.onAssistantHoverChange?.(hovered),
       onRobotStatusChange: (status) => current.current.onRobotStatusChange?.(status),
+      onArrivalTagReady: () => current.current.onArrivalTagReady?.(),
       onArrivalSettled: () => current.current.onArrivalSettled?.(),
     });
     controller.current = mounted;

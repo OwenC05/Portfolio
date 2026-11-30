@@ -82,6 +82,10 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
   let robotAbort: AbortController | null = null;
   let robotGeneration = 0;
   let robotReady = false;
+  let pendingRobot: { asset: RobotAsset; present: (asset: RobotAsset) => RobotPresentation; loadedAt: number } | null = null;
+  let resumeDecode: (() => void) | null = null;
+  let robotDeadline: number | null = null;
+  let phoneArrival = false;
   let robotLook: RobotLook | null = null;
   let robotPendingFrame = false;
   /** The attachment (null: the room alone) whose materials were last warmed; undefined: none yet. */
@@ -319,6 +323,9 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
     robotGeneration++;
     robotAbort?.abort();
     robotAbort = null;
+    releaseDecode();
+    try { pendingRobot?.asset.dispose(); } catch { /* Continue releasing the room and attached robot. */ }
+    pendingRobot = null;
     robotReady = false;
     robotPendingFrame = false;
     contactSurface = null;
@@ -341,39 +348,60 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
     cancelPointer();
     invalidate();
     props.onRobotStatusChange?.('unavailable');
+    if (phoneArrival && arrivalState === 'moving' && arrivalElapsed === 0 && home) {
+      phoneArrival = false;
+      yaw = leftHeading(home.yaw); pitch = home.pitch;
+      updateCamera();
+    }
   }
 
   function suspended() {
     return document.hidden || !inView || width <= 0 || height <= 0;
   }
 
+  function releaseDecode() {
+    resumeDecode?.();
+    resumeDecode = null;
+  }
+
   function startRobot() {
-    if (disposed || !assistant || !model || robotAbort) return;
+    if (disposed || !assistant || !window || robotAbort) return;
     const abort = new AbortController();
     robotAbort = abort;
     const token = ++robotGeneration;
     props.onRobotStatusChange?.('loading');
-    const current = () => !disposed && token === robotGeneration && !abort.signal.aborted && Boolean(assistant);
-    // Nothing in this module's dependency tree is requested for the absent prop.
+    const current = () => !disposed && token === robotGeneration && !abort.signal.aborted;
+    // Request alongside the pilot, even when the room has not been built yet.
     void import('./robot/runtime').then(async (runtime) => {
       if (!current()) return;
-      let asset: RobotAsset | null = await runtime.loadRobot(abort.signal);
+      const asset = await runtime.loadRobot(abort.signal, () => {
+        const late = arrivalState === 'waiting' && robotDeadline !== null && window.performance.now() > robotDeadline;
+        if (current() && (arrivalState === 'moving' || late)) return new Promise<void>((resolve) => { resumeDecode = resolve; });
+      });
       if (!current()) { asset.dispose(); return; }
-      try {
-        const presentation = runtime.createPresentation(asset);
-        robot = presentation;
-        asset = null; // presentation/asset now belong to releaseRobot.
-        presentation.apply(assistant!, reducedMotion, true);
-        model!.scene.add(presentation.asset.root);
-        unwatchLiveLayer = watchLiveLayer(presentation.asset.root);
-        robotLook = createRobotLook(presentation.asset, model!.scene, LIVE_LAYER);
-        model!.assistant = { activationSurfaces: presentation.asset.activationSurfaces,
-          occluders: [...presentation.asset.occluders, ...presentation.cards] };
-        contactSurface = findSurfaceBelow(presentation);
-        robotPendingFrame = true;
-        invalidate();
-      } catch (error) { asset?.dispose(); throw error; }
+      pendingRobot = { asset, present: runtime.createPresentation, loadedAt: window.performance.now() };
+      invalidate();
     }).catch(() => { if (current()) robotFailed(); });
+  }
+
+  function attachPendingRobot() {
+    if (!pendingRobot || !assistant || !model || arrivalState === 'moving') return;
+    if (arrivalState === 'waiting' && robotDeadline !== null && pendingRobot.loadedAt > robotDeadline) return;
+    const { asset, present } = pendingRobot;
+    pendingRobot = null;
+    try {
+      robot = present(asset);
+      robot.apply(assistant, reducedMotion, true);
+      model.scene.add(asset.root);
+      unwatchLiveLayer = watchLiveLayer(asset.root);
+      robotLook = createRobotLook(asset, model.scene, LIVE_LAYER);
+      model.assistant = { activationSurfaces: asset.activationSurfaces, occluders: [...asset.occluders, ...robot.cards] };
+      contactSurface = findSurfaceBelow(robot);
+      robotPendingFrame = true;
+    } catch {
+      try { if (!robot) asset.dispose(); } catch { /* The optional attachment may already be partly released. */ }
+      robotFailed();
+    }
   }
 
   /** Height of the room surface under the robot's tray, raycast once per attachment; null if none. */
@@ -430,7 +458,8 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
     arrivalInput.abort();
     canvas.dataset.studioArrival = 'settled';
     props.onArrivalSettled?.();
-    startRobot();
+    releaseDecode();
+    if (pendingRobot) invalidate();
   }
 
   function interruptArrival() {
@@ -440,26 +469,58 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
     reportArrival();
   }
 
-  /** The cold draw sets the starting pose. Its successor starts the clock for both turn and fade. */
+  function leftHeading(homeYaw: number) {
+    return THREE.MathUtils.clamp(homeYaw - ARRIVAL_VIEW.leftDegrees, ...STUDIO_VIEW.yawBounds);
+  }
+
+  /** Test the actual head against the resting phone lens before committing to an opening pose. */
+  function headOutsideHome(homeYaw: number, homePitch: number) {
+    if (!mobile || !robot) return false;
+    robot.readAnchors(anchorHead, anchorTray);
+    const resting = camera.clone();
+    resting.lookAt(lookTarget.copy(resting.position).add(forwardFor(homeYaw, homePitch, forward)));
+    resting.updateMatrixWorld(true);
+    const ndc = anchorProbe.copy(anchorHead).project(resting);
+    return Math.abs(ndc.x) > 1 || Math.abs(ndc.y) > 1 || ndc.z <= -1 || ndc.z >= 1;
+  }
+
+  /** A hidden draw establishes the pose and warms its materials. Its successor starts the clock. */
   function advanceArrival(now: number) {
+    if (!home || (arrivalState !== 'waiting' && arrivalState !== 'moving')) return;
     if (arrivalState === 'waiting') {
-      if (!arrival || reducedMotion || selected || assistant?.panelOpen) {
+      const play = arrival && !reducedMotion && !selected && !assistant?.panelOpen;
+      if (play) yaw = leftHeading(home.yaw);
+      // An explicit skip (reduced motion, returning visit or open panel) warms in its own resting pose.
+      if (arrival !== undefined && robotAbort && !robot && (robotDeadline === null || window!.performance.now() < robotDeadline)) {
+        canvas.style.opacity = '0';
+        return;
+      }
+      if (!play) {
+        canvas.style.opacity = '1';
         arrivalState = 'finished';
         return;
       }
+      canvas.style.opacity = '0';
+      try { phoneArrival = headOutsideHome(home.yaw, home.pitch); } catch { robotFailed(); }
+      if (phoneArrival) { yaw = ARRIVAL_VIEW.phoneOpen.yaw; pitch = ARRIVAL_VIEW.phoneOpen.pitch; }
       arrivalState = 'moving';
+      return;
     }
-    if (arrivalState !== 'moving' || !home) return;
+    const previousElapsed = arrivalElapsed;
     const delta = now - (arrivalPrevious ?? now);
     arrivalElapsed += THREE.MathUtils.clamp(delta, 0, ARRIVAL_VIEW.maxFrameMs);
-    if (ready) arrivalPrevious = now;
-    const progress = Math.min(arrivalElapsed / ARRIVAL_VIEW.durationMs, 1);
+    arrivalPrevious = now;
+    const fade = Math.min(arrivalElapsed / ARRIVAL_VIEW.fadeMs, 1);
     if (canvas.style.opacity !== '1') {
-      const fade = Math.min(arrivalElapsed / ARRIVAL_VIEW.fadeMs, 1);
       canvas.style.opacity = String(ARRIVAL_VIEW.easeOutCubic(fade));
     }
-    const start = THREE.MathUtils.clamp(home.yaw - ARRIVAL_VIEW.leftDegrees, ...STUDIO_VIEW.yawBounds);
-    yaw = THREE.MathUtils.lerp(start, home.yaw, ARRIVAL_VIEW.easeOutCubic(progress));
+    if (phoneArrival && previousElapsed < ARRIVAL_VIEW.fadeMs && fade === 1) props.onArrivalTagReady?.();
+    const progress = phoneArrival
+      ? THREE.MathUtils.clamp((arrivalElapsed - ARRIVAL_VIEW.phoneHoldMs) / ARRIVAL_VIEW.phoneTurnMs, 0, 1)
+      : Math.min(arrivalElapsed / ARRIVAL_VIEW.durationMs, 1);
+    yaw = phoneArrival
+      ? THREE.MathUtils.lerp(ARRIVAL_VIEW.phoneOpen.yaw, home.yaw, ARRIVAL_VIEW.easeInOutCubic(progress))
+      : THREE.MathUtils.lerp(leftHeading(home.yaw), home.yaw, ARRIVAL_VIEW.easeOutCubic(progress));
     if (progress === 1) arrivalState = 'finished';
   }
 
@@ -475,7 +536,7 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
     stopFrame();
     animating = false;
     robot?.settle();
-    if (arrivalState === 'moving') interruptArrival();
+    if (arrivalState === 'moving' || (ready && arrivalState === 'waiting')) interruptArrival();
     settleView();
     setLoopMode('suspended');
   }
@@ -642,12 +703,17 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
       }
       // Idle-only motion may run below the display rate; anything else draws now.
       if (beatPending) { beatPending = false; beatUntil = now + LOOK.loop.beatHoldMs; }
-      if (!dirty && animating && LOOK.loop.idleFps > 0 && viewMix === mixTo && !projectTurn && arrivalState !== 'moving' && now >= beatUntil
+      if (!dirty && animating && LOOK.loop.idleFps > 0 && viewMix === mixTo && !projectTurn && arrivalState !== 'moving' && arrivalState !== 'waiting' && now >= beatUntil
         && now - lastFrameAt < 1000 / LOOK.loop.idleFps - 4) {
         setLoopMode('idle-throttled');
         frame = window.requestAnimationFrame(render);
         return;
       }
+      if (arrivalState === 'waiting' && robotAbort && !pendingRobot && robotDeadline !== null && window.performance.now() < robotDeadline) {
+        // Keep the hidden room frame. A fetch, interruption or the deadline releases it.
+        dirty = true; schedule(); return;
+      }
+      attachPendingRobot();
       dirty = false;
       let robotMoving = false;
       try { robotMoving = robot?.advance(now) ?? false; } catch { robotFailed(); }
@@ -663,6 +729,10 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
       }
       if (renderer.shadowMap.needsUpdate) roomDirty = true;
       const request = { scene: model.scene, camera, roomDirty, dim: roomDim(), contact: robot ? contact : null };
+      if (warmedFor !== robot) {
+        warmedFor = robot;
+        pipeline.precompile(model.scene, camera, pipeline.path === 'post' ? robot?.asset.root : undefined);
+      }
       renderer.info.reset();
       try { pipeline.render(request); } catch (error) {
         if (!robot || disposed) throw error;
@@ -688,9 +758,6 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
       setNumberHook('studioAssistantView', viewMix, 3);
       robotPendingFrame = false;
       try { publishAnchors(); } catch { robotFailed(); }
-      // After the first frame of the room, and of each robot, warm every material's program, so
-      // objects the camera has not reached yet do not compile mid-transition.
-      if (warmedFor !== robot) { warmedFor = robot; pipeline.precompile(model.scene, camera); }
       if (robot) {
         setHook('assistantRunId', assistant?.snapshot.run.runId ?? '');
         setNumberHook('assistantRevision', assistant?.snapshot.run.revision ?? 0);
@@ -704,8 +771,13 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
         clearHook('assistantCardCount');
       }
       if (!ready) {
-        ready = true;
-        props.onStatusChange('ready');
+        // Start the wall-time allowance after the room's own cold draw, never at its rAF timestamp.
+        if (arrivalState === 'waiting' && robotDeadline === null) robotDeadline = window.performance.now() + ARRIVAL_VIEW.robotWaitMs;
+        // A skipped move has no fade; release its HTML loading cover with the first usable picture.
+        if (arrivalState !== 'waiting' || (arrival && !reducedMotion && !selected && !assistant?.panelOpen)) {
+          ready = true;
+          props.onStatusChange('ready');
+        }
       }
       reportArrival();
       // Continuous only while something moves on screen: robot motion in view, or a camera or dim
@@ -721,7 +793,7 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
         }
       } else robotInView = true;
       setHook('studioRobotInView', robotInView ? 'true' : 'false');
-      const viewMoving = framingMoving || arrivalState === 'moving';
+      const viewMoving = framingMoving || arrivalState === 'moving' || arrivalState === 'waiting';
       animating = (robotMoving && robotInView) || viewMoving;
       const idleOnly = LOOK.loop.idleFps > 0 && !viewMoving && now >= beatUntil;
       setLoopMode(animating ? (idleOnly ? 'idle-throttled' : 'continuous') : 'on-demand');
@@ -988,13 +1060,13 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
       canvas.dataset.studioInteractionEnabled = String(interactionEnabled);
       if (!interactionEnabled || assistant?.panelOpen) { pendingCommands.length = 0; cancelPointer(); }
       if (!assistant && previousAssistant) { releaseRobot(); cancelPointer(); invalidate(); }
-      else if (assistant && !previousAssistant && arrivalState === 'reported') startRobot();
+      else if (assistant && !previousAssistant) startRobot();
       const selectionChanged = selected !== state.selectedProjectId;
       const framingChanged = projectFraming !== state.projectFraming;
       selected = state.selectedProjectId;
       projectFraming = state.projectFraming;
       arrival = state.arrival;
-      if (selected || assistant?.panelOpen || (arrivalState === 'moving' && (!arrival || reducedMotion))) interruptArrival();
+      if (selected || assistant?.panelOpen || ((arrivalState === 'moving' || (ready && arrivalState === 'waiting')) && (!arrival || reducedMotion))) interruptArrival();
       if (selectionChanged) styleTargets();
       if (selectionChanged || framingChanged || Boolean(assistant?.panelOpen) !== Boolean(previousAssistant?.panelOpen)
         || (reducedMotion && !previousReduced)) {
@@ -1103,6 +1175,7 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
     canvas.dataset.studioInteractionEnabled = String(interactionEnabled);
     consumeCommand(props.viewCommand);
     const token = generation;
+    startRobot();
     void loadStudioPilot(loadAbort.signal).then((asset) => {
       if (disposed || token !== generation) {
         try { asset.dispose(); } catch { /* Stale cleanup cannot notify an unmounted host. */ }
@@ -1131,6 +1204,9 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
         });
         if (castingLights !== 1) throw new Error('Studio requires exactly one static shadow light');
         builtModel.scene.updateMatrixWorld(true);
+        // Submit the room programs together before individual draws query their link results.
+        warmedFor = null;
+        pipeline?.precompile(builtModel.scene, camera);
         // State may have changed while fetch/decode was pending. Style from the
         // current selection; first usable render applies the retained commands.
         styleTargets();

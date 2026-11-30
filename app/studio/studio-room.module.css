@@ -245,11 +245,28 @@
 }
 
 .root[data-assistant-open='true'] .tag,
-.root[data-selected-project] .tag,
-.root[data-arrival='loading'] .tag,
-.root[data-arrival='arriving'] .tag {
+.root[data-selected-project] .tag {
   opacity: 0;
   pointer-events: none;
+}
+
+/* Rasterise the tag and its shadows behind the opaque loading backdrop. A zero-opacity
+   filter keeps its paint transparent while Chrome prepares the layer. The button is inert. */
+.root[data-arrival='loading'] .tag[inert] {
+  display: inline-flex !important;
+  z-index: -1;
+  filter: opacity(0);
+  pointer-events: none;
+  transition: none;
+}
+
+/* Keep the tag hidden through the move. Its first settled frame starts the existing
+   fade at one display alpha step, even while Chrome starts the opacity transition. */
+.root[data-arrival='arriving'] .tag[inert] {
+  visibility: hidden;
+  opacity: calc(1 / 255);
+  pointer-events: none;
+  transition: none;
 }
 
 /* ---------- Bottom: one quiet strip ---------- */
@@ -291,8 +308,16 @@
   transition: none;
 }
 
+.root[data-arrival='arriving'] .tag:not([inert]) {
+  transition-property: background-color, color, border-color, box-shadow;
+}
+
 .root[data-arrival='arriving'] .ask {
   visibility: hidden;
+}
+
+.root[data-arrival='arriving'] .tag:not([inert]) ~ .bottom .ask {
+  visibility: visible;
 }
 
 .projectsToggle {

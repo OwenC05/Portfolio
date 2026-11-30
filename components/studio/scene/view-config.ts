@@ -42,11 +42,16 @@ export const PROJECT_VIEW = {
   screen: { ndcY: 0.02, desktopFov: 34, phoneFov: 46, dim: 0.5 },
 };
 
-/** The first view arrives from the left of the visitor's home heading, at a fixed eye. */
+/** First-visit framings share a fixed eye and one clock paced by presented frames. */
 export const ARRIVAL_VIEW = {
   leftDegrees: 12,
   durationMs: 1400,
   fadeMs: 900,
   maxFrameMs: 50,
+  robotWaitMs: 800,
+  phoneOpen: { yaw: 17, pitch: -8 },
+  phoneHoldMs: 1400,
+  phoneTurnMs: 1800,
+  easeInOutCubic: (t: number) => t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2,
   easeOutCubic: (progress: number) => 1 - (1 - progress) ** 3,
 };

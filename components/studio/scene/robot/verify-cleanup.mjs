@@ -27,7 +27,13 @@ test('one robot look ignores the location and every former switch', async () => 
     const effect = look.createRobotLook(asset, scene, 2);
     assert.ok(asset.bindings.get('APA_head').material.isMeshToonMaterial);
     assert.equal(asset.bindings.get('APA_tray').visible, false);
-    assert.deepEqual(asset.bindings.get('APA_eye_L').material.emissive.toArray(), [1, 0.36, 0.05]);
+    for (const side of ['L', 'R']) {
+      const eye = asset.bindings.get('APA_eye_' + side).material;
+      assert.deepEqual(eye.emissive.toArray(), [1, 0.36, 0.05]);
+      assert.equal(eye.emissiveIntensity, 0.95);
+      assert.equal(asset.bindings.get('APA_highlight_' + side).visible, true);
+      assert.equal(asset.bindings.get('APA_pupil_' + side).visible, true);
+    }
     assert.deepEqual(scene.children.map((node) => node.name), ['RobotHalo', 'RobotGlowLight', 'HologramTip']);
     const hulls = outlineHulls(asset);
     assert.equal(hulls.length, 6);

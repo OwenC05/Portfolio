@@ -45,8 +45,8 @@ const DEFAULT_SHEET: ProjectFraming = 'rail'
 const DEFAULT_TYPE: StudioShellProps['typePair'] = 'besley'
 const VISIT_KEY = 'studio-arrival-seen'
 // A renderer that never acknowledges settlement must still release the room controls.
-// At 15 fps the 28 capped steps and clock-start frame take about 1.93 s after readiness.
-const ARRIVAL_TIMEOUT_MS = 5000
+// At 15 fps the phone needs 64 capped steps, a clock-start frame and up to 800 ms for the robot.
+const ARRIVAL_TIMEOUT_MS = 6500
 
 function firstStudioVisit() {
   try {
@@ -118,6 +118,7 @@ export default function StudioExperience({
   const [sheet, setSheet] = useState<ProjectFraming>(DEFAULT_SHEET)
   const [typePair, setTypePair] = useState<StudioShellProps['typePair']>(DEFAULT_TYPE)
   const [introDone, setIntroDone] = useState(false)
+  const [arrivalTagReady, setArrivalTagReady] = useState(false)
   const [arrivalRequested, setArrivalRequested] = useState(false)
   const visitChecked = useRef(false)
   const arrival =
@@ -567,6 +568,7 @@ export default function StudioExperience({
             selectedProjectId={selectedProjectId}
             projectFraming={selectedProjectId && sceneStatus !== 'unavailable' ? sheet : null}
             arrival={arrival}
+            onArrivalTagReady={() => setArrivalTagReady(true)}
             onArrivalSettled={settleArrival}
             reducedMotion={reducedMotion}
             onSelectProject={selectProject}
@@ -608,7 +610,7 @@ export default function StudioExperience({
         enhanced && sceneStatus !== 'unavailable' ? (
           <RobotTag
             buttonRef={robotTagRef}
-            interactive={arrivalStage === 'settled' && panel.kind === 'none'}
+            interactive={(arrivalStage === 'settled' || (arrivalStage === 'arriving' && arrivalTagReady)) && panel.kind === 'none'}
             anchors={anchorChannel}
             robotHovered={robotHovered}
             onOpen={() => openAssistant()}

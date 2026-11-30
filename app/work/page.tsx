@@ -21,7 +21,6 @@ export default function WorkPage() {
       <div className={styles.inner}>
         <nav className={styles.nav} aria-label="Portfolio">
           <Link href="/">Home</Link>
-          <Link href="/studio">Studio</Link>
           <Link href="/ask">Ask the portfolio</Link>
           <Link href="/writing">Writing</Link>
         </nav>

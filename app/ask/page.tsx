@@ -14,7 +14,6 @@ export default function AskPage() {
     <main className={styles.page}>
       <nav className={styles.navigation} aria-label="Portfolio">
         <Link href="/">Owen Cheung</Link>
-        <Link href="/studio">Studio</Link>
         <Link href="/work">Work & background</Link>
         <Link href="/writing">Writing</Link>
       </nav>

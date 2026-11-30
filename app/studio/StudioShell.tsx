@@ -64,7 +64,6 @@ export interface StudioShellProps {
   assistantEntry?: ReactNode
   robotTag?: ReactNode
   projectFraming: ProjectFraming
-  typePair: 'besley' | 'park'
   arrivalStage: 'loading' | 'arriving' | 'settled'
   introDone: boolean
   checkingEnhancement: boolean
@@ -126,7 +125,7 @@ function RoomHeader({
           {studioProfile.name}
         </h1>
         <p className={documentView ? styles.role : room.role}>
-          {documentView ? studioProfile.role : studioProfile.studioRole}
+          {studioProfile.role}
         </p>
         {!documentView && (
           <>
@@ -176,7 +175,6 @@ export default function StudioShell({
   sceneViewportRef,
   robotTag,
   projectFraming,
-  typePair,
   arrivalStage,
   introDone,
   checkingEnhancement,
@@ -211,7 +209,6 @@ export default function StudioShell({
     <div
       className={documentView ? styles.studioPage : `${styles.studioPage} ${room.root}`}
       data-document={documentView || undefined}
-      data-type={typePair}
       data-arrival={documentView ? undefined : arrivalStage}
       data-intro={introDone ? 'done' : 'open'}
       data-enhanced={enhanced}

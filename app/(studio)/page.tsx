@@ -3,11 +3,11 @@ import Link from 'next/link'
 import ProjectEvidence from '@/components/studio/ProjectEvidence'
 import StudioExperience from '@/components/studio/StudioExperience'
 import { studioProfile, studioProjects } from '@/lib/studio-content'
-import styles from './studio.module.css'
+import styles from '../studio/studio.module.css'
 
 export const metadata: Metadata = {
-  title: `${studioProfile.name} — After-hours Studio`,
-  description: studioProfile.intro,
+  title: `${studioProfile.name} — ${studioProfile.role}`,
+  description: 'The studio of Owen Cheung, data scientist and AI engineer: three projects to open, and an assistant that answers questions from his published work.',
 }
 
 export default function StudioPage() {

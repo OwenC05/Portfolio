@@ -16,13 +16,6 @@
   font-family: var(--p-ui);
 }
 
-.root.root[data-type='park'] {
-  --p-display: var(--font-park), system-ui, sans-serif;
-  --p-ui: var(--font-park), system-ui, sans-serif;
-  --p-name-weight: 600;
-  --p-name-track: -0.005em;
-}
-
 /* ---------- Top: who this is, and where the rest of the page goes ---------- */
 
 .top {
@@ -452,11 +445,11 @@
 
   .top::before {
     width: 100%;
-    height: 15.5rem;
+    height: calc(100% + 5.5rem);
     background: linear-gradient(
       to bottom,
-      rgba(var(--p-night), 0.95) 0%,
-      rgba(var(--p-night), 0.9) 62%,
+      rgba(var(--p-night), 0.95) 0,
+      rgba(var(--p-night), 0.92) calc(100% - 5rem),
       rgba(var(--p-night), 0) 100%
     );
   }

@@ -13,7 +13,7 @@ import {
   type ReactEventHandler,
   type ReactNode,
 } from 'react'
-import StudioShell, { type StudioShellProps } from '@/app/studio/StudioShell'
+import StudioShell from '@/app/studio/StudioShell'
 import { useAssistantRun } from '@/components/assistant/useAssistantRun'
 import { createPanelNavigation } from '@/app/studio/panel-navigation'
 import { lockPanelScroll } from '@/app/studio/panel-scroll'
@@ -42,7 +42,6 @@ type PanelTarget =
 type PanelState = PanelTarget & { epoch: number }
 const ASK_HEADING_ID = 'studio-ask-heading'
 const DEFAULT_SHEET: ProjectFraming = 'rail'
-const DEFAULT_TYPE: StudioShellProps['typePair'] = 'besley'
 const VISIT_KEY = 'studio-arrival-seen'
 // A renderer that never acknowledges settlement must still release the room controls.
 // At 15 fps the 28 capped steps and clock-start frame take about 1.93 s after readiness.
@@ -116,7 +115,6 @@ export default function StudioExperience({
   const [viewCommand, setViewCommand] = useState<StudioViewCommand | null>(null)
   const [projectsOpen, setProjectsOpen] = useState(false)
   const [sheet, setSheet] = useState<ProjectFraming>(DEFAULT_SHEET)
-  const [typePair, setTypePair] = useState<StudioShellProps['typePair']>(DEFAULT_TYPE)
   const [introDone, setIntroDone] = useState(false)
   const [arrivalRequested, setArrivalRequested] = useState(false)
   const visitChecked = useRef(false)
@@ -202,7 +200,6 @@ export default function StudioExperience({
       visitChecked.current = true
       const search = new URLSearchParams(window.location.search)
       setSheet(search.get('sheet') === 'screen' ? 'screen' : DEFAULT_SHEET)
-      setTypePair(search.get('type') === 'park' ? 'park' : DEFAULT_TYPE)
       setArrivalRequested(
         firstStudioVisit() && query?.matches === false &&
         !projectIdFromHash(window.location.hash) && panelIntent.current.kind === 'none'
@@ -595,7 +592,6 @@ export default function StudioExperience({
       assistantOpen={askOpen}
       sceneViewportRef={sceneViewportRef}
       projectFraming={sheet}
-      typePair={typePair}
       arrivalStage={arrivalStage}
       checkingEnhancement={enhancement === null}
       introDone={introDone}

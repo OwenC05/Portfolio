@@ -434,6 +434,7 @@ function mount(t, options = {}) {
       rendering = true
       props = Experience({
         evidence: 'SSR EVIDENCE',
+        generationEnabled: options.generationEnabled ?? false,
         children: 'SSR CHILDREN',
       }).props
       bind()
@@ -1227,4 +1228,24 @@ test('hologram: one anchor channel feeds scene and Ask; Ask closes itself and th
   assert.equal(m.props.assistantOpen, false)
   assert.equal(m.document.activeElement.id, 'ask-entry')
   assert.equal(m.scene.assistantAnchors, channel)
+})
+
+test('Studio passes the page switch to both the stream owner and the panel', async (t) => {
+  for (const enabled of [false, true]) {
+    const m = mount(t, { generationEnabled: enabled })
+    m.open()
+    const stream = await receive(m, 1)
+    const { hit } = m.panel.snapshot.run.hits[0]
+    const citation = { sourceId: hit.sourceId, chunkId: hit.chunkId, title: hit.title, href: hit.href, quote: hit.text }
+    const events = [{ type: 'generation' }, { type: 'answer', answer: { mode: 'generated', text: 'Written from a passage.', citations: [citation] } }, { type: 'done', durationMs: 8 }]
+    stream.controller.enqueue(new TextEncoder().encode(events.map((e) => JSON.stringify(e)).join('\n') + '\n'))
+    stream.controller.close()
+    for (let i = 0; i < 30 && !['done', 'error'].includes(m.owner.getSnapshot().run.phase); i++) await tick()
+    m.flush()
+    assert.equal(m.owners[0].generationEnabled, enabled)
+    assert.equal(m.panel.generationEnabled, enabled)
+    assert.equal(m.panel.snapshot.run.phase, enabled ? 'done' : 'error')
+    assert.equal(m.panel.snapshot.run.answer?.mode, enabled ? 'generated' : undefined)
+    m.unmount()
+  }
 })

@@ -12,7 +12,7 @@ export type Phase =
   | 'requesting'
   | 'retrieving'
   | 'retrieved'
-  | 'generating' // Only the existing generation-enabled Workbench branch.
+  | 'generating' // Only when the server-rendered surface enables writing.
   | 'answered'
   | 'done'
   | 'cancelled'

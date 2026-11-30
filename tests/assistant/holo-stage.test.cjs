@@ -662,3 +662,17 @@ test("stage: a short window says how many lines a heading may take, and seats th
   assert.equal(phone.stage.dataset.holoHeadingLines, '2')
   narrow.dispose()
 })
+
+test('written citations give CSS control of opacity even during card launch', () => {
+  for (const reducedMotion of [false, true]) {
+    const s = setup({ cards: 3 })
+    const control = { reducedMotion, sceneReady: false }
+    const holo = s.mount(control)
+    assert.ok(s.cardEls.some((el) => el.style.opacity !== ''))
+    holo.update(s.state({ ...control, writtenAnswer: true }))
+    assert.ok(s.cardEls.every((el) => el.style.opacity === ''))
+    s.flush(s.clock.t + 16)
+    assert.ok(s.cardEls.every((el) => el.style.opacity === ''))
+    holo.dispose()
+  }
+})

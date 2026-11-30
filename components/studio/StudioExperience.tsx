@@ -92,9 +92,11 @@ class SceneErrorBoundary extends Component<
 }
 
 export default function StudioExperience({
+  generationEnabled = false,
   evidence,
   children,
 }: {
+  generationEnabled: boolean
   evidence: ReactNode
   children: ReactNode
 }) {
@@ -106,7 +108,7 @@ export default function StudioExperience({
   const panelIntent = useRef(panel)
   const selectedProjectId = panel.kind === 'project' ? panel.id : null
   const askOpen = panel.kind === 'assistant'
-  const { snapshot, actions } = useAssistantRun()
+  const { snapshot, actions } = useAssistantRun({ generationEnabled })
   const [draft, setDraft] = useState('')
   const [askFocused, setAskFocused] = useState(false)
   const [robotHovered, setRobotHovered] = useState(false)
@@ -619,6 +621,7 @@ export default function StudioExperience({
       assistantContent={
         assistantVariant ? (
           <StudioAssistantPanel
+            generationEnabled={generationEnabled}
             snapshot={snapshot}
             actions={actions}
             draft={draft}

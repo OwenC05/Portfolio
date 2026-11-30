@@ -63,6 +63,24 @@
   --holo-glow: rgba(255, 185, 104, 0.45);
   --holo-text: #fff4e2;
   --holo-text-dim: #eed6b6;
+  --holo-cite-fill: var(--holo-core);
+  --holo-cite-ink: #20150d;
+  --holo-quote: rgba(255, 185, 104, 0.24);
+  --holo-uncited: 0.72;
+  --holo-answer-time: 180ms;
+  --holo-answer-size: 0.9375rem;
+  --holo-answer-leading: 1.55;
+  --holo-answer-gap: 0.5rem;
+  --holo-cite-target: 44px;
+  --holo-cite-height: 1.5rem;
+  --holo-cite-width: 1.75rem;
+  --holo-cite-padding: 0 0.4rem;
+  --holo-cite-radius: 6px;
+  --holo-cite-size: 0.75rem;
+  --holo-cite-weight: 600;
+  --holo-cite-tracking: 0.04em;
+  --holo-plate-padding: 0 0.35rem;
+  --holo-quote-radius: 2px;
   --holo-mono:
     ui-monospace, 'Cascadia Mono', 'SFMono-Regular', Menlo, Consolas,
     'Liberation Mono', monospace;
@@ -376,6 +394,69 @@
   color: var(--holo-text-dim);
   font-size: 0.9375rem;
   line-height: 1.55;
+}
+
+
+/* Keep the polite region mounted before its first announcement. An empty
+   region takes no space in the conversation and remains in the AX tree. */
+.answerRegion:empty {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+.answerBlock,
+.answerText {
+  display: grid;
+  gap: var(--holo-answer-gap);
+}
+
+.answerBlock {
+  animation: holo-answer-in var(--holo-answer-time) ease;
+}
+
+@keyframes holo-answer-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.answerText {
+  color: var(--holo-text);
+  font-size: var(--holo-answer-size);
+  line-height: var(--holo-answer-leading);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.citeRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.cite {
+  display: inline-grid;
+  place-items: center;
+  min-width: var(--holo-cite-target);
+  min-height: var(--holo-cite-target);
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.cite span {
+  display: inline-grid;
+  place-items: center;
+  box-sizing: border-box;
+  height: var(--holo-cite-height);
+  min-width: var(--holo-cite-width);
+  padding: var(--holo-cite-padding);
+  border-radius: var(--holo-cite-radius);
+  background: var(--holo-cite-fill);
+  color: var(--holo-cite-ink);
+  font: var(--holo-cite-weight) var(--holo-cite-size) / 1 var(--holo-mono);
+  letter-spacing: var(--holo-cite-tracking);
 }
 
 /* The visitor's question, as a speech bubble with its tail on the right. */
@@ -721,6 +802,37 @@
   text-shadow: none;
 }
 
+.card[data-cited] {
+  transition: opacity var(--holo-answer-time);
+}
+
+.card[data-cited] .numeral {
+  transition: color var(--holo-answer-time), background-color var(--holo-answer-time);
+}
+
+.card[data-cited='true'] .numeral {
+  justify-self: start;
+  padding: var(--holo-plate-padding);
+  border-radius: var(--holo-cite-radius);
+  background-color: var(--holo-cite-fill);
+  color: var(--holo-cite-ink);
+  text-shadow: none;
+}
+
+.card[data-cited='false'] {
+  opacity: var(--holo-uncited);
+}
+
+.card[data-cited='false']:not([data-dimmed='true']):is(:hover, :focus-within, [data-expanded='true']) {
+  opacity: 1;
+}
+
+.passageText mark {
+  background: var(--holo-quote);
+  color: inherit;
+  border-radius: var(--holo-quote-radius);
+}
+
 .cardTitle {
   display: -webkit-box;
   overflow: hidden;
@@ -877,6 +989,10 @@
     visibility: hidden;
   }
 
+  .stage[data-passage-open='true'][data-written-answer] .chat {
+    visibility: visible;
+  }
+
   .card[data-expanded='true'] {
     z-index: 7;
     padding-bottom: env(safe-area-inset-bottom);
@@ -995,6 +1111,10 @@
       visibility: hidden;
     }
 
+    .stage[data-holo-live='true'][data-passage-open='true'][data-written-answer] .chat {
+      visibility: visible;
+    }
+
     .cardHeading,
     .excerpt {
       grid-column: 1 / -1;
@@ -1019,6 +1139,15 @@
 /* ---------- Reduced motion: no orbit, float, shimmer or flowing light ---------- */
 
 @media (prefers-reduced-motion: reduce) {
+  .answerBlock {
+    animation: none;
+  }
+
+  .card[data-cited],
+  .card[data-cited] .numeral {
+    transition: none;
+  }
+
   .chat::after,
   .card::after {
     animation: none;

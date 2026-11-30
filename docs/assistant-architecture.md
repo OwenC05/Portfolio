@@ -28,19 +28,19 @@ Successful responses use newline-delimited JSON, with these actual events:
 
 The contract is exported from `lib/assistant/types.ts`. No artificial delays or reasoning trace are produced. Request or response cancellation aborts an active provider request. Responses are marked `no-store`; application code does not log credentials or conversations. This does not describe the hosting provider's separate logging or retention configuration.
 
-The client validates complete event payloads before updating render state: required fields, nested hits/citations, answer modes and finite nonnegative measurements. Malformed JSON and malformed shapes use the existing recoverable error. This does not validate event ordering, cross-event citation membership or semantic support.
+The client validates required fields, nested hits and citations, answer modes and timings before rendering. The shared reducer also checks event order, the server-rendered generation switch, chunk identity and exact quotes against the current retrieval. The Studio renders written text as paragraphs and links citation chips to those same passage cards. Schema and reference checks cannot determine whether a passage supports a claim.
 
 ## Optional generation
 
-`lib/assistant/generation.ts` sends native fetch requests only to `https://ai-gateway.vercel.sh/v1/chat/completions`. Request data cannot choose the endpoint or model. All of these are required:
+`lib/assistant/generation.ts` sends native fetch requests to `https://ai-gateway.vercel.sh/v1/chat/completions`. Outside Vercel, `ASSISTANT_GATEWAY_URL` can select a plain HTTP endpoint on `127.0.0.1` or `localhost` for a local fixture. Other overrides resolve to the normal gateway. Redirects are refused. The question cannot choose the destination or model. Generation requires all three settings below.
 
 - `ASSISTANT_GENERATION_ENABLED=true`.
-- `ASSISTANT_MODEL` matches the code allowlist: `openai/gpt-4o-mini` or `google/gemini-2.5-flash-lite`.
+- `ASSISTANT_MODEL` matches the code allowlist: `amazon/nova-micro`, `openai/gpt-4o-mini` or `google/gemini-2.5-flash-lite`.
 - A credential exists: when `VERCEL=1`, the current request's `x-vercel-oidc-token`; otherwise local `VERCEL_OIDC_TOKEN` or `AI_GATEWAY_API_KEY`.
 
-These are implementation choices, not proof that either model is available or free for the account. Do not enable inference until permitted free-only access is established. Tokens stay server-side. The implementation uses no retry or automatic alternative model. A call has a 12-second timeout, 700 output-token limit and 32000-byte response limit. The route declares a 20-second maximum duration.
+Owen selected Nova Micro with a US$5 monthly gateway cap. The owner sets the cap and authorises live evaluation before enabling the public switch. Tokens stay server-side. The implementation uses no retry or automatic alternative model. A call has a 12-second timeout, 700 output-token limit and 32000-byte response limit. The route declares a 20-second maximum duration.
 
-The system instruction treats questions and passages as untrusted data, prohibits unsupported personal facts or hypothetical views, and asks for abstention when evidence is missing. The requested model schema is `{answer, abstain, citations:[{chunkId, quote}]}`. Validation checks exact keys and types, answer and citation bounds, selected chunk IDs, duplicate IDs and verbatim quote membership. Non-abstaining answers require citations. These checks cannot establish that a quote entails the answer or that a model resisted prompt injection.
+The system instruction treats questions and passages as untrusted data, prohibits unsupported personal facts or hypothetical views, and asks for abstention when evidence is missing. The model is asked for at most three short sentences under 600 characters about Owen in the third person. The validator accepts a single JSON object, bare or fenced, and retains its 2,000-character hard limit. The requested model schema is `{answer, abstain, citations:[{chunkId, quote}]}`. Validation checks exact keys and types, answer and citation bounds, selected chunk IDs, duplicate IDs and verbatim quote membership. Non-abstaining answers require citations. These checks cannot establish that a quote entails the answer or that a model resisted prompt injection.
 
 Missing configuration, provider errors/timeouts and invalid replies return actual source excerpts with an explicit generated-answer-unavailable message. The optional `fallbackReason` enum distinguishes disabled/configuration/credential problems, authentication, rate limits, provider failure, timeout, cancellation, invalid/oversized output and missing sources. It contains no raw provider messages, prompts or tokens. No hits produce an abstention and contact suggestion. A provider abstention uses fixed application text. Related excerpts never establish a misleading question's premise.
 

@@ -13,6 +13,7 @@ export const metadata: Metadata = {
 export default function StudioPage() {
   return (
     <StudioExperience
+      generationEnabled={process.env.ASSISTANT_GENERATION_ENABLED === 'true'}
       evidence={
         <section
           id="work"

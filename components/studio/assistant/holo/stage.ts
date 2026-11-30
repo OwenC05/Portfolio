@@ -44,6 +44,7 @@ export interface StageState {
   /** Current hits in rank order. */
   readonly items: readonly StageItem[]
   readonly selectedKey: string | null
+  readonly writtenAnswer?: boolean
   readonly reducedMotion: boolean
   /** False while the scene is loading or unavailable: use the fixed layout. */
   readonly sceneReady: boolean
@@ -473,7 +474,7 @@ export function createHoloStage({
       sizes[i].w = items[i].w
       sizes[i].h = items[i].h
     }
-    lastLayout = computeLayout({ view, mode, robot, chat, cards: sizes, expanded })
+    lastLayout = computeLayout({ view, mode, robot, chat, cards: sizes, expanded, keepChatVisible: state.writtenAnswer })
     solvedView = view
     solvedMode = mode
     solvedExpanded = expanded
@@ -650,7 +651,8 @@ export function createHoloStage({
       card.ws = s
       card.el.style.transform = `translate3d(${(x / 100).toFixed(2)}px, ${(y / 100).toFixed(2)}px, 0) scale(${(s / 1e4).toFixed(4)})`
     }
-    const o = card.opacity >= 1 ? 1000 : Math.round(card.opacity * 1000)
+    // Once the answer arrives CSS owns opacity, including its reduced-motion rule.
+    const o = state.writtenAnswer || card.opacity >= 1 ? 1000 : Math.round(card.opacity * 1000)
     if (o !== card.wo) {
       card.wo = o
       card.el.style.opacity = o >= 1000 ? '' : (o / 1000).toFixed(3)
@@ -756,6 +758,7 @@ export function createHoloStage({
 
   return {
     update(next) {
+      if (next.writtenAnswer !== state.writtenAnswer) lastLayout = null
       state = next
       run(() => {
         scan()

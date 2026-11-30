@@ -119,13 +119,14 @@ function mount(options = {}) {
   }
   let runSeq = 0
   const dispatch = (action) => {
-    ui.run = state.reduceAssistantRun(ui.run, action)
+    ui.run = state.reduceAssistantRun(ui.run, action, options.generationEnabled)
   }
   const owner = options.fetcher
     ? h
         .read(path.join(root, 'lib/assistant/run-transport.ts'))
         .createAssistantRunOwner({
           fetcher: options.fetcher,
+          generationEnabled: options.generationEnabled,
           onChange(snapshot) {
             ui.run = snapshot.run
           },
@@ -179,6 +180,7 @@ function mount(options = {}) {
         draft: ui.draft,
         setDraft: (v) => (ui.draft = v),
         headingId: 'ask-heading',
+        generationEnabled: options.generationEnabled,
         onClose: () => ui.closed++,
       })
       ui.nodes = []
@@ -1416,5 +1418,195 @@ test('G3 arrows: ordinary Tab and native button activation (Enter or Space) sele
     assert.equal(m.ui.scrolled, 0)
     assert.equal(cards(m)[3].props['aria-expanded'], true)
     assert.equal(passage(m)[0].props.id, cards(m)[3].props['aria-controls'])
+  }
+})
+
+// Exercise the public markup of both modes through the real reducer. Substring
+// citations deliberately arrive in a different order from the cards.
+for (const enabled of [false, true]) {
+  test(`Studio copy and live regions with generation ${enabled ? 'on' : 'off'}`, () => {
+    const m = mount({ generationEnabled: enabled })
+    const textOf = (name) => m.text(m.find((n) => n.props.className === name)[0])
+    assert.equal(textOf('chatTitle'), (enabled ? 'Ask · sourced answers' : 'Ask · source search') + 'Ask about Owen’s work')
+    assert.equal(textOf('intro'), enabled
+      ? 'This searches Owen’s published portfolio sources. An AI model then writes a short answer from the matching passages, which appear beside the robot. Your question is sent to that model.'
+      : 'This searches Owen’s published portfolio sources and shows the matching passages beside the robot. It does not write an answer.')
+    m.ui.draft = 'abc'
+    m.render()
+    assert.equal(textOf('hint'), (enabled ? 'Written by an AI model · from sources only' : 'Source search only · no generated answers') + ' · 3/600')
+    assert.ok(m.button(enabled ? 'Ask' : 'Search sources'))
+    assert.equal(m.find((n) => n.props['aria-live'] === 'polite').length, enabled ? 2 : 1)
+    assert.equal(area(m).props.placeholder, 'Ask a question…')
+    assert.equal(m.find((n) => n.props.className === 'example').length, 3)
+  })
+}
+
+test('off rejects a generated stream and leaves the existing error structure', () => {
+  const m = mount({ generationEnabled: false })
+  retrieved(m)
+  const { hit } = m.ui.run.hits[0]
+  m.ev({ type: 'answer', answer: { mode: 'generated', text: 'Never show this', citations: [{ ...hit, quote: hit.text }] } })
+  m.render()
+  assert.equal(m.ui.run.phase, 'error')
+  assert.equal(m.find((n) => n.props.role === 'alert').length, 1)
+  assert.equal(m.find((n) => n.props['aria-live']).length, 1)
+  assert.equal(items(m).length, 0)
+  assert.doesNotMatch(m.allText(), /Never show this|Written by an AI/)
+})
+
+test('written answers preserve plain paragraphs, citation order, exact highlights and focus', () => {
+  const m = mount({ generationEnabled: true })
+  const hits = m.hits(4).map((hit) => ({ ...hit, text: 'Before ' + hit.text + ' after.' }))
+  retrieved(m, hits)
+  m.ev({ type: 'generation' })
+  m.render()
+  assert.equal(status(m), 'Found 4 matching sources Retrieved 4 passages in 731 ms. Writing an answer…')
+  const paragraphs = ['Owen used **literal** markers.', 'He compared <two> cases.']
+  const citations = [2, 0].map((i) => ({ ...hits[i], quote: 'Passage text ' + (i + 1) }))
+  m.ev({ type: 'answer', answer: { mode: 'generated', text: paragraphs.join('\r\n \r\n'), citations } })
+  m.ev({ type: 'done', durationMs: 1800 })
+  m.render()
+  assert.equal(status(m), 'Found 4 matching sources Finished in 1.8 s · written answer.')
+  const childClasses = (name) => m.find((n) => n.props.className === name)[0].props.children
+    .flat(Infinity).filter((child) => child && typeof child === 'object').map((child) => child.props.className)
+  assert.deepEqual(childClasses('chatBody'), ['bubble', 'status', 'answerRegion'])
+  assert.deepEqual(childClasses('answerBlock'), ['answerText', 'citeRow', 'note'])
+  const live = m.find((n) => n.props['aria-live'] === 'polite')
+  assert.equal(live.length, 2)
+  assert.equal(m.text(live[0]), status(m))
+  assert.ok(m.text(live[1]).includes(paragraphs.join('')))
+  assert.deepEqual(m.find((n) => n.type === 'p' && paragraphs.includes(m.text(n))).map(m.text), paragraphs)
+  assert.equal(m.find((n) => n.props.dangerouslySetInnerHTML).length, 0)
+  assert.equal(m.text(m.find((n) => n.props.className === 'label')[0]), 'From')
+  assert.deepEqual(m.find((n) => n.props.className === 'note').map(m.text), ['Written by an AI model from the numbered passages. Check each claim against them.'])
+  assert.equal(m.find((n) => n.props.className === 'contact').length, 0)
+  assert.deepEqual(items(m).map((n) => n.props['data-cited']), [true, false, true, false])
+  const chips = () => m.find((n) => n.type === 'button' && n.props.className === 'cite')
+  assert.deepEqual(chips().map(m.text), ['03', '01'])
+  for (const [position, i] of [2, 0].entries()) {
+    const label = `Title ${i + 1}, Heading ${i + 1}`
+    assert.equal(cards(m)[i].props['aria-label'], `Source ${i + 1} of 4: ${label}, quoted in the answer`)
+    assert.equal(chips()[position].props['aria-label'], `Source ${i + 1}: ${label}`)
+    assert.equal(chips()[position].props['aria-controls'], cards(m)[i].props['aria-controls'])
+    assert.equal(chips()[position].props['aria-expanded'], false)
+    m.ui.focused = 'citation'
+    chips()[position].props.onClick()
+    m.render()
+    assert.equal(chips()[position].props['aria-expanded'], true)
+    assert.equal(cards(m)[i].props['aria-expanded'], true)
+    assert.equal(passage(m)[0].props.id, chips()[position].props['aria-controls'])
+    assert.equal(m.text(m.find((n) => n.type === 'mark')[0]), citations[position].quote)
+    assert.equal(m.text(m.find((n) => n.props.className === 'passageText')[0]), hits[i].text)
+    chips()[position].props.onClick()
+    m.render()
+    assert.equal(m.ui.focused, 'citation')
+    assert.equal(passage(m).length, 0)
+  }
+})
+
+for (const enabled of [true, false]) {
+  for (const count of [0, 3]) {
+    test(`source and no-match notes with ${count} hits and generation ${enabled}`, () => {
+      const m = mount({ generationEnabled: enabled })
+      m.actions.submit('q')
+      m.complete(count)
+      m.render()
+      const note = m.text(m.find((n) => n.props.className === 'note')[0])
+      assert.equal(note, count ? (enabled ? 'A written answer is not available right now. ' : '') +
+        'These are matching published passages. They do not confirm a premise in your question; check what each source establishes.'
+        : 'Owen’s portfolio sources don’t support an answer to this, so the assistant won’t guess.')
+      assert.equal(m.find((n) => n.props.className === 'contact').length, 1)
+      assert.ok(items(m).every((n) => n.props['data-cited'] === undefined))
+      assert.equal(m.find((n) => n.props.className === 'cite').length, 0)
+    })
+  }
+}
+
+test('a model abstention with hits keeps every passage and offers contact', () => {
+  const m = mount({ generationEnabled: true })
+  retrieved(m)
+  m.ev({ type: 'generation' })
+  m.ev({ type: 'answer', answer: { mode: 'abstained', text: 'Unused model words', citations: [] } })
+  m.ev({ type: 'done', durationMs: 9 })
+  m.render()
+  assert.equal(status(m), 'No answer in these sources Finished in 9 ms · not supported.')
+  assert.equal(m.text(m.find((n) => n.props.className === 'note')[0]), 'These passages do not establish an answer, so the assistant will not guess.')
+  assert.equal(m.find((n) => n.props.className === 'contact').length, 1)
+  assert.equal(items(m).length, 4)
+  assert.ok(items(m).every((n) => n.props['data-cited'] === undefined && !n.props['data-dimmed']))
+  assert.doesNotMatch(m.allText(), /Unused model words/)
+})
+
+test('off preserves the public words and element structure recorded at 8bab24c', () => {
+  const { createHash } = require('node:crypto')
+  const m = mount({ generationEnabled: false })
+  function markup(node) {
+    if (node == null || typeof node === 'boolean') return ''
+    if (Array.isArray(node)) return node.map(markup).join('')
+    if (typeof node !== 'object') return String(node)
+    const tag = typeof node.type === 'string' ? node.type : node.type.name
+    const attrs = Object.entries(node.props).filter(([k, v]) =>
+      k !== 'children' && k !== 'ref' && k !== 'fallback' && v !== undefined && typeof v !== 'function')
+      .sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
+    return '<' + tag + JSON.stringify(attrs) + '>' + markup(node.props.children) + '</' + tag + '>'
+  }
+  const signature = () => {
+    m.render()
+    return createHash('sha256').update(markup(m.ui.nodes[0])).digest('hex')
+  }
+  const actual = { idle: signature() }
+  m.actions.submit('q')
+  actual.requesting = signature()
+  retrieved(m)
+  actual.retrieved = signature()
+  answer(m)
+  m.ev({ type: 'done', durationMs: 7 })
+  actual.sources = signature()
+  cards(m)[1].props.onClick()
+  actual.open = signature()
+  m.actions.submit('no match')
+  m.complete(0)
+  actual.empty = signature()
+  m.actions.submit('cancel')
+  m.actions.cancel()
+  actual.cancelled = signature()
+  m.actions.submit('error')
+  m.dispatch({ type: 'fail', runId: m.ui.run.runId, failure: 'protocol', notice: 'Bad stream' })
+  actual.error = signature()
+  assert.deepEqual(actual, {
+    idle: '01a8bd2d3ff97ee3a844aac7426b5f8db2a9f74bdf93f02c455576ac6a6f3185',
+    requesting: '535078c52cf85cb2fe1b95926861396b554100ea7c27bd7a66094f281994bbaa',
+    retrieved: '4a947a92f77fea58433efa1a63117cdb9acac7af5b72c4ea266792d73929d9fd',
+    sources: '561cd45eb2dbbb7a6e665cefc93b5ed5763abd114d1c873550a641710e8226c7',
+    open: 'f51594fbc773a67ff1ce986facce8cdaee763b0db02180919490864731962d75',
+    empty: '96660c8736a2e6c7282ecb724f39c7cd10609d4ea6881da77257b92567351417',
+    cancelled: 'ac25a7e231d905dc0b062cc80af6cc50b6028b179e6f59d747972efd487aee41',
+    error: '563887300709975c559f73b8b3682d8c52acdf7c2c6e583a95b88768c9ab01e0',
+  })
+})
+
+test('arrival scrolls only enough to expose the first answer line inside the chat', (t) => {
+  const oldStyle = globalThis.getComputedStyle
+  t.after(() => { globalThis.getComputedStyle = oldStyle })
+  globalThis.getComputedStyle = () => ({ lineHeight: '24px' })
+  for (const [top, scrollHeight, expected] of [[350, 1000, 161], [50, 1000, 17], [-5, 1000, 2], [350, 220, 17]]) {
+    const body = { scrollTop: 17, scrollHeight, clientHeight: 220, getBoundingClientRect: () => ({ top: 10, bottom: 230 }) }
+    const m = mount({ generationEnabled: true, beforeEffects(ui) {
+      const region = ui.nodes.find((n) => n.props?.className === 'answerRegion')
+      if (region) Object.assign(region.props.ref.current, {
+        parentElement: body, getBoundingClientRect: () => ({ top }), querySelector: () => ({}),
+      })
+    } })
+    retrieved(m)
+    const { hit } = m.ui.run.hits[0]
+    m.ev({ type: 'generation' })
+    m.ev({ type: 'answer', answer: { mode: 'generated', text: 'First line', citations: [{ ...hit, quote: hit.text }] } })
+    m.render()
+    assert.equal(body.scrollTop, expected)
+    assert.equal(m.ui.focused, null)
+    body.scrollTop = 31
+    cards(m)[0].props.onClick()
+    m.render()
+    assert.equal(body.scrollTop, 31, 'a later disclosure preserves the visitor’s reading position')
   }
 })

@@ -21,6 +21,7 @@ These are the owner's choices. Build so that each is one small change, and do no
 - The warm palette for Ask. He asked for it and has seen it as frames; the values are the coordinator's, and they are in the code since the join. Also how the robot's glow behaves while Ask is open.
 - The type pair. Besley with Hanken Grotesk is the working default; National Park for everything is the alternative he has seen.
 - Whether `/studio` becomes the home page.
+- How a phone opens. His board proposes that a phone opens on the robot and then eases across to the desk. The Arrival paragraph below never said so, and no lane built it: the build treats a phone like a desktop and rests on the desk with the robot out of shot. The coordinator's suggestion is to open on the robot once the arrival plays at all. Nothing is built for it until he chooses.
 - The words. The lede sentence is his, from About. The role line "Software engineering and applied AI" and the sentence "This is my studio. Open a screen to read a project, or ask the robot about my work." are the coordinator's drafts.
 - The amounts: motion sizes, glow strength, arrival timing, dim levels. The values in the code are the ones he saw, except the arrival move, which he has seen only as stills. Keep them as named constants.
 
@@ -128,9 +129,11 @@ Checked by the coordinator on the merge: typecheck with no error, lint with no w
 The production build, in headless Chrome on the owner's Windows machine, at 1440 by 900, 390 by 844, 800 by 1100 and 1920 by 1080.
 
 - The resting view, both project sheets at every size, the type switch, the phone layout, and Ask (empty, with four sources, with a card open) match the frames the owner approved. No console error.
-- The camera turns to the chosen monitor for all three projects, in both sheets, from a shortcut and from a link straight to a project.
+- The camera turns to the chosen monitor for all three projects, in both sheets, from a shortcut and from a link straight to a project. At 1440 by 900, previous and next carry it to the neighbouring monitor in both sheets, and Close returns the view to the visitor's own heading.
 - The moving robot stays clear of the TypeForge screen and of the wall lights. Overlaying 343 frames across two beats at 1440 by 900 leaves roughly 35 to 40 px between the nearest hand and the screen, and roughly 50 px between the antenna and the nearest light. These are read off the overlay by eye, at the resting view only.
 - The arrival move does not play. The room's first frame takes 1,558 ms to draw at 1440 by 900 and 1,362 ms at 390 by 844, and the move's 1,400 ms clock starts at that frame's timestamp. The next frame is already at the resting view. The visitor sees the room fade up in place. A second long frame, 657 ms, falls where the robot appears.
+- On a phone the build rests on the desk with the robot out of shot, and its move comes from the left. The owner's board proposes opening on the robot and easing across to the desk. This file left that out, so the gap is the direction's and not a lane's. It is listed under "Still open".
+- Pointing at the robot raises its glow and turns it to the visitor, but its tag fills with the lamp colour only when the pointer is on the tag itself. The board shows both lighting together. `r2-arrival` has this.
 - The two older browser scripts under `scripts/` stop early on expectations from before round 2, so most of what they check has not run against it.
 
 ### What follows

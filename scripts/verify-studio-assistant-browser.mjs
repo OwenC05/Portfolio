@@ -41,19 +41,32 @@ function paletteResponse() {
   const stage = document.querySelector('dialog [data-assistant-result]')
   const style = getComputedStyle(stage)
   const variables = [...style].filter(name => name.startsWith('--holo-') && CSS.supports('color', style.getPropertyValue(name)))
+  const swatch = document.createElement('span')
+  swatch.hidden = true
+  stage.append(swatch)
+  const tokens = () => Object.fromEntries(['--holo-card-fill', '--holo-text', '--holo-core'].map(name => {
+    swatch.style.color = 'var(' + name + ')'
+    return [name, getComputedStyle(swatch).color]
+  }))
   const take = () => [...stage.querySelectorAll('[data-holo-card]')].map((card, i) => {
     const paint = getComputedStyle(card)
     const thread = stage.querySelector('[data-holo-thread="' + i + '"]')
     const part = name => getComputedStyle(thread.querySelector('[data-part="' + name + '"]'))
     return { fill: paint.backgroundColor, text: paint.color, border: paint.borderTopColor, shadow: paint.boxShadow,
-      core: part('core').stroke, glow: part('glow').stroke, flow: part('flow').stroke, spark: part('spark').fill }
+      highlight: paint.backgroundImage, scanlines: getComputedStyle(card, '::before').backgroundImage,
+      shimmer: getComputedStyle(card, '::after').backgroundImage, core: part('core').stroke,
+      glow: part('glow').stroke, flow: part('flow').stroke, spark: part('spark').fill, halo: part('spark').filter }
   })
   const before = take()
+  const originalTokens = tokens()
   const saved = stage.style.cssText
   try {
     for (const [i, name] of variables.entries()) stage.style.setProperty(name, 'hsl(' + (110 + 31 * i) + 'deg 70% 45%)')
-    return { variables, before, changed: take() }
-  } finally { stage.style.cssText = saved }
+    return { variables, before, changed: take(), originalTokens, changedTokens: tokens() }
+  } finally {
+    stage.style.cssText = saved
+    swatch.remove()
+  }
 }
 
 scenario('Desktop source search and responsive layout complete', () => {
@@ -85,8 +98,8 @@ scenario('Desktop source search and responsive layout complete', () => {
   const sources = evaluate(`JSON.stringify({trace:window.__studioQATrace,status:document.querySelector('dialog [role=status]')?.textContent,cards:[...document.querySelectorAll('dialog li[data-holo-card]')].map(card=>({key:card.dataset.hitKey,run:card.dataset.runId,text:card.textContent,label:card.querySelector('button[data-hit-key]')?.getAttribute('aria-label')})),faces:document.querySelectorAll('dialog button[data-hit-key]').length,canvas:document.querySelector('canvas')?.dataset,focus:document.activeElement.tagName})`)
   const hits = sources.trace.find((event) => event.type === 'retrieval')?.hits
   check('Real same-origin source-only request completes', hits && sources.trace.at(-1)?.type === 'done' && !sources.trace.some((event) => event.type === 'generation'))
-  check('Glass cards, card buttons and rendered tray cards have the same real count', sources.cards.length === hits.length && sources.faces === hits.length && Number(sources.canvas.assistantCardCount) === hits.length)
-  check('Rendered cards and glass cards use the same current run', sources.cards.every((card) => card.run === sources.canvas.assistantRunId))
+  check('Glass cards, card buttons and scene rank frames have the same real count', sources.cards.length === hits.length && sources.faces === hits.length && Number(sources.canvas.assistantCardCount) === hits.length)
+  check('Scene rank frames and glass cards use the same current run', sources.cards.every((card) => card.run === sources.canvas.assistantRunId))
   check('Every card is labelled by its rank, title and section and holds its full passage', hits.every((hit, index) => sources.cards[index].label === `Source ${index + 1} of ${hits.length}: ${hit.heading && hit.heading.trim() && hit.heading.trim() !== hit.title ? `${hit.title}, ${hit.heading.trim()}` : hit.title}` && sources.cards[index].text.includes(hit.text)))
   write(`real-sources.json`, sources)
   capture('desktop-sources')
@@ -103,12 +116,17 @@ scenario('Desktop source search and responsive layout complete', () => {
       g.strokes.length === 3 && g.strokes.every(p => p.error <= 2)), observations.threads)
   const palette = observations.palette = read(paletteResponse)
   for (const [name, parts] of Object.entries({
-    'Card fill and text': ['fill', 'text'], 'Card border and shadow': ['border', 'shadow'],
-    'Thread core': ['core'], 'Thread glow, flow and spark': ['glow', 'flow', 'spark'],
+    'Card accents': ['border', 'shadow', 'highlight', 'scanlines', 'shimmer'],
+    'Thread glow, flow and spark': ['glow', 'flow', 'spark', 'halo'],
   })) {
-    const fixed = parts.filter(part => !palette.before.every((row, i) => row[part] !== palette.changed[i][part]))
+    const fixed = parts.filter(part => !palette.before.every((row, i) => row[part] === 'none' || row[part] !== palette.changed[i][part]))
     check('Every rank uses stylesheet colour properties for ' + name.toLowerCase(),
       palette.variables.length > 0 && palette.before.length === hits.length && !fixed.length, { fixed })
+  }
+  for (const [part, token] of Object.entries({ fill: '--holo-card-fill', text: '--holo-text', core: '--holo-core' })) {
+    check('Every rank takes ' + part + ' from ' + token, palette.variables.includes(token) &&
+      palette.originalTokens[token] !== palette.changedTokens[token] && palette.before.every((row, i) =>
+        row[part] === palette.originalTokens[token] && palette.changed[i][part] === palette.changedTokens[token]))
   }
   // The stage springs cards into place; give it time to settle before measuring.
   const settle = () => evaluate(`new Promise(resolve=>setTimeout(()=>resolve(JSON.stringify(true)),1500))`)
@@ -118,6 +136,12 @@ scenario('Desktop source search and responsive layout complete', () => {
   const passage = evaluate(`(()=>{const face=document.querySelector('dialog button[data-hit-key]');const region=document.querySelector('dialog [role=region]');const link=region?.querySelector('a');return JSON.stringify({expanded:face.getAttribute('aria-expanded'),controls:face.getAttribute('aria-controls')===region?.id,focus:document.activeElement===face,text:region?.textContent,href:link?.getAttribute('href'),rect:region?.closest('li').getBoundingClientRect().toJSON(),viewport:[innerWidth,innerHeight]})})()`)
   check('Enter expands the first card in place with its passage and source link', passage.expanded === 'true' && passage.controls && passage.focus && passage.text.includes(hits[0].text) && passage.href === hits[0].href)
   check('The expanded passage stays inside the viewport', passage.rect.x>=-1 && passage.rect.right<=1441 && passage.rect.top>=-1 && passage.rect.bottom<=901)
+  const expandedPaint = observations.expandedPalette = read(paletteResponse)
+  const fixedPaint = ['fill', 'border', 'shadow', 'highlight'].filter(part =>
+    expandedPaint.before[0][part] !== 'none' && expandedPaint.before[0][part] === expandedPaint.changed[0][part])
+  check('The expanded card surface follows the palette', !fixedPaint.length, { fixed: fixedPaint })
+  check('Dimmed card borders follow the palette', expandedPaint.before.slice(1).every((row, i) =>
+    row.border !== expandedPaint.changed[i + 1].border))
   capture('desktop-passage')
   call('keypress', '--key', 'Escape')
   const collapsed = evaluate(`JSON.stringify({open:document.querySelector('dialog').open,regions:document.querySelectorAll('dialog [role=region]').length,focus:document.activeElement===document.querySelector('dialog button[data-hit-key]')})`)

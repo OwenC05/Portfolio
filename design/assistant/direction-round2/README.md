@@ -36,7 +36,8 @@ These are the owner's choices. Keep each one a small change, and do not settle a
 - The amounts: motion sizes, glow strength, dim levels, and the arrival's timing on a desktop and on a phone. He has seen the arrival only as stills. Keep them as named constants.
 - The warm palette for Ask. He asked for it and has seen it as frames; the values are the coordinator's, and they are in the code since the join. Also how the robot's glow behaves while Ask is open.
 - The second sentence of the opening words, quoted above.
-- How a written answer looks in the hologram, and the words around it. The coordinator's first design is in the `r2-answers` brief, and it is in the build since that lane was merged. He has not seen it.
+- How a written answer looks in the hologram, and the words around it. It is in the build since `r2-answers` was merged. The coordinator has been through it in a browser and proposes the corrections under "The answer view, seen in a browser" below. The owner was shown the frames late on 30 November. Unless he says to leave the view as built, `r2-join` makes the corrections.
+- How long a phone holds on the robot before it turns, and whether the tag should cross-fade into the full-width Ask button. He has the frames and a local build to watch.
 - Whether the hologram's lettering moves to the page's type.
 
 ## The direction, as behaviour
@@ -198,24 +199,60 @@ A visitor does not see C1 or C2. Every fixed colour in the stylesheet is one of 
 - The Studio page is static, so it reads the switch when the site is built. Switching on needs a build with the switch set. A changed setting alone does nothing.
 - The evaluation script asks 25 questions: the 17 retrieval fixtures and 8 policy probes. 20 of them reach the model, and 5 are declined before it for want of a passage. The requests in the rehearsal averaged about 2,250 characters.
 - It was built for Nova Micro through the gateway, as briefed. `r2-answers-claude` replaces that.
-- Not yet done: the coordinator has not been through the answer view in a browser, the owner has not seen it, and the two older browser scripts have not run against this code. Screen-reader speech is unverified. The worker checked the accessibility tree only.
+- Not yet done when this was written: the coordinator had not been through the answer view in a browser, the owner had not seen it, and the two older browser scripts had not run against this code. Screen-reader speech is unverified. The worker checked the accessibility tree only.
+
+### The phone arrival joined, 30 November
+
+`r2-phone-arrival` finished at 9679139 and was merged as 0e02b51. Its report is beside this file.
+
+- On every device the robot's file is requested with the room, and the robot is drawn once behind the transparent canvas before the arrival's clock starts. The room waits at most 800 ms for it. A robot that is later than that, or that fails to load, leaves the plain arrival as it was and joins after the settle.
+- On a phone the opening view faces the robot, at yaw 17 and pitch -8. The room fades up over 900 ms with the view still, the tag becomes pressable, the view holds to 1,400 ms and then turns 30 degrees to the desk over 1,800 ms on a cubic ease-in-out. The page's recovery limit rose from 5,000 to 6,500 ms.
+- The worker's evidence: 90 browser navigations pass, 40 at 1440 by 900 and 50 at 390 by 844, five of every case, including a robot delayed by 3 s and one that fails to load. 280 Studio checks.
+- The coordinator recorded a first visit to the joined build (4b2126e, written answers off) at both sizes, one recording each, on the owner's machine with other work running. At 1440 by 900 the robot is in the first visible frame, the view settles 1,363 ms after that frame, the tag shows 43 ms after the settle, and the longest gap between frames is 39 ms. Before this lane that gap was 548 ms and the robot came 650 ms after the settle. At 390 by 844 the view opens on the robot, the tag shows at 901 ms, the turn runs from 1,450 to 3,135 ms and the view settles at 3,215 ms, with a longest gap of 34 ms.
+- Seen and not yet judged by the owner. The tag is on screen for about half a second before the phone's view starts to turn. The tag gives way to the full-width Ask button within one frame as the robot leaves the screen. The shade behind the opening words dims the tops of the wall lights during the phone's opening.
+- A physical phone is unmeasured.
+
+### The home page joined, 30 November
+
+`r2-home` finished at ac24c26 and was merged as 4b2126e, without conflict. Its report is beside this file.
+
+- The studio is `/`. `/studio` answers 307 to `/` and keeps the query string. The route moved to `app/(studio)/page.tsx`, and the written-answers switch followed it there in the merge. The old template home page and the eight files only it used are gone, with National Park and the `?type=` and `?sheet=` switches.
+- The sheet's button reads "Reading view" beside the screen and "Room view" on the screen. In the phone layout it is its icon alone, with the same name. The choice lasts for the visit, and a reload starts in the room.
+- The role line reads "Data scientist and AI engineer" from one value. A phone has a shade behind the opening words.
+- The worker's evidence, with written answers off: 274 Studio checks, 174 assistant tests, 17 of 17 retrieval fixtures, 15 of 15 pages, the lifecycle script 178 of 178 and the smoke script 38 of 46 with the eight known failures, three runs each.
+- The coordinator's run on the joined branch at 4b2126e: typecheck clean, 280 Studio checks, 209 assistant tests, 17 of 17 retrieval fixtures, and a production build of 15 pages with written answers off. Lint and the browser scripts were not run on the join. In a browser at 1440 by 900 and 390 by 844: `/` shows the studio with the new title, description and role line, only Besley and Hanken Grotesk load, `/studio` and `/studio?x=1` forward, and the button moves an open project between the two views at both sizes.
+- **Open, for `r2-join`.** On this lane's starting commit the unchanged lifecycle script stopped at its 48th check. The script enters a project by calling the page's router directly. The router scrolled toward the project's section of the document, the scroll lock held the room 959 px out of place, and Chrome suspended the canvas. The lane changed the script to ask the router not to scroll, and added a full navigation to a project link, which lands correctly. Nobody has yet shown whether a visitor can reach the displaced state through a link on the site or the back button.
+- The lane's browser checks left about 5.92 GiB of temporary Chrome profiles under `%TEMP%\portfolio-r2-home-85b9d860`, in `base-life-1`, `base-smoke-1` and `base-repeat-smoke-1`. The worker's automatic review blocked their bulk removal. The coordinator has not removed them and has told the owner.
+- Left as they are: the old theme helpers in `lib/utils.ts`, and stale paths in `.gitattributes`.
+
+### The answer view, seen in a browser, 30 November
+
+The coordinator built the branch at 0e02b51 with the switch on and went through the answer view at 1440 by 900 and 390 by 844. Every reply came from a stand-in server on the loopback address, and no model was called. The bundled stub's good reply is two passage openings joined by a blank line, with the citations reversed, so it does not look like a model's answer. The coordinator therefore also served two answers of its own wording, written from the four LexisNexis passages: one of 527 characters with three citations and one of 303 with one.
+
+- What works. A cited passage keeps its filled number on its card and an uncited one fades. Pressing a chip opens the passage with the quoted sentence marked. The declined and the unavailable states are calm, carry no red, and offer the owner's contact.
+- On a phone the answer is cut. The scrolling area is 304 px tall, and the question, the heading and the timing line take 159 px of it. Half of the 527-character answer shows, and none of its sources. The 303-character answer loses its last line and its source.
+- The heading "Found N matching sources" is the largest type in the panel, above the answer. The note under the answer and the line under the question box both say "Written by an AI model". The chips follow the reply's order.
+- With the second card opened at 1440 by 900 the reading card covers half the robot's head. That placement is older than this lane.
+- The corrections go into the `r2-join` brief: the answer leads, the count moves into the From row, one disclosure, a phone brings the answer's first line to the top, chips in number order, "no answer" in the declined state's small line, and an opened passage that keeps clear of the robot's head. With the switch off nothing changes. The coordinator tried the first four by hand in a browser at both sizes: the 303-character answer then shows whole with its source and the note at 390 by 844, and the 527-character answer shows whole with its sources just below the fold.
+- Not proposed now: tying each sentence to its passage. The reply contract has one answer string and a flat list of citations, so the view cannot say which passage a sentence came from. Changing that changes the policy, the validation and the evaluation.
+- The validation accepts an answer of up to 2,000 characters. The policy asks the model for under 600.
 
 ### Lanes after the decisions
 
 | Lane | Starts | Does |
 | --- | --- | --- |
 | `r2-answers` | 30 November, from 8bab24c. Finished at f490c83 and merged as 3aa7baa | Written answers for Ask in the Studio, built and tested with the feature off: the answer in the hologram, a stub server for local checks, and a live evaluation script that it did not run. It was briefed for Nova Micro before the owner changed the provider and finished as briefed. What a visitor sees does not depend on the provider. |
-| `r2-phone-arrival` | 30 November, from 8bab24c | The robot is ready before the room is shown, on every device. A phone opens on the robot and eases across to the desk. |
-| `r2-home` | 30 November, from the commit that adds this table | The studio at `/`, the button between the two sheets, National Park and the two URL switches removed, the role line, and the two older browser scripts brought along. It does not repair F1, C1 or C2. |
-| `r2-answers-claude` | 30 November, from the commit that records the join of `r2-answers` | Replaces the gateway call with the Claude API through Anthropic's SDK, and the stub, the live evaluation script and the switching-on notes with it. The allow-list holds Haiku 5.5, Sonnet 5.5 and Opus 5.5. Makes every Ask paint follow the `--holo-*` properties, which repairs C1 and C2. Uses ports 4333 and 4334, which `r2-answers` has released. |
-| `r2-join` | When every lane above has been merged | Repairs F1. Points the arrival script at `/`. Runs every check and every browser script on the joined branch. |
+| `r2-phone-arrival` | 30 November, from 8bab24c. Finished at 9679139 and merged as 0e02b51 | The robot is ready before the room is shown, on every device. A phone opens on the robot and eases across to the desk. |
+| `r2-home` | 30 November, from the commit that adds this table. Finished at ac24c26 and merged as 4b2126e | The studio at `/`, the button between the two sheets, National Park and the two URL switches removed, the role line, and the two older browser scripts brought along. It does not repair F1, C1 or C2. |
+| `r2-answers-claude` | 30 November, from the commit that records the join of `r2-answers` | Replaces the gateway call with the Claude API through Anthropic's SDK, and the stub, the live evaluation script and the switching-on notes with it. The allow-list holds Haiku 5.5, Sonnet 5.5 and Opus 5.5. Makes every Ask paint follow the `--holo-*` properties, which repairs C1 and C2. Uses ports 4333 and 4334, which `r2-answers` has released. It found that the two page entries turned the written wording on from the switch alone, and asked. The coordinator's answer: the pages and the server read one shared check of the switch, the model and the key, which is evaluated when the site is built. |
+| `r2-join` | When every lane above has been merged | Repairs F1. Points the arrival script at `/`. Sees that the shared check reached `app/(studio)/page.tsx`. Settles whether a visitor can reach the displaced room that `r2-home` reported. Makes the answer view's corrections unless the owner says to leave it. Runs every check and every browser script on the joined branch. |
 
 What each owns, so the branches merge:
 
 - `r2-answers`: `lib/assistant/**`, `app/api/assistant/**`, `components/assistant/**`, `components/studio/assistant/**`, the tests under `tests/assistant/` for those, `scripts/assistant-eval.cjs`, new scripts of its own, and `docs/assistant-*.md`. For this lane only, that lifts the earlier rule that nobody edits `assistant.module.css` or `StudioAssistantPanel.tsx`. It also passes one new prop, `generationEnabled`, from `app/studio/page.tsx` through `components/studio/StudioExperience.tsx` to the panel, and touches nothing else in those two files.
 - `r2-phone-arrival`: `components/studio/scene/**`, `components/studio/StudioScene.tsx`, `components/studio/RobotTag.tsx`, the arrival and tag rules in `app/studio/studio-room.module.css`, the arrival's part of `StudioExperience.tsx`, and `scripts/verify-studio-arrival-browser.mjs`.
 - `r2-home`: the rest of `app/**`, `components/studio/StudioShell.tsx`, `ProjectSheet.tsx`, `lib/studio-content.ts`, `next.config.mjs`, the sheet and type parts of `StudioExperience.tsx`, the old template's components, and the two older browser scripts with their helper.
-- `r2-answers-claude`: what `r2-answers` owned, and one added line in `package.json` with its entries in the lockfile. `r2-home` may remove packages that only the old template used, so the two may meet in the lockfile; `r2-join` regenerates it if they do.
+- `r2-answers-claude`: what `r2-answers` owned, and one added line in `package.json` with its entries in the lockfile. `r2-home` may remove packages that only the old template used, so the two may meet in the lockfile; `r2-join` regenerates it if they do. Since the coordinator's answer on 30 November it may also change the `generationEnabled` expression and its import in `app/studio/page.tsx` and `app/ask/page.tsx`, and nothing else in those two files. `r2-home` has since moved the first of them to `app/(studio)/page.tsx`.
 - `r2-join`: whatever the joined branch needs, once nothing else is running.
 
 `StudioExperience.tsx`, `tests/assistant/studio-experience.test.cjs` and `tests/assistant/studio-panel.test.cjs` are shared by the lanes that run together. Change only the lines your task needs there, do not reorder or reformat anything, and list the lines you touched in your report.

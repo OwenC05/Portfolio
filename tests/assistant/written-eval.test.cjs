@@ -115,6 +115,11 @@ test('stub flags select a fence or refusal and a question marker takes precedenc
   assert.equal(JSON.parse(ask('question', 'abstain').body.choices[0].message.content).abstain, true)
   assert.equal(ask('[stub:403]', 'good').status, 403)
   assert.equal(ask('[stub:500]', 'abstain').status, 500)
+  const short = [{ chunkId: 'tiny', text: 'Tiny.' }, { chunkId: 'more', text: 'Yes. The next sentence has enough evidence.' }]
+  const responseFor = (passages) => JSON.parse(stubResponse([{ role: 'user',
+    content: JSON.stringify({ question: 'question', passages }) }]).body.choices[0].message.content)
+  assert.deepEqual(responseFor(short).citations, [{ chunkId: 'more', quote: short[1].text }])
+  assert.equal(responseFor(short.slice(0, 1)).abstain, true)
 })
 
 test('evaluation distinguishes invalid model citations from validated fallback excerpts', async () => {

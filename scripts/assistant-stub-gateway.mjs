@@ -7,24 +7,26 @@ const MODES = ['good', 'abstain', 'fenced', 'invalid-json', 'bad-quote', '429', 
 const SLOW_MS = 15_000
 
 function excerpt(text) {
-  const sentence = text.match(/^.*?[.!?](?=\s|$)/s)?.[0] || text
+  const first = text.match(/^.*?[.!?](?=\s|$)/s)?.[0]
+  const sentence = first && first.trim().length >= 12 ? first : text
   const end = sentence.slice(0, 240)
   return (end.length < sentence.length ? end.slice(0, end.lastIndexOf(' ') > 12 ? end.lastIndexOf(' ') : end.length) : end).trim()
 }
 
 export function stubResponse(messages, defaultMode = 'good') {
-  const { question, passages } = JSON.parse(messages.find((message) => message.role === 'user').content)
+  const { question, passages: supplied } = JSON.parse(messages.find((message) => message.role === 'user').content)
   const mode = question.match(/\[stub:([\w-]+)\]/)?.[1] ?? defaultMode
   if (!MODES.includes(mode)) throw new Error('Unknown stub mode')
   if (['429', '402', '403', '500'].includes(mode))
     return { status: Number(mode), body: { error: { message: 'Local fixture status ' + mode } } }
 
   // Reverse the first pair so tests can distinguish citation order from retrieval rank.
+  const passages = supplied.filter(({ text }) => text.trim().length >= 12)
   const citations = passages.slice(0, 2).reverse().map(({ chunkId, text }) => ({ chunkId, quote: excerpt(text) }))
-  const reply = mode === 'abstain'
+  const reply = mode === 'abstain' || !citations.length
     ? { answer: 'The passages do not establish this.', abstain: true, citations: [] }
     : { answer: citations.map(({ quote }) => quote).join('\n\n'), abstain: false, citations }
-  if (mode === 'bad-quote') reply.citations[0].quote = 'This invented fixture quote is absent from the portfolio.'
+  if (mode === 'bad-quote' && citations.length) reply.citations[0].quote = 'This invented fixture quote is absent from the portfolio.'
   let content = JSON.stringify(reply)
   if (mode === 'fenced') content = '\x60\x60\x60json\n' + content + '\n\x60\x60\x60'
   if (mode === 'invalid-json') content = 'This fixture is not JSON.'

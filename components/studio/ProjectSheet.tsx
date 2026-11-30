@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react'
+import { useLayoutEffect, useRef, type CSSProperties, type MouseEvent } from 'react'
 import {
   projectAnchor,
   type ProjectFraming,
@@ -74,6 +74,37 @@ const ARROW_RIGHT = 'M5 12h13M12.5 6l6 6-6 6'
 const ARROW_LEFT = 'M19 12H6M11.5 6l-6 6 6 6'
 const CROSS = 'M6.5 6.5l11 11M17.5 6.5l-11 11'
 const OUT = 'M9 6h9v9M18 6L7 17'
+const EXPAND = 'M14 5h5v5M19 5l-6 6M10 19H5v-5M5 19l6-6'
+const CONTRACT = 'M19 5l-6 6m0-5v5h5M5 19l6-6m0 5v-5H6'
+const VIEW_NAME = { rail: 'Room view', screen: 'Reading view' }
+const FADE_OUT_MS = 120
+const FADE_IN_MS = 180
+
+function nearestHeading(scroller: HTMLElement | null) {
+  if (!scroller || scroller.scrollTop === 0) return null
+  const top = scroller.getBoundingClientRect().top
+  let nearest: HTMLElement | null = null
+  let distance = Infinity
+  for (const heading of Array.from(scroller.querySelectorAll<HTMLElement>('h2, h3'))) {
+    const offset = Math.abs(heading.getBoundingClientRect().top - top)
+    if (offset < distance) {
+      nearest = heading
+      distance = offset
+    }
+  }
+  return nearest
+}
+
+function restoreHeading(main: HTMLElement, heading: HTMLElement | null) {
+  // The rail scrolls as one column. A wide screen has a scroller in each pane.
+  for (const area of [main, ...Array.from(main.children)]) area.scrollTop = 0
+  if (!heading) return
+  let area = heading.parentElement
+  while (area && area !== main && getComputedStyle(area).overflowY !== 'auto') {
+    area = area.parentElement
+  }
+  if (area) area.scrollTop += heading.getBoundingClientRect().top - area.getBoundingClientRect().top
+}
 
 function Facts({ project, className }: { project: StudioProject; className: string }) {
   return (
@@ -90,17 +121,64 @@ function Facts({ project, className }: { project: StudioProject; className: stri
 
 export default function ProjectSheet({
   variant,
+  onChangeView,
+  reducedMotion,
   project,
   index,
   projects,
   onClose,
 }: {
   variant: ProjectFraming
+  onChangeView: (view: ProjectFraming) => void
+  reducedMotion: boolean
   project: StudioProject
   index: number
   projects: ReadonlyArray<StudioProject>
   onClose: () => void
 }) {
+  const mainRef = useRef<HTMLDivElement>(null)
+  const lastScroll = useRef<HTMLElement | null>(null)
+  const statusRef = useRef<HTMLSpanElement>(null)
+  const pending = useRef<{ view: ProjectFraming; heading: HTMLElement | null } | null>(null)
+  const fade = useRef<Animation | null>(null)
+  const nextView = variant === 'rail' ? 'screen' : 'rail'
+
+  useLayoutEffect(() => () => {
+    fade.current?.cancel()
+    fade.current = null
+  }, [])
+
+  useLayoutEffect(() => {
+    const change = pending.current
+    if (!change || change.view !== variant) return
+    pending.current = null
+    fade.current?.cancel()
+    const main = mainRef.current
+    if (main) {
+      restoreHeading(main, change.heading)
+      if (!reducedMotion) fade.current = main.animate([{ opacity: 0 }, { opacity: 1 }], FADE_IN_MS)
+    }
+    if (statusRef.current) statusRef.current.textContent = VIEW_NAME[variant]
+  }, [variant, reducedMotion])
+
+  function changeView(event: MouseEvent<HTMLButtonElement>) {
+    event.currentTarget.focus({ preventScroll: true })
+    if (pending.current) return
+    const main = mainRef.current
+    pending.current = { view: nextView, heading: nearestHeading(lastScroll.current || main) }
+    if (!main || reducedMotion) {
+      onChangeView(nextView)
+      return
+    }
+    const opacity = getComputedStyle(main).opacity
+    fade.current?.cancel()
+    const outgoing = main.animate([{ opacity }, { opacity: 0 }], { duration: FADE_OUT_MS, fill: 'forwards' })
+    fade.current = outgoing
+    outgoing.onfinish = () => {
+      if (fade.current === outgoing) onChangeView(nextView)
+    }
+  }
+
   const total = projects.length
   const previous = projects[(index + total - 1) % total]
   const next = projects[(index + 1) % total]
@@ -112,9 +190,13 @@ export default function ProjectSheet({
         <p className={c.where}>
           <span className={c.whereName}>Selected work</span>
           <span className={c.count}>
-            Project {index + 1} of {total}
+            <span className={c.countPrefix}>Project </span>{index + 1} of {total}
           </span>
         </p>
+        <button type="button" className={`${c.pagerLink} ${c.viewButton}`} aria-label={VIEW_NAME[nextView]} onClick={changeView}>
+          <Icon d={variant === 'rail' ? EXPAND : CONTRACT} />
+          <span className={c.viewLabel}>{VIEW_NAME[nextView]}</span>
+        </button>
         <nav className={c.pager} aria-label="Other projects">
           <a
             className={c.pagerLink}
@@ -135,13 +217,16 @@ export default function ProjectSheet({
             <Icon d={ARROW_RIGHT} />
           </a>
         </nav>
-        <button type="button" className={c.close} onClick={onClose}>
-          Close
+        <button type="button" className={c.close} aria-label="Close" onClick={onClose}>
+          <span className={c.closeLabel}>Close</span>
           <Icon d={CROSS} />
         </button>
       </div>
 
-      <div className={c.main}>
+      <span className={c.visuallyHidden} role="status" aria-live="polite" ref={statusRef} />
+      <div className={c.main} ref={mainRef} onScrollCapture={(event) => {
+        if (event.target instanceof HTMLElement) lastScroll.current = event.target
+      }}>
         <div className={c.lead}>
           <header className={c.head}>
             <h2

@@ -984,7 +984,6 @@ test('Shell keeps one controlled native dialog for projects, document fallback a
     dialogTitleId: 'project-title',
     projectsOpen: false,
     projectFraming: 'rail',
-    typePair: 'besley',
     arrivalStage: 'settled',
     checkingEnhancement: false,
     introDone: false,
@@ -1045,10 +1044,12 @@ test('Shell keeps one controlled native dialog for projects, document fallback a
     const view = Sheet({ variant, projects: studioProjects, index: 0, project: studioProjects[0], onClose: props.onRequestClose })
     const nodes = flatten(view)
     assert.equal(view.props['data-sheet'], variant)
-    const close = nodes.filter((n) => n.type === 'button')
-    assert.equal(close.length, 1)
-    assert.equal(close[0].props.children[0], 'Close')
-    close[0].props.onClick()
+    const buttons = nodes.filter((n) => n.type === 'button')
+    const name = variant === 'rail' ? 'Reading view' : 'Room view'
+    assert.deepEqual(buttons.map((n) => n.props['aria-label']), [name, 'Close'])
+    assert.equal(buttons[0].props.children[1].props.children, name)
+    assert.equal(buttons[1].props.children[0].props.children, 'Close')
+    buttons[1].props.onClick()
     assert.equal(nodes.filter((n) => n.type === 'dialog').length, 0)
   }
   assert.equal(closeCalls, 3)
@@ -1107,7 +1108,7 @@ test('Shell keeps one controlled native dialog for projects, document fallback a
 test('studio content keeps the room introduction and the three project diagrams', () => {
   const h = host()
   const { studioProfile, studioProjects } = h.read(path.join(root, 'lib/studio-content.ts'))
-  assert.equal(studioProfile.studioRole, 'Software engineering and applied AI')
+  assert.equal(studioProfile.role, 'Data scientist and AI engineer')
   assert.equal(studioProfile.studioLede, 'I build software around AI: retrieval, evaluation and workflows people can inspect.')
   assert.equal(studioProfile.studioInvitation, 'This is my studio. Open a screen to read a project, or ask the robot about my work.')
   const [comparison, draft, benchmark] = studioProjects.map((project) => project.diagram)
@@ -1115,6 +1116,32 @@ test('studio content keeps the room introduction and the three project diagrams'
   assert.equal(comparison.join.label, 'One scoring process')
   assert.equal(draft.base, 'Recorded stages, durable jobs, explicit job state')
   assert.equal(benchmark.lanes[0].steps[1].label, 'Versioned artifact')
+})
+
+test('the room, document header and About show the same role', () => {
+  const h = host()
+  const Shell = h.read(path.join(root, 'app/studio/StudioShell.tsx')).default
+  const Home = h.read(path.join(root, 'app/(studio)/page.tsx')).default
+  const nodes = (node) => !node || typeof node !== 'object' ? [] :
+    Array.isArray(node) ? node.flatMap(nodes) : [node, ...nodes(node.props.children)]
+  const role = 'Data scientist and AI engineer'
+  for (const enhanced of [true, false]) {
+    const header = nodes(Shell({ enhanced, sceneStatus: 'ready' })).find((n) => n.type.name === 'RoomHeader')
+    const line = nodes(header.type(header.props)).find((n) => n.props.className === 'role')
+    assert.equal(line.props.children, role, 'studio header role')
+  }
+  const about = nodes(Home()).find((n) => n.props.className === 'aboutRole')
+  assert.equal(about.props.children, role, 'About role')
+})
+
+test('portfolio pages link directly to the studio home', () => {
+  const app = path.join(root, 'app')
+  for (const name of fs.readdirSync(app, { recursive: true }).filter((file) => path.basename(file) === 'page.tsx')) {
+    const source = fs.readFileSync(path.join(app, name), 'utf8')
+    assert.doesNotMatch(source, /href\s*=\s*["']\/studio(?:["'#?])/, name + ' links to the retired address')
+  }
+  const catalog = fs.readFileSync(path.join(root, 'lib/knowledge/catalog.ts'), 'utf8')
+  assert.match(catalog, /label: 'Studio project overview', href: '\/'/, 'published project links to the home page')
 })
 
 test('the desktop rail width and the bottom sheet media rule agree with camera layout', () => {

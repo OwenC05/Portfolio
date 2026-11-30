@@ -41,7 +41,6 @@ type PanelTarget =
   | { kind: 'assistant' }
 type PanelState = PanelTarget & { epoch: number }
 const ASK_HEADING_ID = 'studio-ask-heading'
-const DEFAULT_SHEET: ProjectFraming = 'rail'
 const VISIT_KEY = 'studio-arrival-seen'
 // A renderer that never acknowledges settlement must still release the room controls.
 // At 15 fps the 28 capped steps and clock-start frame take about 1.93 s after readiness.
@@ -114,7 +113,7 @@ export default function StudioExperience({
   const [reducedMotion, setReducedMotion] = useState(true)
   const [viewCommand, setViewCommand] = useState<StudioViewCommand | null>(null)
   const [projectsOpen, setProjectsOpen] = useState(false)
-  const [sheet, setSheet] = useState<ProjectFraming>(DEFAULT_SHEET)
+  const [sheet, setSheet] = useState<ProjectFraming>('rail')
   const [introDone, setIntroDone] = useState(false)
   const [arrivalRequested, setArrivalRequested] = useState(false)
   const visitChecked = useRef(false)
@@ -198,8 +197,6 @@ export default function StudioExperience({
     const query = window.matchMedia?.('(prefers-reduced-motion: reduce)')
     if (!visitChecked.current) {
       visitChecked.current = true
-      const search = new URLSearchParams(window.location.search)
-      setSheet(search.get('sheet') === 'screen' ? 'screen' : DEFAULT_SHEET)
       setArrivalRequested(
         firstStudioVisit() && query?.matches === false &&
         !projectIdFromHash(window.location.hash) && panelIntent.current.kind === 'none'
@@ -634,6 +631,8 @@ export default function StudioExperience({
           <ProjectSheet
             key={project.id}
             variant={sheet}
+            onChangeView={setSheet}
+            reducedMotion={reducedMotion}
             project={project}
             index={projectIndex}
             projects={studioProjects}

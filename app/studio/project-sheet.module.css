@@ -105,6 +105,7 @@
 
 .sheet {
   --s-pad: clamp(1.25rem, 2.6vw, 2.5rem);
+  container: project-sheet / inline-size;
   flex: 1 1 auto;
   display: flex;
   flex-direction: column;
@@ -172,6 +173,58 @@
 
 .pagerLink span {
   display: none;
+}
+
+.viewButton {
+  flex: none;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@container project-sheet (min-width: 34rem) {
+  .viewButton .viewLabel {
+    display: inline;
+  }
+}
+
+@container project-sheet (max-width: 26rem) {
+  .countPrefix {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+@container project-sheet (max-width: 22rem) {
+  .bar .close {
+    justify-content: center;
+    min-width: 44px;
+    padding: 0;
+  }
+
+  .closeLabel {
+    display: none;
+  }
+}
+
+@media (max-width: 64rem), (max-aspect-ratio: 4/5) {
+  .viewButton .viewLabel {
+    display: none;
+  }
 }
 
 .close {

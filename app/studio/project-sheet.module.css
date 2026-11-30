@@ -1,10 +1,4 @@
-/*
- * SCRATCH PROTOTYPE (direction round 3): three directions for the project sheet.
- *   rail    Beside the screen: a reading rail, the room stays lit
- *   screen  On the screen: the monitor comes forward as a wide two-pane panel
- *   page    Case study page: a full page in the site's paper
- * One component (ProtoProjectSheet) and one set of content; only this file differs.
- */
+/* The two project framings share one dialog and its content. */
 
 /* ---------- The dialog itself, per direction ---------- */
 
@@ -89,35 +83,6 @@
   backdrop-filter: blur(3px);
 }
 
-.dialog.dialog[data-sheet='page'] {
-  --s-bg: #f2eadc;
-  --s-ink: #27231f;
-  --s-body: #3f382f;
-  --s-dim: #5d5245;
-  --s-line: #cdbfa8;
-  --s-line-strong: #8a7862;
-  --s-accent: #854819;
-  --s-box: #e9dfcd;
-  --f-ink: #ede1cb;
-  --f-dim: #acb6ac;
-  --f-stroke: #6e8e89;
-  --f-solid: #1c2937;
-  --f-key: #cda970;
-  --f-key-ink: #f0dab0;
-  --focus: #854819;
-  position: fixed;
-  inset: 0;
-  width: 100%;
-  max-width: none;
-  height: 100vh;
-  height: 100dvh;
-  max-height: none;
-  margin: 0;
-  border-radius: 0;
-  box-shadow: none;
-  color-scheme: light;
-}
-
 @starting-style {
   .dialog.dialog[data-sheet='rail'][open] {
     opacity: 0;
@@ -128,14 +93,9 @@
     opacity: 0;
     transform: scale(0.92);
   }
-
-  .dialog.dialog[data-sheet='page'][open] {
-    opacity: 0;
-    transform: translateY(1.5rem);
-  }
 }
 
-/* ---------- Frame shared by all three ---------- */
+/* ---------- Shared frame ---------- */
 
 .host {
   flex: 1 1 auto;
@@ -392,10 +352,6 @@
 
 .sheet.sheet.sheet .nextUp:hover {
   color: var(--s-accent);
-}
-
-.toc {
-  display: none;
 }
 
 /* ---------- The flow figure ---------- */
@@ -743,185 +699,6 @@
   border-top: 0;
 }
 
-/* ---------- Case study page ---------- */
-
-.sheet[data-sheet='page'] {
-  --s-pad: clamp(1.25rem, 5vw, 4.5rem);
-}
-
-.sheet[data-sheet='page'] .bar {
-  padding-inline: var(--s-pad);
-  background: var(--s-box);
-}
-
-.sheet[data-sheet='page'] .close {
-  order: -1;
-  margin: 0 auto 0 -0.4rem;
-  padding: 0 1rem 0 0.8rem;
-  background: var(--s-bg);
-}
-
-.sheet[data-sheet='page'] .where {
-  margin-right: 0.5rem;
-}
-
-.sheet[data-sheet='page'] .pagerLink span {
-  display: inline;
-}
-
-.sheet[data-sheet='page'] .main {
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
-.sheet[data-sheet='page'] .lead {
-  display: grid;
-  grid-template-columns: minmax(0, 7fr) minmax(0, 4fr);
-  column-gap: clamp(2rem, 6vw, 6rem);
-  row-gap: clamp(2.25rem, 4vw, 3.5rem);
-  max-width: 78rem;
-  margin-inline: auto;
-  padding: clamp(2.5rem, 6vw, 5rem) var(--s-pad) 0;
-}
-
-.sheet[data-sheet='page'] .title {
-  max-width: 17ch;
-  font-size: clamp(2.4rem, 1.3rem + 3.6vw, 4.4rem);
-  line-height: 1.03;
-  letter-spacing: -0.025em;
-}
-
-.sheet[data-sheet='page'] .kind {
-  margin-top: 1.4rem;
-  font-size: 1rem;
-}
-
-.sheet[data-sheet='page'] .summary {
-  max-width: 44ch;
-  margin-top: 0.7rem;
-  color: var(--s-body);
-  font-size: clamp(1.15rem, 1rem + 0.5vw, 1.4rem);
-  line-height: 1.5;
-}
-
-.sheet[data-sheet='page'] .out {
-  color: var(--s-bg);
-  background: var(--s-ink);
-  border-color: var(--s-ink);
-}
-
-.sheet.sheet.sheet[data-sheet='page'] .out:hover {
-  color: var(--s-bg);
-  background: var(--s-accent);
-  border-color: var(--s-accent);
-}
-
-.sheet[data-sheet='page'] .factsLead {
-  align-self: end;
-  border-bottom: 1px solid var(--s-line);
-}
-
-.sheet[data-sheet='page'] .fact dt {
-  color: var(--s-accent);
-}
-
-.sheet[data-sheet='page'] .flow {
-  grid-column: 1 / -1;
-}
-
-/* The figure is the picture from the screen: the monitor's slate inside its frame. */
-.sheet[data-sheet='page'] .flowBoard {
-  padding: clamp(1.1rem, 3vw, 2.25rem);
-  border: 3px solid #a98c5c;
-  border-radius: 0.55rem;
-  background: linear-gradient(180deg, #223142 0%, #18222e 100%);
-}
-
-.sheet[data-sheet='page'] .base {
-  color: var(--f-dim);
-}
-
-.sheet[data-sheet='page'] .body {
-  display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(0, 7fr) minmax(0, 1.5fr);
-  column-gap: clamp(2rem, 6vw, 6rem);
-  max-width: 78rem;
-  margin-inline: auto;
-  padding: clamp(2.5rem, 5vw, 4rem) var(--s-pad) 5rem;
-}
-
-.sheet[data-sheet='page'] .factsBody {
-  display: none;
-}
-
-.sheet[data-sheet='page'] .toc {
-  position: sticky;
-  top: 2rem;
-  display: block;
-  align-self: start;
-}
-
-.tocLabel {
-  margin-bottom: 0.6rem;
-  color: var(--s-accent);
-  font-size: 0.9rem;
-  font-weight: 700;
-}
-
-.toc ol {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  border-top: 1px solid var(--s-line);
-}
-
-.toc li {
-  border-bottom: 1px solid var(--s-line);
-}
-
-.toc button {
-  display: block;
-  width: 100%;
-  min-height: 44px;
-  padding: 0.6rem 0;
-  border: 0;
-  color: var(--s-ink);
-  background: transparent;
-  font-size: 0.95rem;
-  font-weight: 600;
-  line-height: 1.35;
-  text-align: left;
-  cursor: pointer;
-}
-
-.sheet.sheet.sheet .toc button:hover {
-  color: var(--s-accent);
-}
-
-.sheet[data-sheet='page'] .section + .section {
-  margin-top: 2.5rem;
-  padding-top: 2.5rem;
-  border-top: 1px solid var(--s-line);
-}
-
-.sheet[data-sheet='page'] .section h3 {
-  margin-bottom: 0.8rem;
-  font-family: var(--p-display, Georgia, serif);
-  font-size: 1.55rem;
-  font-weight: 500;
-  line-height: 1.2;
-  letter-spacing: -0.01em;
-}
-
-.sheet[data-sheet='page'] .section p {
-  font-size: 1.1rem;
-  line-height: 1.75;
-}
-
-.sheet[data-sheet='page'] .nextTitle {
-  font-size: clamp(1.6rem, 1.2rem + 1.4vw, 2.3rem);
-}
-
 /* ---------- Narrower windows ---------- */
 
 @media (max-width: 63.99rem) {
@@ -950,15 +727,6 @@
   .sheet[data-sheet='screen'] .factsBody {
     display: none;
   }
-
-  .sheet[data-sheet='page'] .lead,
-  .sheet[data-sheet='page'] .body {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .sheet[data-sheet='page'] .toc {
-    display: none;
-  }
 }
 
 @media (max-width: 47.99rem) {
@@ -984,7 +752,6 @@
     font-size: 0.86rem;
   }
 
-  .sheet[data-sheet='page'] .pagerLink span,
   .sheet[data-sheet='screen'] .whereName {
     display: none;
   }
@@ -1023,42 +790,4 @@
   .dialog.dialog[open] {
     transition: none;
   }
-}
-
-/* ---------- The prototype's own switcher: not part of any direction ---------- */
-
-.switcher {
-  flex: none;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.3rem;
-  padding: 0.3rem 0.6rem;
-  border-bottom: 1px dashed rgba(200, 205, 214, 0.45);
-  color: #c8cdd6;
-  background: #0c0d10;
-  font:
-    600 0.74rem/1 system-ui,
-    sans-serif;
-}
-
-.switcherLabel {
-  margin-right: 0.35rem;
-  opacity: 0.8;
-}
-
-.switcher button {
-  min-height: 28px;
-  padding: 0 0.6rem;
-  border: 1px solid rgba(200, 205, 214, 0.32);
-  border-radius: 4px;
-  color: inherit;
-  background: transparent;
-  font: inherit;
-  cursor: pointer;
-}
-
-.switcher button[aria-pressed='true'] {
-  color: #0c0d10;
-  background: #c8cdd6;
 }

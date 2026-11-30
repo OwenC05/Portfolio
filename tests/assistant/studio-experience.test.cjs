@@ -40,6 +40,8 @@ function mount(t, options = {}) {
     props,
     showCalls = 0,
     closeCalls = 0
+  let rendering = false
+  let reducedMotion = options.reducedMotion ?? false
   const same = (a, b) =>
     a && b && a.length === b.length && a.every((v, i) => Object.is(v, b[i]))
   const schedule = (fn, deps, kind) => {
@@ -251,6 +253,7 @@ function mount(t, options = {}) {
       return url.pathname
     },
     get search() {
+      options.onSearchRead?.(rendering || commits.length === 0)
       return url.search
     },
     get hash() {
@@ -294,6 +297,9 @@ function mount(t, options = {}) {
     emit('hashchange')
   }
   const windowPort = {
+    get sessionStorage() {
+      return options.storage
+    },
     location,
     history,
     scrollX: 4,
@@ -312,7 +318,7 @@ function mount(t, options = {}) {
     },
     matchMedia() {
       return {
-        matches: false,
+        get matches() { return reducedMotion },
         addEventListener: (_, fn) => mediaListeners.add(fn),
         removeEventListener: (_, fn) => mediaListeners.delete(fn),
       }
@@ -415,6 +421,8 @@ function mount(t, options = {}) {
       project: props.selectedProjectId,
       panelOpen: props.scene.props.children.props.assistant?.panelOpen,
       interactionEnabled: props.scene.props.children.props.interactionEnabled,
+      sheet: props.projectFraming,
+      type: props.typePair,
     })
   }
   function flush() {
@@ -423,11 +431,13 @@ function mount(t, options = {}) {
       dirty = false
       updates.splice(0).forEach((fn) => fn())
       cursor = 0
+      rendering = true
       props = Experience({
         evidence: 'SSR EVIDENCE',
         children: 'SSR CHILDREN',
       }).props
       bind()
+      rendering = false
       effects('layout')
       effects('passive')
     }
@@ -472,6 +482,15 @@ function mount(t, options = {}) {
     scrollLog,
     commits,
     historyCalls,
+    sheetNodes() {
+      const view = props.projectContent
+      return flatten(view.type(view.props))
+    },
+    changeMotion(reduced) {
+      reducedMotion = reduced
+      mediaListeners.forEach((fn) => fn())
+      flush()
+    },
     get showCalls() {
       return showCalls
     },
@@ -571,6 +590,177 @@ async function receive(m, count = 4) {
   assert.equal(m.panel.snapshot.run.hits.length, count)
   return request
 }
+
+test('sheet and type use the working defaults on first paint and read only their supported switches after commit', (t) => {
+  let beforeCommit
+  const reads = []
+  const get = URLSearchParams.prototype.get
+  t.mock.method(URLSearchParams.prototype, 'get', function (key) {
+    if (key === 'sheet' || key === 'type') reads.push([key, beforeCommit])
+    return get.call(this, key)
+  })
+  for (const [search, sheet, type] of [
+    ['', 'rail', 'besley'],
+    ['?sheet=rail', 'rail', 'besley'],
+    ['?sheet=screen&type=park', 'screen', 'park'],
+    ['?sheet=page&type=current&intro=done&stage=2', 'rail', 'besley'],
+  ]) {
+    reads.length = 0
+    const m = mount(t, { url: 'https://portfolio.test/studio' + search, onSearchRead: (early) => { beforeCommit = early } })
+    assert.deepEqual([m.commits[0].sheet, m.commits[0].type], ['rail', 'besley'])
+    assert.deepEqual([m.props.projectFraming, m.props.typePair], [sheet, type])
+    assert.deepEqual(reads, [['sheet', false], ['type', false]])
+    assert.equal(m.props.introDone, false)
+    assert.equal(m.props.arrivalStage, 'loading')
+    assert.equal(m.scene.projectFraming, null)
+    m.scene.onSelectProject('copilot')
+    m.flush()
+    assert.equal(m.scene.projectFraming, sheet)
+    assert.equal(m.props.projectContent.props.variant, sheet)
+    m.props.projectContent.props.onClose()
+    m.flush()
+    assert.equal(m.scene.projectFraming, null)
+    m.unmount()
+  }
+})
+
+test('arrival follows readiness and settlement, survives effect replay and runs once per session', (t) => {
+  const values = new Map()
+  const storage = { getItem: (key) => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) }
+  const m = mount(t, { storage })
+  m.replayEffects()
+  assert.equal(m.scene.arrival, true)
+  assert.equal(m.props.robotTag.props.interactive, false)
+  assert.equal(m.props.arrivalStage, 'loading')
+  m.scene.onStatusChange('ready')
+  m.flush()
+  assert.equal(m.props.arrivalStage, 'arriving')
+  assert.equal(m.props.robotTag.props.interactive, false)
+  m.scene.onArrivalSettled()
+  m.flush()
+  assert.equal(m.props.arrivalStage, 'settled')
+  assert.equal(m.props.robotTag.props.interactive, true)
+  assert.equal(m.scene.arrival, false)
+  m.unmount()
+  const again = mount(t, { storage })
+  assert.equal(again.scene.arrival, false)
+  again.scene.onStatusChange('ready')
+  again.flush()
+  assert.equal(again.props.arrivalStage, 'settled')
+})
+
+test('arrival recovers from unavailable storage and a missing settlement callback', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  for (const storage of [
+    undefined,
+    { getItem() { throw Error('storage blocked') } },
+    { getItem: () => null, setItem() { throw Error('storage full') } },
+  ]) {
+    const m = mount(t, { storage })
+    assert.equal(m.scene.arrival, true)
+    t.mock.timers.tick(10000)
+    m.flush()
+    assert.equal(m.props.arrivalStage, 'loading')
+    m.scene.onStatusChange('ready')
+    m.flush()
+    assert.equal(m.props.arrivalStage, 'arriving')
+    t.mock.timers.tick(3000)
+    m.flush()
+    assert.equal(m.props.arrivalStage, 'settled')
+    m.unmount()
+  }
+})
+
+test('a deep link, Ask opened before readiness, or reduced motion skips the arrival', (t) => {
+  for (const kind of ['project', 'ask', 'reduced', 'change preference']) {
+    const m = mount(t, {
+      url: 'https://portfolio.test/studio' + (kind === 'project' ? '#project-copilot' : ''),
+      reducedMotion: kind === 'reduced',
+    })
+    if (kind === 'ask') m.open()
+    if (kind === 'change preference') {
+      m.scene.onStatusChange('ready')
+      m.flush()
+      assert.equal(m.props.arrivalStage, 'arriving')
+      m.changeMotion(true)
+    }
+    assert.equal(m.scene.arrival, false)
+    m.scene.onStatusChange('ready')
+    m.flush()
+    assert.equal(m.props.arrivalStage, 'settled')
+    m.props.onRequestClose()
+    m.changeMotion(false)
+    assert.equal(m.scene.arrival, false)
+    m.unmount()
+  }
+})
+
+test('the first press, look control, keyboard look, project or Ask retires the invitation', (t) => {
+  for (const action of [
+    (m) => m.props.onScenePointerDown(),
+    (m) => m.props.onViewCommand('reset'),
+    (m) => m.props.onLookKeyDown({ key: 'ArrowLeft', preventDefault() {} }),
+    (m) => m.scene.onSelectProject('dissertation'),
+    (m) => m.props.robotTag.props.onOpen(),
+  ]) {
+    const m = mount(t)
+    m.scene.onStatusChange('ready')
+    m.scene.onArrivalSettled()
+    m.flush()
+    assert.equal(m.props.introDone, false)
+    action(m)
+    m.flush()
+    assert.equal(m.props.introDone, true)
+    m.props.onRequestClose()
+    m.flush()
+    assert.equal(m.props.introDone, true)
+    m.unmount()
+  }
+})
+
+test('sheet links page both ways in one dialog and Back, Escape and Close return to its outside opener', (t) => {
+  for (const direction of ['rail', 'screen']) {
+    for (const close of ['Back', 'Escape', 'Close']) {
+      const m = mount(t, { url: `https://portfolio.test/studio?sheet=${direction}#about`, nativeFocusRestore: true })
+      const open = m.click('#project-dissertation', { id: 'outside-opener' })
+      assert.equal(open.defaultPrevented, true)
+      m.flush()
+      const dialog = m.dialog
+      for (const [id, control, destination] of [
+        ['dissertation', 'Previous', 'typeforge'],
+        ['typeforge', 'Next', 'dissertation'],
+        ['dissertation', 'Next', 'copilot'],
+      ]) {
+        assert.equal(m.scene.projectFraming, direction)
+        assert.equal(m.document.activeElement.id, `panel-project-${id}-heading`)
+        const link = m.sheetNodes().find((n) => n.props['aria-label']?.startsWith(control + ' project:'))
+        assert.equal(link.props.href, `#project-${destination}`)
+        assert.equal(m.click(link.props.href).defaultPrevented, true)
+        m.flush()
+        assert.equal(m.window.location.hash, link.props.href)
+        assert.equal(m.document.activeElement.id, `panel-project-${destination}-heading`)
+        assert.equal(m.dialog, dialog)
+        assert.equal(m.showCalls, 1)
+      }
+      assert.deepEqual(m.historyCalls.map(([action]) => action), ['push', 'replace', 'replace', 'replace'])
+      if (close === 'Back') m.window.history.back()
+      if (close === 'Close') m.sheetNodes().find((n) => n.type === 'button').props.onClick()
+      if (close === 'Escape') {
+        let prevented = false
+        m.props.onDialogCancel({ preventDefault() { prevented = true } })
+        assert.equal(prevented, true)
+      }
+      m.flush()
+      m.flushHistory()
+      assert.equal(m.dialog.open, false)
+      assert.equal(m.closeCalls, 1)
+      assert.equal(m.scene.projectFraming, null)
+      assert.equal(m.window.location.hash, '#about')
+      assert.equal(m.document.activeElement, open.target)
+      m.unmount()
+    }
+  }
+})
 
 test('G4: one actual request owner supplies the identical current snapshot to HTML and scene', async (t) => {
   const m = mount(t)

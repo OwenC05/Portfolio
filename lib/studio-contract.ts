@@ -53,6 +53,18 @@ export interface StudioProject {
   title: string;
   eyebrow: string;
   summary: string;
+  /** One lane per path. Steps sharing a slot align across paths. */
+  diagram?: {
+    title: string;
+    slots: number;
+    lanes: ReadonlyArray<{
+      name?: string;
+      steps: ReadonlyArray<{ at: number; label: string; note?: string; key?: boolean }>;
+    }>;
+    join?: { label: string; note: string };
+    base?: string;
+    caption: string;
+  };
   sections: ReadonlyArray<{ heading: string; paragraphs: ReadonlyArray<string> }>;
   facts: ReadonlyArray<{ label: string; value: string }>;
   links: ReadonlyArray<{ label: string; href: string }>;

@@ -57,7 +57,7 @@ function host() {
       if (!same(slots[i]?.deps, deps))
         effects.push(() => {
           slots[i] = { deps }
-          fn()
+          return fn()
         })
     },
   }
@@ -954,7 +954,7 @@ test('independent: measured zero timing and clean missing-done warning are retai
   assert.equal(m.ui.focused, null)
 })
 
-test('independent: Shell keeps one controlled native dialog; the project sheet is unchanged and Ask brings its own windows', () => {
+test('Shell keeps one controlled native dialog for projects, document fallback and Ask', () => {
   const h = host()
   const Shell = h.read(path.join(root, 'app/studio/StudioShell.tsx')).default
   const Entry = h.read(
@@ -983,6 +983,11 @@ test('independent: Shell keeps one controlled native dialog; the project sheet i
     projectsToggleRef: { current: null },
     dialogTitleId: 'project-title',
     projectsOpen: false,
+    projectFraming: 'rail',
+    typePair: 'besley',
+    arrivalStage: 'settled',
+    checkingEnhancement: false,
+    introDone: false,
     onNavigate() {},
     onViewCommand() {},
     onRequestClose() {
@@ -1010,7 +1015,10 @@ test('independent: Shell keeps one controlled native dialog; the project sheet i
         nodes.find((n) => n.props.ref === props.panelScrollRef).props.children,
         'PROJECT'
       )
-      assert.equal(nodes.filter((n) => n.props.className === 'panelBar').length, 1)
+      assert.equal(nodes.filter((n) => n.props.className === 'panelBar').length, enhanced ? 0 : 1)
+      assert.equal(dialogs[0].props['data-sheet'], enhanced ? 'rail' : undefined)
+      assert.equal(nodes.find((n) => n.props.ref === props.panelScrollRef).props.className,
+        enhanced ? 'host' : 'panelScroll')
       assert.equal(nodes.filter((n) => n.props.className === 'ask').length, 0)
       assert.equal(nodes[0].props['data-assistant-open'], undefined)
       assert.deepEqual(
@@ -1029,9 +1037,21 @@ test('independent: Shell keeps one controlled native dialog; the project sheet i
       )
     }
   }
-  const projectNodes = flatten(Shell(props))
-  projectNodes.find((n) => n.props.className === 'panelClose').props.onClick()
-  assert.equal(closeCalls, 1)
+  const fallback = flatten(Shell({ ...props, sceneStatus: 'unavailable' }))
+  assert.equal(fallback.find((n) => n.type === 'dialog').props['data-sheet'], undefined)
+  fallback.find((n) => n.props.className === 'panelClose').props.onClick()
+  const Sheet = h.read(path.join(root, 'components/studio/ProjectSheet.tsx')).default
+  for (const variant of ['rail', 'screen']) {
+    const view = Sheet({ variant, projects: studioProjects, index: 0, project: studioProjects[0], onClose: props.onRequestClose })
+    const nodes = flatten(view)
+    assert.equal(view.props['data-sheet'], variant)
+    const close = nodes.filter((n) => n.type === 'button')
+    assert.equal(close.length, 1)
+    assert.equal(close[0].props.children[0], 'Close')
+    close[0].props.onClick()
+    assert.equal(nodes.filter((n) => n.type === 'dialog').length, 0)
+  }
+  assert.equal(closeCalls, 3)
   const entry = Entry({
     onOpen() {
       openCalls++
@@ -1071,6 +1091,91 @@ test('independent: Shell keeps one controlled native dialog; the project sheet i
     nodes.find((n) => n.props.ref === viewportRef).props.className,
     'sceneViewport'
   )
+  for (const [enhanced, sceneStatus, message] of [
+    [false, 'loading', 'A still view of the studio. Every project is written out below.'],
+    [true, 'loading', 'Setting up the studio. Projects are ready to open.'],
+    [true, 'unavailable', 'The 3D studio could not start here. Reload the page to try again. Every project still opens in full from the project list.'],
+  ]) {
+    const nodes = flatten(Shell({ ...props, enhanced, sceneStatus }))
+    const status = nodes.filter((n) => n.props.role === 'status')
+    assert.equal(status.length, 1)
+    assert.equal(status[0].props.children, message)
+    assert.equal(nodes.find((n) => n.props.children === 'EVIDENCE').props.hidden, enhanced)
+  }
+})
+
+test('studio content keeps the room introduction and the three project diagrams', () => {
+  const h = host()
+  const { studioProfile, studioProjects } = h.read(path.join(root, 'lib/studio-content.ts'))
+  assert.equal(studioProfile.studioRole, 'Software engineering and applied AI')
+  assert.equal(studioProfile.studioLede, 'I build software around AI: retrieval, evaluation and workflows people can inspect.')
+  assert.equal(studioProfile.studioInvitation, 'This is my studio. Open a screen to read a project, or ask the robot about my work.')
+  const [comparison, draft, benchmark] = studioProjects.map((project) => project.diagram)
+  assert.deepEqual(comparison.lanes.map((lane) => lane.steps.map((step) => step.at)), [[1, 4, 5], [1, 2, 3, 4, 5]])
+  assert.equal(comparison.join.label, 'One scoring process')
+  assert.equal(draft.base, 'Recorded stages, durable jobs, explicit job state')
+  assert.equal(benchmark.lanes[0].steps[1].label, 'Versioned artifact')
+})
+
+test('the desktop rail width and the bottom sheet media rule agree with camera layout', () => {
+  const { SHEET_STACK_QUERY, SHEET_RAIL_MAX_REM, SHEET_RAIL_SHARE } =
+    host().read(path.join(root, 'lib/studio-layout.ts'))
+  const css = require('postcss').parse(fs.readFileSync(path.join(root, 'app/studio/project-sheet.module.css'), 'utf8'))
+  const widths = []
+  css.walkRules(".dialog.dialog[data-sheet='rail']", (rule) => {
+    rule.walkDecls('width', (decl) => widths.push([rule.parent.params ?? null, decl.value]))
+  })
+  assert.deepEqual(widths, [
+    [null, `min(${SHEET_RAIL_MAX_REM}rem, ${SHEET_RAIL_SHARE * 100}vw)`],
+    [SHEET_STACK_QUERY, 'min(100%, 46rem)'],
+  ])
+})
+
+test('robot tag follows live anchors, opens Ask and withdraws its phone marker on unmount', () => {
+  const h = host()
+  const Tag = h.read(path.join(root, 'components/studio/RobotTag.tsx')).default
+  const anchors = h.read(path.join(root, 'lib/studio-anchors.ts')).createAnchorChannel()
+  const attributes = new Set()
+  global.document = { getElementById(id) {
+    assert.equal(id, 'studio')
+    return {
+      toggleAttribute(name, on) { if (on) attributes.add(name); else attributes.delete(name) },
+      removeAttribute(name) { attributes.delete(name) },
+    }
+  } }
+  const el = { hidden: true, dataset: {}, style: {}, offsetWidth: 230, offsetHeight: 44 }
+  let opened = 0
+  const props = { anchors, buttonRef: { current: el }, onOpen: () => opened++, onHoverChange() {} }
+  const hidden = Tag({ ...props, interactive: false })
+  assert.equal(hidden.props.tabIndex, -1)
+  assert.equal(hidden.props.inert, true)
+  assert.equal(hidden.props.hidden, true)
+  const unsubscribe = h.effects.shift()()
+  assert.equal(el.hidden, true)
+  const position = { visible: true, head: { x: 100, y: 100 }, tray: { x: 100, y: 200 }, hostWidth: 800 }
+  anchors.publish(position)
+  assert.equal(el.hidden, false)
+  assert.equal(attributes.has('data-robot-in-view'), true)
+  assert.deepEqual([el.dataset.side, el.style.transform], ['right', 'translate3d(162.0px, 74.0px, 0)'])
+  anchors.publish({ ...position, hostWidth: 320 })
+  assert.deepEqual([el.dataset.side, el.style.transform], ['below', 'translate3d(17.2px, 197.0px, 0)'])
+  anchors.publish(null)
+  assert.equal(el.hidden, true)
+  assert.equal(attributes.size, 0)
+  h.reset()
+  const visible = Tag({ ...props, interactive: true })
+  assert.equal(visible.type, 'button')
+  assert.equal(visible.props.inert, false)
+  assert.equal(visible.props.tabIndex, undefined)
+  assert.equal(visible.props['aria-haspopup'], 'dialog')
+  assert.ok(visible.props.children.includes('Ask me about Owen’s work'))
+  anchors.publish(position)
+  visible.props.onClick()
+  assert.equal(opened, 1)
+  unsubscribe()
+  assert.equal(attributes.size, 0)
+  anchors.publish({ ...position, hostWidth: 320 })
+  assert.deepEqual([attributes.size, el.dataset.side, h.effects.length], [0, 'right', 0])
 })
 
 // G3 repair regressions on the card faces: invoke actual rendered handlers.

@@ -1,14 +1,8 @@
-/*
- * SCRATCH PROTOTYPE (direction round 2): the room's chrome without plates.
- * Text sits on the room's own darkness; the one warm control belongs to the robot.
- *   ?type=besley|park     type direction
- *   ?intro=done           the state after the visitor's first move
- *   ?stage=1|2            arrival stills (title card, room fading up)
- */
+/* The room’s text and controls sit directly on the dark wall. */
 
 .root.root {
-  --p-display: 'Besley', Georgia, 'Times New Roman', serif;
-  --p-ui: 'Hanken Grotesk', system-ui, 'Segoe UI', Arial, sans-serif;
+  --p-display: var(--font-besley), Georgia, 'Times New Roman', serif;
+  --p-ui: var(--font-hanken), system-ui, 'Segoe UI', Arial, sans-serif;
   --p-name-weight: 500;
   --p-name-track: -0.012em;
   --p-cream: #f6ecd9;
@@ -23,16 +17,10 @@
 }
 
 .root.root[data-type='park'] {
-  --p-display: 'National Park', system-ui, sans-serif;
-  --p-ui: 'National Park', system-ui, sans-serif;
+  --p-display: var(--font-park), system-ui, sans-serif;
+  --p-ui: var(--font-park), system-ui, sans-serif;
   --p-name-weight: 600;
   --p-name-track: -0.005em;
-}
-
-.root.root[data-type='current'] {
-  --p-display: Georgia, 'Times New Roman', serif;
-  --p-ui: Arial, Helvetica, sans-serif;
-  --p-name-weight: 400;
 }
 
 /* ---------- Top: who this is, and where the rest of the page goes ---------- */
@@ -239,8 +227,7 @@
 }
 
 .tag:hover,
-.tag:focus-visible,
-.tag[data-hot='true'] {
+.tag:focus-visible {
   border-color: #ffdcae;
   color: #2a1a08;
   background: var(--p-lamp);
@@ -250,16 +237,15 @@
 }
 
 .tag:hover .tagDot,
-.tag:focus-visible .tagDot,
-.tag[data-hot='true'] .tagDot {
+.tag:focus-visible .tagDot {
   background: #2a1a08;
   box-shadow: none;
 }
 
 .root[data-assistant-open='true'] .tag,
 .root[data-selected-project] .tag,
-.root[data-stage='1'] .tag,
-.root[data-stage='2'] .tag {
+.root[data-arrival='loading'] .tag,
+.root[data-arrival='arriving'] .tag {
   opacity: 0;
   pointer-events: none;
 }
@@ -290,15 +276,15 @@
 
 .root[data-assistant-open='true'] .top,
 .root[data-assistant-open='true'] .bottom,
-.root[data-stage='1'] .bottom {
+.root[data-arrival='loading'] .bottom[data-projects-open='false']:not(:focus-within) {
   opacity: 0;
 }
 
-.root[data-stage='1'] .sceneFade {
+.root[data-arrival='loading'] .sceneFade {
   opacity: 0 !important;
 }
 
-.root[data-stage='2'] .sceneFade {
+.root[data-arrival='arriving'] .sceneFade {
   opacity: 0.55 !important;
 }
 
@@ -374,7 +360,7 @@
 }
 
 .root[data-intro='done'] .hint[data-kind='ready'],
-.root[data-stage='2'] .hint {
+.root[data-arrival='arriving'] .hint {
   opacity: 0;
 }
 
@@ -619,7 +605,7 @@
   }
 }
 
-/* ---------- Project sheets (direction round 3) ---------- */
+/* ---------- Project sheets ---------- */
 
 /*
  * Beside the screen: the room stays lit next to the reading rail and the chosen monitor is the

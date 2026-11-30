@@ -1,8 +1,6 @@
 'use client'
 
 import {
-  useEffect,
-  useState,
   type KeyboardEventHandler,
   type MouseEventHandler,
   type PointerEventHandler,
@@ -13,17 +11,14 @@ import {
 import { studioProfile, studioProjects } from '@/lib/studio-content'
 import {
   projectAnchor,
+  type ProjectFraming,
   type ProjectId,
   type SceneStatus,
   type StudioViewAction,
 } from '@/lib/studio-contract'
 import styles from './studio.module.css'
-import p from './proto.module.css'
-import ps from './proto-sheet.module.css'
-import {
-  SheetSwitcher,
-  type SheetVariant,
-} from '@/components/studio/ProtoProjectSheet'
+import room from './studio-room.module.css'
+import sheet from './project-sheet.module.css'
 
 export interface StudioShellProps {
   enhanced: boolean
@@ -67,12 +62,12 @@ export interface StudioShellProps {
    * undefined until its open action exists; no entry is rendered without it.
    */
   assistantEntry?: ReactNode
-  /** Scratch prototype: the robot's own invitation, pinned to it. */
   robotTag?: ReactNode
-  /** Scratch prototype: which project sheet direction the dialog shows. */
-  sheetVariant?: SheetVariant
-  sheetSwitcher?: boolean
-  onSheetVariant?: (variant: SheetVariant) => void
+  projectFraming: ProjectFraming
+  typePair: 'besley' | 'park'
+  arrivalStage: 'loading' | 'arriving' | 'settled'
+  introDone: boolean
+  checkingEnhancement: boolean
 }
 
 export type StudioDialogVariant = 'project' | 'assistant'
@@ -92,10 +87,8 @@ const LOOK_DIRECTIONS: ReadonlyArray<{
   { action: 'right', label: 'Look right', turn: 0 },
 ]
 
-function roomMessage(state: RoomState): string {
+function roomMessage(state: Exclude<RoomState, 'ready'>): string {
   switch (state) {
-    case 'ready':
-      return 'Drag to look · Select a screen'
     case 'loading':
       return 'Setting up the studio. Projects are ready to open.'
     case 'unavailable':
@@ -116,6 +109,40 @@ function ArrowIcon({ turn }: { turn: number }) {
     >
       <path d="M5 12h13M12.5 6l6 6-6 6" />
     </svg>
+  )
+}
+
+function RoomHeader({
+  documentView = false,
+  headingId = 'studio-title',
+}: {
+  documentView?: boolean
+  headingId?: string
+}) {
+  return (
+    <header className={documentView ? styles.topbar : room.top}>
+      <div className={documentView ? styles.identity : room.title}>
+        <h1 id={headingId} className={documentView ? styles.name : room.name}>
+          {studioProfile.name}
+        </h1>
+        <p className={documentView ? styles.role : room.role}>
+          {documentView ? studioProfile.role : studioProfile.studioRole}
+        </p>
+        {!documentView && (
+          <>
+            <p className={room.lede}>{studioProfile.studioLede}</p>
+            <p className={room.invite}>
+              <span>{studioProfile.studioInvitation}</span>
+            </p>
+          </>
+        )}
+      </div>
+      <nav className={documentView ? styles.sectionNav : room.nav} aria-label="Studio sections">
+        <a href="#work">Work</a>
+        <a href="#about">About</a>
+        <a href="#contact">Contact</a>
+      </nav>
+    </header>
   )
 }
 
@@ -148,38 +175,49 @@ export default function StudioShell({
   assistantOpen = false,
   sceneViewportRef,
   robotTag,
-  sheetVariant = 'current',
-  sheetSwitcher = false,
-  onSheetVariant,
+  projectFraming,
+  typePair,
+  arrivalStage,
+  introDone,
+  checkingEnhancement,
 }: StudioShellProps) {
-  const protoSheet = dialogVariant === 'project' && sheetVariant !== 'current'
   const roomState: RoomState = enhanced ? sceneStatus : 'still'
+  const documentView = !enhanced || sceneStatus === 'unavailable'
+  const chrome = documentView ? styles : room
+  const readingSheet = !documentView && dialogVariant === 'project'
   const lookDisabled = !enhanced || selectedProjectId !== null
-  // Scratch prototype state: the intro steps back after the visitor's first move.
-  const [introDone, setIntroDone] = useState(false)
-  const [flags, setFlags] = useState<{ type: string; stage?: string }>({ type: 'besley' })
-  useEffect(() => {
-    const q = new URLSearchParams(window.location.search)
-    setFlags({ type: q.get('type') ?? 'besley', stage: q.get('stage') ?? undefined })
-    if (q.get('intro') === 'done') setIntroDone(true)
-  }, [])
-  useEffect(() => {
-    if (selectedProjectId !== null || assistantOpen) setIntroDone(true)
-  }, [selectedProjectId, assistantOpen])
-  const moved = () => {
-    if (!flags.stage) setIntroDone(true)
-  }
+  const status = (
+    <p
+      className={documentView ? styles.status : room.hint}
+      role="status"
+      aria-live="polite"
+      data-kind={roomState}
+    >
+      {roomState === 'ready' ? (
+        <>
+          <svg className={styles.icon} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M8 8l-4 4 4 4M16 8l4 4-4 4M4 12h16" />
+          </svg>
+          <span className={room.pointerText}>Drag to look around</span>
+          <span className={room.touchText}>Swipe to look around</span>
+        </>
+      ) : (
+        roomMessage(roomState)
+      )}
+    </p>
+  )
 
   return (
     <div
-      className={`${styles.studioPage} ${p.root}`}
-      data-type={flags.type}
-      data-stage={flags.stage}
+      className={documentView ? styles.studioPage : `${styles.studioPage} ${room.root}`}
+      data-document={documentView || undefined}
+      data-type={typePair}
+      data-arrival={documentView ? undefined : arrivalStage}
       data-intro={introDone ? 'done' : 'open'}
       data-enhanced={enhanced}
       data-selected-project={selectedProjectId ?? undefined}
       data-assistant-open={assistantOpen ? 'true' : undefined}
-      data-sheet={sheetVariant}
+      data-sheet={documentView ? undefined : projectFraming}
       onClick={onNavigate}
     >
       <a className={styles.skipLink} href="#work">
@@ -194,54 +232,35 @@ export default function StudioShell({
           aria-labelledby="studio-title"
           data-room-state={roomState}
         >
-          <link
-            rel="stylesheet"
-            precedence="default"
-            href="https://fonts.googleapis.com/css2?family=Besley:ital,wght@0,400..900;1,400..900&family=Hanken+Grotesk:wght@300..800&family=National+Park:wght@200..800&display=block"
-          />
-          <header className={p.top}>
-            <div className={p.title}>
-              <h1 id="studio-title" className={p.name}>
-                {studioProfile.name}
-              </h1>
-              <p className={p.role}>Software engineering and applied AI</p>
-              <p className={p.lede}>
-                I build software around AI: retrieval, evaluation and workflows
-                people can inspect.
-              </p>
-              <p className={p.invite}>
-                <span>
-                  This is my studio. Open a screen to read a project, or ask the
-                  robot about my work.
-                </span>
-              </p>
+          {checkingEnhancement && (
+            <div className={`${styles.firstPaint} ${room.root}`}>
+              <RoomHeader headingId="studio-arrival-title" />
             </div>
-            <nav className={p.nav} aria-label="Studio sections">
-              <a href="#work">Work</a>
-              <a href="#about">About</a>
-              <a href="#contact">Contact</a>
-            </nav>
-          </header>
+          )}
+          <RoomHeader documentView={documentView} />
 
           <div
             ref={sceneViewportRef}
             className={styles.sceneViewport}
             data-scene-status={sceneStatus}
-            onPointerDown={(event) => {
-              moved()
-              onScenePointerDown(event)
-            }}
+            onPointerDown={onScenePointerDown}
           >
-            <div className={`${styles.sceneLayer} ${p.sceneFade}`}>{scene}</div>
+            <div className={`${styles.sceneLayer} ${room.sceneFade}`}>
+              {checkingEnhancement ? null : scene}
+            </div>
           </div>
 
-          {robotTag}
+          {!documentView && robotTag}
 
-          <div className={p.bottom} data-projects-open={projectsOpen}>
+          <div
+            className={documentView ? styles.dock : room.bottom}
+            data-projects-open={projectsOpen}
+          >
+            {documentView && status}
             <button
               ref={projectsToggleRef}
               type="button"
-              className={p.projectsToggle}
+              className={chrome.projectsToggle}
               aria-expanded={projectsOpen}
               aria-controls="studio-projects"
               onClick={onToggleProjects}
@@ -259,63 +278,48 @@ export default function StudioShell({
 
             <nav
               id="studio-projects"
-              className={p.projects}
+              className={chrome.projects}
               tabIndex={-1}
               aria-label="Selected projects"
               onFocus={onFocusProjects}
               onKeyDown={onProjectsKeyDown}
             >
-              <p className={p.projectsLabel} aria-hidden="true">
-                Projects
+              <p className={chrome.projectsLabel} aria-hidden="true">
+                {documentView ? PROJECT_LABEL : 'Projects'}
               </p>
-              <ol className={p.projectList}>
-                {studioProjects.map((project) => (
+              <ol className={chrome.projectList}>
+                {studioProjects.map((project, index) => (
                   <li key={project.id}>
                     <a
                       id={`studio-shortcut-${project.id}`}
-                      className={p.projectLink}
+                      className={chrome.projectLink}
                       href={projectAnchor(project.id)}
                       aria-current={
                         selectedProjectId === project.id ? 'true' : undefined
                       }
                     >
-                      {project.title}
+                      {documentView ? (
+                        <>
+                          <span className={styles.projectNumber} aria-hidden="true">
+                            {String(index + 1).padStart(2, '0')}
+                          </span>
+                          <span className={styles.projectLinkLabel}>{project.title}</span>
+                        </>
+                      ) : project.title}
                     </a>
                   </li>
                 ))}
               </ol>
             </nav>
 
-            <p
-              className={p.hint}
-              role="status"
-              aria-live="polite"
-              data-kind={roomState}
-            >
-              {roomState === 'ready' ? (
-                <>
-                  <svg
-                    className={styles.icon}
-                    viewBox="0 0 24 24"
-                    aria-hidden="true"
-                    focusable="false"
-                  >
-                    <path d="M8 8l-4 4 4 4M16 8l4 4-4 4M4 12h16" />
-                  </svg>
-                  <span className={p.pointerText}>Drag to look around</span>
-                  <span className={p.touchText}>Swipe to look around</span>
-                </>
-              ) : (
-                roomMessage(roomState)
-              )}
-            </p>
+            {!documentView && status}
 
             {assistantEntry ? (
-              <div className={p.ask}>{assistantEntry}</div>
+              <div className={chrome.ask}>{assistantEntry}</div>
             ) : null}
 
             <div
-              className={p.look}
+              className={chrome.look}
               role="group"
               aria-label="Look around the studio"
               onKeyDown={onLookKeyDown}
@@ -324,21 +328,18 @@ export default function StudioShell({
                 <button
                   key={direction.action}
                   type="button"
-                  className={p.lookButton}
+                  className={chrome.lookButton}
                   aria-label={direction.label}
                   title={direction.label}
                   disabled={lookDisabled}
-                  onClick={() => {
-                    moved()
-                    onViewCommand(direction.action)
-                  }}
+                  onClick={() => onViewCommand(direction.action)}
                 >
                   <ArrowIcon turn={direction.turn} />
                 </button>
               ))}
               <button
                 type="button"
-                className={`${p.lookButton} ${p.lookReset}`}
+                className={`${chrome.lookButton} ${chrome.lookReset}`}
                 aria-label="Reset view"
                 title="Reset view"
                 disabled={lookDisabled}
@@ -352,6 +353,9 @@ export default function StudioShell({
                 >
                   <path d="M5.5 12a6.5 6.5 0 1 0 2.2-4.9M5 4.5v3.2h3.2" />
                 </svg>
+                {documentView && (
+                  <span className={styles.lookResetText} aria-hidden="true">Reset</span>
+                )}
               </button>
             </div>
           </div>
@@ -366,8 +370,8 @@ export default function StudioShell({
 
       <dialog
         ref={dialogRef}
-        className={protoSheet ? `${styles.panel} ${ps.dialog}` : styles.panel}
-        data-sheet={protoSheet ? sheetVariant : undefined}
+        className={readingSheet ? `${styles.panel} ${sheet.dialog}` : styles.panel}
+        data-sheet={readingSheet ? projectFraming : undefined}
         data-panel-variant={dialogVariant}
         aria-labelledby={dialogTitleId}
         onCancel={onDialogCancel}
@@ -377,32 +381,31 @@ export default function StudioShell({
           assistantContent
         ) : (
           <>
-            {sheetSwitcher && onSheetVariant ? (
-              <SheetSwitcher variant={sheetVariant} onChange={onSheetVariant} />
-            ) : null}
-            <div className={styles.panelBar} hidden={protoSheet}>
-              <p className={styles.panelLabel} aria-hidden="true">
-                {PROJECT_LABEL}
-              </p>
-              <button
-                type="button"
-                className={styles.panelClose}
-                onClick={onRequestClose}
-              >
-                Close
-                <svg
-                  className={styles.icon}
-                  viewBox="0 0 24 24"
-                  aria-hidden="true"
-                  focusable="false"
+            {documentView && (
+              <div className={styles.panelBar}>
+                <p className={styles.panelLabel} aria-hidden="true">
+                  {PROJECT_LABEL}
+                </p>
+                <button
+                  type="button"
+                  className={styles.panelClose}
+                  onClick={onRequestClose}
                 >
-                  <path d="M6.5 6.5l11 11M17.5 6.5l-11 11" />
-                </svg>
-              </button>
-            </div>
+                  Close
+                  <svg
+                    className={styles.icon}
+                    viewBox="0 0 24 24"
+                    aria-hidden="true"
+                    focusable="false"
+                  >
+                    <path d="M6.5 6.5l11 11M17.5 6.5l-11 11" />
+                  </svg>
+                </button>
+              </div>
+            )}
             <div
               ref={panelScrollRef}
-              className={protoSheet ? ps.host : styles.panelScroll}
+              className={readingSheet ? sheet.host : styles.panelScroll}
             >
               {projectContent}
             </div>

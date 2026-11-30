@@ -13,7 +13,7 @@ import {
   type ReactEventHandler,
   type ReactNode,
 } from 'react'
-import StudioShell from '@/app/studio/StudioShell'
+import StudioShell, { type StudioShellProps } from '@/app/studio/StudioShell'
 import { useAssistantRun } from '@/components/assistant/useAssistantRun'
 import { createPanelNavigation } from '@/app/studio/panel-navigation'
 import { lockPanelScroll } from '@/app/studio/panel-scroll'
@@ -22,6 +22,7 @@ import { studioProjects } from '@/lib/studio-content'
 import {
   projectAnchor,
   projectIdFromHash,
+  type ProjectFraming,
   type ProjectId,
   type SceneStatus,
   type StudioSceneProps,
@@ -30,11 +31,8 @@ import {
 } from '@/lib/studio-contract'
 import ProjectEvidence from './ProjectEvidence'
 import AssistantEntry from './assistant/AssistantEntry'
-import ProtoRobotTag from './ProtoRobotTag'
-import ProtoProjectSheet, {
-  isSheetVariant,
-  type SheetVariant,
-} from './ProtoProjectSheet'
+import RobotTag from './RobotTag'
+import ProjectSheet from './ProjectSheet'
 import StudioAssistantPanel from './assistant/StudioAssistantPanel'
 
 type PanelTarget =
@@ -43,6 +41,21 @@ type PanelTarget =
   | { kind: 'assistant' }
 type PanelState = PanelTarget & { epoch: number }
 const ASK_HEADING_ID = 'studio-ask-heading'
+const DEFAULT_SHEET: ProjectFraming = 'rail'
+const DEFAULT_TYPE: StudioShellProps['typePair'] = 'besley'
+const VISIT_KEY = 'studio-arrival-seen'
+// A renderer that never acknowledges settlement must still release the room controls.
+const ARRIVAL_TIMEOUT_MS = 3000
+
+function firstStudioVisit() {
+  try {
+    if (window.sessionStorage.getItem(VISIT_KEY) !== null) return false
+    window.sessionStorage.setItem(VISIT_KEY, '1')
+    return true
+  } catch {
+    return true
+  }
+}
 
 const StudioScene = dynamic<StudioSceneProps>(() => import('./StudioScene'), {
   ssr: false,
@@ -84,7 +97,8 @@ export default function StudioExperience({
   evidence: ReactNode
   children: ReactNode
 }) {
-  const [enhanced, setEnhanced] = useState(false)
+  const [enhancement, setEnhanced] = useState<boolean | null>(null)
+  const enhanced = enhancement === true
   const [panel, setPanel] = useState<PanelState>({ kind: 'none', epoch: 0 })
   // Updated by event intent before React commits, so project activation wins
   // even when an Ask action is queued in the same batch.
@@ -99,25 +113,23 @@ export default function StudioExperience({
   const [reducedMotion, setReducedMotion] = useState(true)
   const [viewCommand, setViewCommand] = useState<StudioViewCommand | null>(null)
   const [projectsOpen, setProjectsOpen] = useState(false)
-  // SCRATCH PROTOTYPE: which project sheet direction opens (?sheet=rail|screen|page|current).
-  const [sheet, setSheet] = useState<SheetVariant>('current')
-  const [sheetSwitcher, setSheetSwitcher] = useState(false)
-  useEffect(() => {
-    const query = new URLSearchParams(window.location.search)
-    const asked = query.get('sheet')
-    setSheet(isSheetVariant(asked) ? asked : 'rail')
-    setSheetSwitcher(query.get('switcher') !== '0')
-  }, [])
-  useEffect(() => {
-    // The scene frames the selected monitor for the direction in use (scene/controller.ts).
-    ;(window as unknown as { __protoSheet?: string }).__protoSheet = sheet
-    window.dispatchEvent(new Event('proto-sheet'))
-  }, [sheet])
+  const [sheet, setSheet] = useState<ProjectFraming>(DEFAULT_SHEET)
+  const [typePair, setTypePair] = useState<StudioShellProps['typePair']>(DEFAULT_TYPE)
+  const [introDone, setIntroDone] = useState(false)
+  const [arrivalRequested, setArrivalRequested] = useState(false)
+  const visitChecked = useRef(false)
+  const arrival =
+    enhanced && arrivalRequested && !reducedMotion &&
+    panel.kind === 'none' && sceneStatus !== 'unavailable'
+  const arrivalStage = sceneStatus === 'loading' ? 'loading' : arrival ? 'arriving' : 'settled'
+  const settleArrival = useCallback(() => setArrivalRequested(false), [])
   // One channel for the mount: the scene publishes the robot's screen anchors
   // and Ask's glass windows follow them.
   const [anchorChannel] = useState(createAnchorChannel)
   const dialogRef = useRef<HTMLDialogElement>(null)
   const askEntryRef = useRef<HTMLButtonElement>(null)
+  const robotTagRef = useRef<HTMLButtonElement>(null)
+  const askInvoker = useRef<HTMLButtonElement | null>(null)
   const askInputRef = useRef<HTMLTextAreaElement>(null)
   const sceneViewportRef = useRef<HTMLDivElement>(null)
   const projectsToggleRef = useRef<HTMLButtonElement>(null)
@@ -128,6 +140,7 @@ export default function StudioExperience({
   const returnTarget = useRef<HTMLElement | null>(null)
   const returnProject = useRef<ProjectId | null>(null)
   const focusedPanel = useRef<PanelState | null>(null)
+  const focusedHeading = useRef<HTMLElement | null>(null)
   const returnFocusOnClose = useRef(true)
   const expectedCloseEvents = useRef<number[]>([])
   const fallbackProject = useRef<ProjectId | null>(null)
@@ -147,6 +160,10 @@ export default function StudioExperience({
         return
       // Invalidate the request and its source markers before replacing content.
       if (current.kind === 'assistant') actions.close()
+      if (target.kind !== 'none') {
+        setIntroDone(true)
+        setArrivalRequested(false)
+      }
       const next: PanelState = { ...target, epoch: current.epoch + 1 }
       panelIntent.current = next
       returnFocusOnClose.current = restoreFocus
@@ -177,10 +194,23 @@ export default function StudioExperience({
     }
   }, [enhanced])
 
-  useEffect(() => {
-    if (typeof window.matchMedia !== 'function') return
-    const query = window.matchMedia('(prefers-reduced-motion: reduce)')
-    const update = () => setReducedMotion(query.matches)
+  useCommitEffect(() => {
+    const query = window.matchMedia?.('(prefers-reduced-motion: reduce)')
+    if (!visitChecked.current) {
+      visitChecked.current = true
+      const search = new URLSearchParams(window.location.search)
+      setSheet(search.get('sheet') === 'screen' ? 'screen' : DEFAULT_SHEET)
+      setTypePair(search.get('type') === 'park' ? 'park' : DEFAULT_TYPE)
+      setArrivalRequested(
+        firstStudioVisit() && query?.matches === false &&
+        !projectIdFromHash(window.location.hash) && panelIntent.current.kind === 'none'
+      )
+    }
+    if (!query) return
+    const update = () => {
+      setReducedMotion(query.matches)
+      if (query.matches) settleArrival()
+    }
     update()
     if (typeof query.addEventListener === 'function') {
       query.addEventListener('change', update)
@@ -188,7 +218,13 @@ export default function StudioExperience({
     }
     query.addListener(update)
     return () => query.removeListener(update)
-  }, [])
+  }, [settleArrival])
+
+  useEffect(() => {
+    if (arrivalStage !== 'arriving') return
+    const timeout = setTimeout(settleArrival, ARRIVAL_TIMEOUT_MS)
+    return () => clearTimeout(timeout)
+  }, [arrivalStage, settleArrival])
 
   useCommitEffect(() => {
     const dialog = dialogRef.current
@@ -196,8 +232,10 @@ export default function StudioExperience({
       !dialog ||
       typeof dialog.showModal !== 'function' ||
       typeof dialog.close !== 'function'
-    )
+    ) {
+      setEnhanced(false)
       return
+    }
     // This object intentionally lasts only for this mount, including StrictMode
     // effect replays. A fresh page never trusts history's serialized ownership.
     navigation.current ??= createPanelNavigation(
@@ -208,8 +246,10 @@ export default function StudioExperience({
       if (enhancementFailed.current) return
       const id = navigation.current!.read()
       if (id) {
-        returnProject.current = id
-        returnTarget.current = document.getElementById(`studio-shortcut-${id}`)
+        if (panelIntent.current.kind !== 'project') {
+          returnProject.current = id
+          returnTarget.current = document.getElementById(`studio-shortcut-${id}`)
+        }
       } else {
         // Unlock during the history event, before native restoration. React's
         // later commit must not overwrite a different section's saved position
@@ -297,14 +337,14 @@ export default function StudioExperience({
         if (panel.kind === 'assistant') window.location.assign('/ask')
         return
       }
-      if (focusedPanel.current?.epoch !== panel.epoch) {
-        const target =
-          panel.kind === 'assistant'
-            ? askInputRef.current
-            : document.getElementById(`panel-project-${panel.id}-heading`)
+      const target = panel.kind === 'assistant'
+        ? askInputRef.current
+        : document.getElementById(`panel-project-${panel.id}-heading`)
+      if (focusedPanel.current?.epoch !== panel.epoch || target !== focusedHeading.current) {
         if (panelScrollRef.current) panelScrollRef.current.scrollTop = 0
         target?.focus({ preventScroll: true })
         focusedPanel.current = panel
+        focusedHeading.current = target
       }
       return
     }
@@ -313,6 +353,7 @@ export default function StudioExperience({
     releaseScroll.current?.()
     releaseScroll.current = null
     focusedPanel.current = null
+    focusedHeading.current = null
     if (fallbackProject.current) {
       const heading = document.getElementById(
         `project-${fallbackProject.current}-heading`
@@ -322,12 +363,15 @@ export default function StudioExperience({
       heading?.scrollIntoView({ block: 'start', behavior: 'instant' })
     } else if (previous && returnFocusOnClose.current) {
       if (previous.kind === 'assistant') {
-        askEntryRef.current?.focus({ preventScroll: true })
+        const target = [askInvoker.current, robotTagRef.current, askEntryRef.current]
+          .find((el) => el?.isConnected && !el.hidden && el.offsetParent !== null)
+        const entry = target ?? document.getElementById('studio')
+        entry?.focus({ preventScroll: true })
       } else {
         restoreFocus()
       }
     }
-  }, [enhanced, panel, restoreFocus, changePanel, closeNativeDialog])
+  }, [enhanced, panel, sceneStatus, restoreFocus, changePanel, closeNativeDialog])
 
   useCommitEffect(() => {
     return () => {
@@ -347,9 +391,13 @@ export default function StudioExperience({
           ?.focus({ preventScroll: true })
         return
       }
-      returnTarget.current =
-        invoker ?? document.getElementById(`studio-shortcut-${id}`)
-      returnProject.current = id
+      // Paging replaces the article inside the same dialog. Keep its outside opener.
+      if (panelIntent.current.kind !== 'project') {
+        returnTarget.current = invoker && !dialogRef.current?.contains(invoker)
+          ? invoker
+          : document.getElementById(`studio-shortcut-${id}`)
+        returnProject.current = id
+      }
       navigation.current!.open(id)
       changePanel({ kind: 'project', id })
     },
@@ -362,7 +410,7 @@ export default function StudioExperience({
     changePanel({ kind: 'none' })
   }, [enhanced, changePanel])
 
-  const openAssistant = useCallback(() => {
+  const openAssistant = useCallback((invoker = robotTagRef.current) => {
     if (!enhanced) {
       window.location.assign('/ask')
       return
@@ -373,6 +421,7 @@ export default function StudioExperience({
       projectIdFromHash(window.location.hash)
     )
       return
+    askInvoker.current = invoker
     setProjectsOpen(false)
     changePanel({ kind: 'assistant' })
   }, [enhanced, changePanel])
@@ -449,6 +498,7 @@ export default function StudioExperience({
   }
   const onViewCommand = (action: StudioViewAction) => {
     if (enhanced && panelIntent.current.kind === 'none') {
+      setIntroDone(true)
       setViewCommand({ action, sequence: ++sequence.current })
     }
   }
@@ -490,7 +540,11 @@ export default function StudioExperience({
     event.stopPropagation()
     collapseProjects()
   }
-  const markUnavailable = useCallback(() => setSceneStatus('unavailable'), [])
+  const updateSceneStatus = useCallback((status: SceneStatus) => {
+    setSceneStatus(status)
+    if (status === 'unavailable') settleArrival()
+  }, [settleArrival])
+  const markUnavailable = useCallback(() => updateSceneStatus('unavailable'), [updateSceneStatus])
   const projectIndex = studioProjects.findIndex(
     (project) => project.id === selectedProjectId
   )
@@ -509,9 +563,12 @@ export default function StudioExperience({
         <SceneErrorBoundary onUnavailable={markUnavailable}>
           <StudioScene
             selectedProjectId={selectedProjectId}
+            projectFraming={selectedProjectId && sceneStatus !== 'unavailable' ? sheet : null}
+            arrival={arrival}
+            onArrivalSettled={settleArrival}
             reducedMotion={reducedMotion}
             onSelectProject={selectProject}
-            onStatusChange={setSceneStatus}
+            onStatusChange={updateSceneStatus}
             viewCommand={viewCommand}
             interactionEnabled={panel.kind === 'none'}
             assistant={
@@ -535,19 +592,23 @@ export default function StudioExperience({
       dialogVariant={assistantVariant ? 'assistant' : 'project'}
       assistantOpen={askOpen}
       sceneViewportRef={sceneViewportRef}
-      sheetVariant={sheet}
-      sheetSwitcher={sheetSwitcher}
-      onSheetVariant={setSheet}
+      projectFraming={sheet}
+      typePair={typePair}
+      arrivalStage={arrivalStage}
+      checkingEnhancement={enhancement === null}
+      introDone={introDone}
       assistantEntry={
         enhanced ? (
-          <AssistantEntry onOpen={openAssistant} buttonRef={askEntryRef} />
+          <AssistantEntry onOpen={() => openAssistant(askEntryRef.current)} buttonRef={askEntryRef} />
         ) : undefined
       }
       robotTag={
-        enhanced ? (
-          <ProtoRobotTag
+        enhanced && sceneStatus !== 'unavailable' ? (
+          <RobotTag
+            buttonRef={robotTagRef}
+            interactive={arrivalStage === 'settled' && panel.kind === 'none'}
             anchors={anchorChannel}
-            onOpen={openAssistant}
+            onOpen={() => openAssistant()}
             onHoverChange={setRobotHovered}
           />
         ) : undefined
@@ -570,14 +631,14 @@ export default function StudioExperience({
         ) : null
       }
       projectContent={
-        enhanced && project && sheet !== 'current' ? (
-          <ProtoProjectSheet
+        enhanced && project && sceneStatus !== 'unavailable' ? (
+          <ProjectSheet
+            key={project.id}
             variant={sheet}
             project={project}
             index={projectIndex}
             projects={studioProjects}
             onClose={closePanel}
-            reducedMotion={reducedMotion}
           />
         ) : enhanced && project ? (
           <ProjectEvidence
@@ -609,7 +670,10 @@ export default function StudioExperience({
       }}
       onFocusProjects={() => setProjectsOpen(true)}
       onProjectsKeyDown={onProjectsKeyDown}
-      onScenePointerDown={collapseProjects}
+      onScenePointerDown={() => {
+        setIntroDone(true)
+        collapseProjects()
+      }}
       onLookKeyDown={onLookKeyDown}
     >
       {children}

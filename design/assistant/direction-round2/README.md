@@ -1,6 +1,6 @@
 # Studio direction, round 2
 
-29 November 2026. Branch `feature/studio-round2`, cut from `feature/portfolio-assistant` at 6f11d6e. This file records what the owner decided, what is still open, and how the engineering is split. Every lane reads it before starting. The four lanes were joined on 30 November; what the join found is at the end.
+29 November 2026, updated 30 November. Branch `feature/studio-round2`, cut from `feature/portfolio-assistant` at 6f11d6e. This file records what the owner decided, what is still open, and how the engineering is split. Every lane reads it before starting. The four lanes were joined on 30 November. What the join found, what he decided that evening and the lanes that follow are at the end.
 
 ## What the owner decided
 
@@ -13,17 +13,26 @@ All on 29 November 2026, in conversation with the coordinator. Quotes are his wo
 - He asked for all non-design work to be built by Codex workers in parallel, while the look is still discussed with the coordinator.
 - Later the same day: now "that everything is warm, when talking to the assistant, we should have the same warm glow for all of that". The Ask hologram, its threads, its cards and the chat therefore move from cyan to the warm glow. The coordinator designed that palette and applied it at the join; no lane changed a colour for it.
 
+## Decided on 30 November 2026
+
+The owner read the board for the joined build and answered its six choices: "the recommendation for the following are good: 1,2,3,5,6. 4. should say data scientist and ai engineer". The recommendations were the coordinator's. In the board's order:
+
+1. **The two sheets.** "Beside the screen" opens first. A button in the sheet brings the project forward onto the screen for long reading, and takes it back. The `?sheet=` switch goes.
+2. **Type.** Besley with Hanken Grotesk. National Park and the `?type=` switch go.
+3. **Home page.** The studio becomes `/` and the older template retires.
+4. **Words.** The role line reads "Data scientist and AI engineer". He did not comment on the sentence "This is my studio. Open a screen to read a project, or ask the robot about my work.", so it stays as the coordinator's draft.
+5. **A phone opens on the robot** and eases across to the desk.
+6. **Ask writes answers.** Amazon Nova Micro through the Vercel AI Gateway, with a hard cap of $5 a month set at the gateway. The code is built and tested with the feature off. Nothing is switched on and no model is called until he has set up the gateway's billing and said go.
+
 ## Still open
 
-These are the owner's choices. Build so that each is one small change, and do not settle any of them in code.
+These are the owner's choices. Keep each one a small change, and do not settle any of them in code.
 
-- How the two sheets live together. Until he chooses, "Beside the screen" (`rail`) is the default and "On the screen" (`screen`) is selectable.
+- The amounts: motion sizes, glow strength, dim levels, and the arrival's timing on a desktop and on a phone. He has seen the arrival only as stills. Keep them as named constants.
 - The warm palette for Ask. He asked for it and has seen it as frames; the values are the coordinator's, and they are in the code since the join. Also how the robot's glow behaves while Ask is open.
-- The type pair. Besley with Hanken Grotesk is the working default; National Park for everything is the alternative he has seen.
-- Whether `/studio` becomes the home page.
-- How a phone opens. His board proposes that a phone opens on the robot and then eases across to the desk. The Arrival paragraph below never said so, and no lane built it: the build treats a phone like a desktop and rests on the desk with the robot out of shot. The coordinator's suggestion is to open on the robot once the arrival plays at all. Nothing is built for it until he chooses.
-- The words. The lede sentence is his, from About. The role line "Software engineering and applied AI" and the sentence "This is my studio. Open a screen to read a project, or ask the robot about my work." are the coordinator's drafts.
-- The amounts: motion sizes, glow strength, arrival timing, dim levels. The values in the code are the ones he saw, except the arrival move, which he has seen only as stills. Keep them as named constants.
+- The second sentence of the opening words, quoted above.
+- How a written answer looks in the hologram, and the words around it. The coordinator's first design is in the `r2-answers` brief. He has not seen it.
+- Whether the hologram's lettering moves to the page's type.
 
 ## The direction, as behaviour
 
@@ -35,11 +44,11 @@ These are the owner's choices. Build so that each is one small change, and do no
 
 **Glow.** A soft warm halo behind the robot and a warm edge on its outline. It breathes once a beat, brightest as the head reaches the top, and rises when the visitor points at the robot or its tag. It holds still under reduced motion. It lives on the robot's own render layer so the cached room is not redrawn.
 
-**Arrival.** No splash screen and no Enter button. At once: the name, one sentence and the section links, as plain HTML that reads before the room exists and when it cannot start. Then the room fades up while the view eases in from the left. Settled: the view rests on the desk, the robot turns to the visitor and its tag appears. It plays once per visit; coming back from a project or from Ask goes straight to the settled view. With reduced motion the room appears in place. The join found that the move as first built does not play in a browser; its timing is set out under "The join" below.
+**Arrival.** No splash screen and no Enter button. At once: the name, one sentence and the section links, as plain HTML that reads before the room exists and when it cannot start. Then the room fades up while the view eases in from the left. Settled: the view rests on the desk, the robot turns to the visitor and its tag appears. It plays once per visit; coming back from a project or from Ask goes straight to the settled view. With reduced motion the room appears in place. The join found that the move as first built does not play in a browser; its timing is set out under "The join" below. Since 30 November: the robot is in the room from the first frame a visitor sees, where it used to arrive after the view settled. On a phone, where the resting view leaves the robot out of shot, the room opens on the robot and its tag, holds there, then eases across to the desk, and the Ask button takes over as the robot leaves the shot.
 
 **Interface around the room.** No plates. The name is set large on the dark wall with the role and two sentences under it; the second sentence and the drag hint step back after the visitor's first move. Sections are three text links. Projects are one line of three links. The look controls are quiet icons. Ask belongs to the robot: a tag pinned under it, and on a phone a full-width button whenever the robot is out of shot.
 
-**Project sheet.** One native dialog, as today. "Beside the screen": a reading rail docked on the right in the room's own dark; the camera turns to the monitor that was picked and holds it in the open part of the room; previous and next move to the neighbouring project and the camera follows; under `SHEET_STACK_QUERY` (`lib/studio-layout.ts`) the rail becomes a bottom sheet and the monitor sits in the strip above it. "On the screen": the monitor brought forward as a wide two-pane panel while the room dims and the camera leans in. Both add a diagram of the project drawn from words already in its text, the three facts at reading size, "Project 1 of 3" with previous and next, the repository link as a button, and no box around the title. While either sheet is open the room's own text and controls fade out.
+**Project sheet.** One native dialog, as today. "Beside the screen": a reading rail docked on the right in the room's own dark; the camera turns to the monitor that was picked and holds it in the open part of the room; previous and next move to the neighbouring project and the camera follows; under `SHEET_STACK_QUERY` (`lib/studio-layout.ts`) the rail becomes a bottom sheet and the monitor sits in the strip above it. "On the screen": the monitor brought forward as a wide two-pane panel while the room dims and the camera leans in. Both add a diagram of the project drawn from words already in its text, the three facts at reading size, "Project 1 of 3" with previous and next, the repository link as a button, and no box around the title. While either sheet is open the room's own text and controls fade out. Since 30 November: a project always opens beside the screen, one button in the sheet's bar moves it onto the screen and back, and the choice holds for the rest of the visit.
 
 ## Measured on the prototype
 
@@ -154,4 +163,29 @@ The arrival's timing, as given to `r2-arrival`. These are the coordinator's firs
 5. Any input, a project, Ask, reduced motion turning on or the page being hidden ends the move where it is, and the room reaches full opacity within 200 ms.
 6. No move for reduced motion, a link straight to a project, Ask already open, or a second visit in the same tab.
 
-Still the owner's: everything under "Still open" above, and the arrival's timing once he has seen it move.
+### The arrival joined, 30 November
+
+`r2-arrival` finished at 50022c0 and was merged as 1284767. Its report is beside this file. The coordinator then recorded a first visit to the production build in headless Chrome on the owner's machine, at both sizes.
+
+- The move plays. At 1440 by 900 the view turns 12 degrees over 1,399 ms on a cubic ease-out, and the room reaches full strength 0.70 s into it. At 390 by 844 the turn takes 1,367 ms.
+- Nothing blocks during the move. The room's long first draw (2,084 ms in this recording, on a busy machine) ends before the first visible frame.
+- The robot arrives late and all at once. It is requested only after the view settles, so at 1440 by 900 it appears about 0.65 s later, in one step, after a frame that holds the page for 548 ms. A visitor who starts to drag as soon as the hint appears meets that frame. `r2-phone-arrival` changes this.
+- The production build fails now and then at the font step. Google sometimes serves National Park's files from a URL that `next/font` cannot read; one request in three did so on 30 November, and Besley and Hanken Grotesk were unaffected in three tries each. Removing National Park, which the owner has now chosen against, removes the fault. Until then, run the build again.
+
+### Lanes after the decisions
+
+| Lane | Starts | Does |
+| --- | --- | --- |
+| `r2-answers` | 30 November, from 1284767 | Written answers for Ask in the Studio, built and tested with the feature off: Nova Micro on the allow-list, the answer in the hologram, a stub gateway for local checks, and a live evaluation script that it does not run. |
+| `r2-phone-arrival` | 30 November, from 1284767 | The robot is ready before the room is shown, on every device. A phone opens on the robot and eases across to the desk. |
+| `r2-home` | When `r2-browser-checks` has been merged | The studio at `/`, the button between the two sheets, National Park and the two URL switches removed, the role line, and the two older browser scripts brought along. |
+
+What each owns, so the branches merge:
+
+- `r2-answers`: `lib/assistant/**`, `app/api/assistant/**`, `components/assistant/**`, `components/studio/assistant/**`, the tests under `tests/assistant/` for those, `scripts/assistant-eval.cjs`, new scripts of its own, and `docs/assistant-*.md`. For this lane only, that lifts the earlier rule that nobody edits `assistant.module.css` or `StudioAssistantPanel.tsx`. It also passes one new prop, `generationEnabled`, from `app/studio/page.tsx` through `components/studio/StudioExperience.tsx` to the panel, and touches nothing else in those two files.
+- `r2-phone-arrival`: `components/studio/scene/**`, `components/studio/StudioScene.tsx`, `components/studio/RobotTag.tsx`, the arrival and tag rules in `app/studio/studio-room.module.css`, the arrival's part of `StudioExperience.tsx`, and `scripts/verify-studio-arrival-browser.mjs`.
+- `r2-home`: the rest of `app/**`, `components/studio/StudioShell.tsx`, `ProjectSheet.tsx`, `lib/studio-content.ts`, `next.config.mjs`, the sheet and type parts of `StudioExperience.tsx`, the old template's components, and the two older browser scripts.
+
+`StudioExperience.tsx`, `tests/assistant/studio-experience.test.cjs` and `tests/assistant/studio-panel.test.cjs` are shared by all three. Change only the lines your task needs there, do not reorder or reformat anything, and list the lines you touched in your report.
+
+Still the owner's: everything under "Still open" above.

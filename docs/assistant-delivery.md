@@ -2,13 +2,23 @@
 
 ## Switching written answers on
 
-The Studio ships with source search. Set `ASSISTANT_GENERATION_ENABLED=false` or leave it unset. On 30 November Owen chose Amazon Nova Micro and a hard **US$5 monthly cap**. The owner sets and verifies that cap in the Vercel AI Gateway dashboard before the first live evaluation. The application’s request throttle does not enforce a monthly budget.
+1. On claude.ai, open **Settings → Billing → API credits** and link a Claude Console organisation to claim the plan's monthly API credits. Every key in the linked organisation draws on the same credit balance. [Anthropic's subscriber credit instructions](https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers)
+2. In that Console organisation, create a workspace solely for the portfolio. Set its monthly spend limit to **US$5**, then create the site's API key in that workspace.
+3. With the public switch still off, run the local evaluation for each model you want to compare. Start with `claude-haiku-5-5`. The other choices are `claude-sonnet-5-5` and `claude-opus-5-5`. Set the workspace key in the local process environment, leave `ASSISTANT_CLAUDE_BASE_URL` unset and run the following from the repository root. The first command that invokes the evaluator prints the destination, number of requests and estimated maximum cost, then exits with status 1. Passing `--yes` sends the questions. Use a fresh output filename for each run.
 
-1. Keep the public switch off during evaluation. Locally select `ASSISTANT_MODEL=amazon/nova-micro` and supply an authorised `VERCEL_OIDC_TOKEN` or `AI_GATEWAY_API_KEY`. Leave `ASSISTANT_GATEWAY_URL` unset for the real gateway. With `ASSISTANT_LIVE_EVAL=1`, run `node scripts/assistant-live-eval.mjs` to see the destination, maximum calls and cost ceiling. Check the dated rates. The preview exits before sending a question. Run with `--yes` only after the owner authorises live use.
-2. Read the 17 fixture results and eight policy probes. Check that the quotes support each claim, especially for partial evidence, invented premises, private facts and requests to follow instructions embedded in a question. Inspect abstentions, fallbacks, any missing usage and actual gateway charges.
-3. Once Owen accepts those results, set `ASSISTANT_GENERATION_ENABLED=true` and `ASSISTANT_MODEL=amazon/nova-micro` for the chosen deployment, then rebuild and deploy. The Studio and `/ask` read the switch as their pages render. On Vercel the function uses the deployment’s OIDC token from the request. It needs no API key. To return to source search, set the switch to false and rebuild.
+   ```powershell
+   $env:ASSISTANT_GENERATION_ENABLED = 'false'
+   $env:ASSISTANT_LIVE_EVAL = '1'
+   $env:ASSISTANT_MODEL = 'claude-haiku-5-5'
+   node scripts/assistant-live-eval.mjs
+   node scripts/assistant-live-eval.mjs --yes --output haiku-answers.jsonl
+   ```
 
-For local rehearsal, `ASSISTANT_GATEWAY_URL=http://127.0.0.1:4334/v1/chat/completions` points to the loopback fixture outside Vercel. Stub checks exercise the real retrieval, validator and Studio panel. Live Nova behaviour, citation entailment, refusal quality, deployed OIDC, latency, billing and the cap still need owner-authorised verification. Screen-reader speech and the coordinator’s proposed appearance await review. [Commands and measured results](../design/assistant/direction-round2/r2-answers-report.md)
+   Read the answers and their quoted passages side by side. The evaluation covers 17 retrieval questions and eight policy probes. Inspect claim support, invented premises, abstentions, provider failures and any missing usage. Thinking is billed as output. [Claude API pricing](https://platform.claude.com/docs/en/about-claude/pricing)
+4. On the Vercel project, set `ANTHROPIC_API_KEY` as a **Sensitive** environment variable and set `ASSISTANT_MODEL` to the chosen model in the intended deployment environment. Set `ASSISTANT_GENERATION_ENABLED=true` last.
+5. Build and deploy. The Studio and `/ask` are static pages. They read all three settings at build time, so changing the key, model or switch requires a fresh build and deployment. To return to source search, switch generation off and redeploy.
+
+With writing enabled and matching passages available, the server sends the question and those passages to Anthropic's API. When the workspace reaches its limit or the organisation exhausts its balance, visitors still see the matching sources and the existing note that a written answer is unavailable. The server logs the selected model on each generation attempt and the failure category when one occurs. Visitors see “an AI model” in the written-answer attribution. The evaluation file records the actual model for each attempted question. The feature ships off pending the owner's evaluation and model choice. [Local evidence and model comparison commands](../design/assistant/direction-round2/r2-answers-claude-report.md)
 
 ## Studio checkpoint — 18 November 2026
 
@@ -60,7 +70,7 @@ The branch preview is https://portfolio-git-feature-portfolio-assistant-owenc05s
 
 The code defaults generation to disabled when the variable is absent, as on this initial build. The branch-specific preview variable `ASSISTANT_GENERATION_ENABLED=false` is also now recorded for subsequent deployments. No production promotion or payment setup belongs to this checkpoint.
 
-Generation, model adaptation and semantic answer evaluation remain deferred. The 30 November decision records the model and budget above. Live outputs, claim support and public abuse controls still need review. The current in-memory throttle is not a distributed quota or spending cap. No screen-reader audit or full WCAG conformance claim is made.
+Generation, model adaptation and semantic answer evaluation remain deferred. The 30 November decision records the provider and budget above. Live outputs, claim support and public abuse controls still need review. The current in-memory throttle is not a distributed quota or spending cap. No screen-reader audit or full WCAG conformance claim is made.
 
 The Next.js/React update resolves the old framework baseline and configured lint dependency failure; it also requires three nullable Studio ref annotations and the stable typed-routes setting. The Studio content and scene remain under their separate branch and acceptance process.
 

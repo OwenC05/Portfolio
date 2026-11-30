@@ -3,6 +3,7 @@ import Link from 'next/link'
 import ProjectEvidence from '@/components/studio/ProjectEvidence'
 import StudioExperience from '@/components/studio/StudioExperience'
 import { studioProfile, studioProjects } from '@/lib/studio-content'
+import { writtenAnswersEnabled } from '@/lib/assistant/generation-enabled'
 import styles from '../studio/studio.module.css'
 
 export const metadata: Metadata = {
@@ -13,7 +14,7 @@ export const metadata: Metadata = {
 export default function StudioPage() {
   return (
     <StudioExperience
-      generationEnabled={process.env.ASSISTANT_GENERATION_ENABLED === 'true'}
+      generationEnabled={writtenAnswersEnabled(process.env)}
       evidence={
         <section
           id="work"

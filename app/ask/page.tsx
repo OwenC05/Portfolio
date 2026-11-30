@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import AssistantWorkbench from '@/components/assistant/AssistantWorkbench'
 import styles from '@/components/assistant/assistant.module.css'
+import { writtenAnswersEnabled } from '@/lib/assistant/generation-enabled'
 
 export const metadata: Metadata = {
   title: 'Ask the portfolio | Owen Cheung',
@@ -18,7 +19,7 @@ export default function AskPage() {
         <Link href="/writing">Writing</Link>
       </nav>
       <AssistantWorkbench
-        generationEnabled={process.env.ASSISTANT_GENERATION_ENABLED === 'true'}
+        generationEnabled={writtenAnswersEnabled(process.env)}
       />
       <noscript>
         <p className={styles.navigation}>

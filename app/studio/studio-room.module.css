@@ -291,7 +291,6 @@
   transition: none;
 }
 
-.root[data-arrival='loading'] .ask,
 .root[data-arrival='arriving'] .ask {
   visibility: hidden;
 }

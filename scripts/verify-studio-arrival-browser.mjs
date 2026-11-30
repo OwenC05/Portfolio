@@ -78,7 +78,7 @@ async function launch() {
 
 // Installed before the application in every document, including reload. Read one sample per rAF,
 // independently of the scene loop. Include ancestor opacity: the first visit used to fade its wrapper.
-function probe({ home, interrupt, profileGL }) {
+function probe({ home, interrupt, openAsk, profileGL }) {
   const rows = [], stages = [], reports = [], presses = [], tasks = [], calls = [], longTasks = [];
   const data = window.arrivalRecording = { rows, stages, reports, presses, tasks, calls, longTasks };
   const raf = window.requestAnimationFrame.bind(window);
@@ -120,6 +120,26 @@ function probe({ home, interrupt, profileGL }) {
   document.addEventListener('pointerdown', (event) => {
     if (event.isTrusted) presses.push({ t: performance.now(), yaw: Number(canvas()?.dataset.studioYaw) });
   }, { capture: true });
+  if (openAsk) {
+    // Open through the HTML entry as soon as React mounts it. This click is untrusted,
+    // so the scene's trusted-input listener cannot make the skip pass by accident.
+    const entryObserver = new MutationObserver(() => {
+      const entry = document.querySelector('[data-arrival="loading"][data-enhanced="true"] #studio [data-projects-open] button[aria-haspopup="dialog"]');
+      if (!entry) return;
+      entryObserver.disconnect();
+      entry.focus({ preventScroll: true });
+      data.entryFocused = document.activeElement === entry;
+      entry.click();
+    });
+    entryObserver.observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-enhanced'] });
+    const panelObserver = new MutationObserver(() => {
+      if (document.querySelector('[data-arrival="loading"][data-assistant-open="true"] dialog[open]')) {
+        data.askOpenedBeforeRoom = true;
+        panelObserver.disconnect();
+      }
+    });
+    panelObserver.observe(document, { subtree: true, attributes: true, attributeFilter: ['data-assistant-open', 'open'] });
+  }
   const visible = (el) => Boolean(el?.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
   function sample() {
     const c = canvas(), shell = document.querySelector('[data-arrival]');
@@ -162,7 +182,7 @@ async function pageIn(browser, width, height, mode) {
       press.catch(() => {});
     }
   });
-  const options = { home, interrupt: mode === 'interrupt', profileGL: profileGL && mode === 'natural' };
+  const options = { home, interrupt: mode === 'interrupt', openAsk: mode === 'ask', profileGL: profileGL && mode === 'natural' };
   await send('Page.addScriptToEvaluateOnNewDocument', { source: '(' + probe + ')(' + JSON.stringify(options) + ')' });
   await send('Page.bringToFront');
   async function read(expression) {
@@ -273,7 +293,9 @@ for (let run = 1; run <= runs; run++) {
     console.log('Run ' + run + ' at ' + width + ' x ' + height);
     const browser = await launch();
     try {
-      for (const mode of firstVisitOnly ? ['natural'] : ['natural', 'interrupt', 'reduced', 'project']) {
+      const modes = firstVisitOnly ? ['natural'] : ['natural', 'interrupt', 'reduced', 'project'];
+      if (!firstVisitOnly && width === 390) modes.push('ask');
+      for (const mode of modes) {
         const page = await pageIn(browser, width, height, mode);
         try {
           const data = await page.record();
@@ -281,7 +303,10 @@ for (let run = 1; run <= runs; run++) {
             verifyNatural(data, home, entry);
             if (!firstVisitOnly) verifySkip(await page.record(true), home);
           } else if (mode === 'interrupt') verifyInterrupt(data, home);
-          else verifySkip(data, home);
+          else {
+            if (mode === 'ask') assert.ok(data.entryFocused && data.askOpenedBeforeRoom, 'the loading phone entry can focus and open Ask before the room');
+            verifySkip(data, home);
+          }
         } finally { await page.close(); }
       }
       console.log('PASS');

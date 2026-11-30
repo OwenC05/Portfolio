@@ -27,6 +27,7 @@ import styles from './assistant.module.css'
 export interface StudioAssistantPanelProps {
   /** The one current snapshot root also hands to the scene. */
   snapshot: PresentationSnapshot
+  generationEnabled?: boolean
   /** The four actions of root's single mounted run. */
   actions: AssistantActions
   /** Root owns the draft so it survives closing and reopening Ask. */
@@ -66,6 +67,26 @@ const MODE_LABEL = {
   sources: 'sources only',
   abstained: 'not supported',
 } as const
+const SEARCH_COPY = {
+  title: 'Ask · source search',
+  intro: 'This searches Owen’s published portfolio sources and shows the matching passages beside the robot. It does not write an answer.',
+  hint: 'Source search only · no generated answers',
+  send: 'Search sources',
+}
+const WRITTEN_COPY = {
+  title: 'Ask · sourced answers',
+  intro: 'This searches Owen’s published portfolio sources. An AI model then writes a short answer from the matching passages, which appear beside the robot. Your question is sent to that model.',
+  hint: 'Written by an AI model · from sources only',
+  send: 'Ask',
+  generating: 'Writing an answer…',
+  mode: 'written answer',
+  from: 'From',
+  quoted: ', quoted in the answer',
+  note: 'Written by an AI model from the numbered passages. Check each claim against them.',
+  unavailable: 'A written answer is not available right now.',
+  declined: 'No answer in these sources',
+  declinedNote: 'These passages do not establish an answer, so the assistant will not guess.',
+}
 const SOURCES_NOTE =
   'These are matching published passages. They do not confirm a premise in your question; check what each source establishes.'
 const NO_MATCH_NOTE =
@@ -86,10 +107,10 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 const pad = (n: number) => String(n).padStart(2, '0')
 
 /**
- * The single polite status region: a short headline and a detail line.
+ * The status region announces the phase. Answer text has its own live region.
  * Idle has nothing to announce, and errors use the alert instead.
  */
-export function statusLines(run: RunState): { main: string; meta: string } {
+export function statusLines(run: RunState, generationEnabled = false): { main: string; meta: string } {
   const count = run.hits.length
   switch (run.phase) {
     case 'idle':
@@ -107,9 +128,12 @@ export function statusLines(run: RunState): { main: string; meta: string } {
     case 'answered': {
       const timing =
         run.retrievalMs === undefined ? '' : ` in ${fmtMs(run.retrievalMs)}`
+      const detail = generationEnabled && run.phase === 'generating'
+        ? WRITTEN_COPY.generating
+        : 'Waiting for the response to finish.'
       return {
         main: count ? `Found ${plural(count, 'matching source')}` : 'Searching…',
-        meta: `Retrieved ${plural(count, 'passage')}${timing}. Waiting for the response to finish.`,
+        meta: `Retrieved ${plural(count, 'passage')}${timing}. ${detail}`,
       }
     }
     case 'done': {
@@ -117,10 +141,15 @@ export function statusLines(run: RunState): { main: string; meta: string } {
         run.totalMs === undefined
           ? 'Response received'
           : `Finished in ${fmtMs(run.totalMs)}`
-      const mode = run.answer ? ` · ${MODE_LABEL[run.answer.mode]}` : ''
+      const label = run.answer && (generationEnabled && run.answer.mode === 'generated'
+        ? WRITTEN_COPY.mode
+        : MODE_LABEL[run.answer.mode])
+      const mode = label ? ` · ${label}` : ''
+      const declined = generationEnabled && count > 0 && run.answer?.mode === 'abstained'
       return {
-        main:
-          run.answer?.mode === 'abstained' || !count
+        main: declined
+          ? WRITTEN_COPY.declined
+          : run.answer?.mode === 'abstained' || !count
             ? 'No matching sources'
             : `Found ${plural(count, 'matching source')}`,
         meta: `${head}${mode}.${run.notice ? ` ${run.notice}` : ''}`,
@@ -199,6 +228,7 @@ function useHoloStage(
  */
 export default function StudioAssistantPanel({
   snapshot,
+  generationEnabled = false,
   actions,
   draft,
   setDraft,
@@ -218,6 +248,14 @@ export default function StudioAssistantPanel({
   // disappears at the end of a search.
   const cancelFocused = useRef(false)
   const { run, result } = snapshot
+  const copy = generationEnabled ? WRITTEN_COPY : SEARCH_COPY
+  const written = generationEnabled && run.answer?.mode === 'generated' ? run.answer : undefined
+  const declined = generationEnabled && run.answer?.mode === 'abstained' && run.hits.length > 0
+  const citations = written?.citations.flatMap((citation) => {
+    const view = run.hits.find(({ hit }) => hit.chunkId === citation.chunkId && hit.sourceId === citation.sourceId)
+    return view ? [{ view, quote: citation.quote }] : []
+  })
+  const answerRef = useRef<HTMLDivElement>(null)
   const selected = run.selectedKey
   const busy = BUSY.indexOf(run.phase) !== -1
   const canSubmit = draft.trim().length > 0
@@ -233,6 +271,7 @@ export default function StudioAssistantPanel({
     runId: run.runId,
     items: run.hits.map((view) => ({ key: view.key, rank: view.rank })),
     selectedKey: selected,
+    writtenAnswer: !!written,
     reducedMotion,
     sceneReady,
   })
@@ -242,6 +281,19 @@ export default function StudioAssistantPanel({
     cancelFocused.current = false
     field.current?.focus({ preventScroll: true })
   }, [busy, field])
+
+  useLayoutEffect(() => {
+    const region = answerRef.current
+    const body = region?.parentElement
+    if (!written || !region || !body || body.scrollHeight <= body.clientHeight) return
+    const top = region.getBoundingClientRect().top
+    const bounds = body.getBoundingClientRect()
+    const line = region.querySelector('p')
+    const lineHeight = line ? parseFloat(getComputedStyle(line).lineHeight) : 0
+    if (top < bounds.top) body.scrollTop += top - bounds.top
+    else if (top + lineHeight > bounds.bottom)
+      body.scrollTop += Math.ceil(top + lineHeight - bounds.bottom)
+  }, [written])
 
   const focusField = () => field.current?.focus({ preventScroll: true })
   const submit = (question: string) => {
@@ -334,7 +386,7 @@ export default function StudioAssistantPanel({
   }
 
   const showExamples = !busy && run.hits.length === 0 && !run.answer
-  const status = statusLines(run)
+  const status = statusLines(run, generationEnabled)
   const asked = run.question && run.phase !== 'idle' ? run.question : ''
 
   // Distinct lead lines within the set: repeated titles lead with their section.
@@ -344,6 +396,8 @@ export default function StudioAssistantPanel({
     const open = view.key === selected
     const { hit } = view
     const { lead, sub } = labels[index]
+    const quote = citations?.find((citation) => citation.view.key === view.key)?.quote
+    const start = open && quote ? hit.text.indexOf(quote) : -1
     return (
       <li
         key={view.key}
@@ -353,6 +407,7 @@ export default function StudioAssistantPanel({
         data-run-id={run.runId ?? undefined}
         data-hit-key={view.key}
         data-expanded={open}
+        data-cited={written ? !!quote : undefined}
         data-dimmed={selected !== null && !open}
       >
         <button
@@ -363,7 +418,7 @@ export default function StudioAssistantPanel({
           data-hit-key={view.key}
           aria-expanded={open}
           aria-controls={passageId(view.rank)}
-          aria-label={`Source ${view.rank} of ${total}: ${cardName(hit)}`}
+          aria-label={`Source ${view.rank} of ${total}: ${cardName(hit)}${quote ? WRITTEN_COPY.quoted : ''}`}
           onClick={() => toggle(view.key)}
           onKeyDown={(event) => onCardKeyDown(event, view.key)}
         >
@@ -376,6 +431,7 @@ export default function StudioAssistantPanel({
               it to a short excerpt. */}
           <span className={styles.excerpt}>{hit.text}</span>
         </button>
+        {written && !open && <div id={passageId(view.rank)} hidden />}
         {open && (
           <div
             id={passageId(view.rank)}
@@ -383,7 +439,9 @@ export default function StudioAssistantPanel({
             role="region"
             aria-label={`Passage from source ${view.rank}: ${hit.title}`}
           >
-            <p className={styles.passageText}>{hit.text}</p>
+            <p className={styles.passageText}>{quote && start >= 0 ? (
+              <>{hit.text.slice(0, start)}<mark>{quote}</mark>{hit.text.slice(start + quote.length)}</>
+            ) : hit.text}</p>
             <div className={styles.passageActions}>
               {/* An explicit name: the hidden suffix alone gets a stray
                   space before its colon in Chrome's computed name. */}
@@ -439,6 +497,7 @@ export default function StudioAssistantPanel({
       className={styles.stage}
       data-assistant-result={result}
       data-passage-open={selected !== null}
+      data-written-answer={written ? true : undefined}
       onKeyDown={onStageKeyDown}
       onFocus={(event) => {
         const target = event.target as HTMLElement | null
@@ -473,7 +532,7 @@ export default function StudioAssistantPanel({
       <section className={styles.chat} data-holo-chat="">
         <header className={styles.chatBar}>
           <h2 id={headingId} className={styles.chatTitle} tabIndex={-1}>
-            <span aria-hidden="true">Ask · source search</span>
+            <span aria-hidden="true">{copy.title}</span>
             <span className={styles.srOnly}>Ask about Owen’s work</span>
           </h2>
           <button type="button" className={styles.close} onClick={onClose}>
@@ -492,8 +551,7 @@ export default function StudioAssistantPanel({
         <div className={styles.chatBody}>
           {!asked && (
             <p className={styles.intro}>
-              This searches Owen’s published portfolio sources and shows the
-              matching passages beside the robot. It does not write an answer.
+              {copy.intro}
             </p>
           )}
 
@@ -518,7 +576,37 @@ export default function StudioAssistantPanel({
               <span className={styles.statusMeta}>{status.meta}</span>
             )}
           </p>
-          {busy && (
+          {generationEnabled && (
+            <div className={styles.answerRegion} aria-live="polite" ref={answerRef}>
+              {written && (
+                <div className={styles.answerBlock}>
+                  <div className={styles.answerText}>
+                    {written.text.split(/\r?\n(?:[^\S\r\n]*\r?\n)+/).map((paragraph, index) => (
+                      <p key={index}>{paragraph}</p>
+                    ))}
+                  </div>
+                  <div className={styles.citeRow}>
+                    <span className={styles.label}>{WRITTEN_COPY.from}</span>
+                    {citations?.map(({ view }) => (
+                      <button
+                        key={view.key}
+                        className={styles.cite}
+                        type="button"
+                        aria-expanded={selected === view.key}
+                        aria-controls={passageId(view.rank)}
+                        aria-label={`Source ${view.rank}: ${cardName(view.hit)}`}
+                        onClick={() => toggle(view.key)}
+                      >
+                        <span>{pad(view.rank)}</span>
+                      </button>
+                    ))}
+                  </div>
+                  <p className={styles.note}>{WRITTEN_COPY.note}</p>
+                </div>
+              )}
+            </div>
+          )}
+          {busy && !written && (
             <span className={styles.progress} aria-hidden="true">
               <span className={styles.progressBeam} />
             </span>
@@ -544,13 +632,13 @@ export default function StudioAssistantPanel({
           )}
 
           {result === 'no-match' && (
-            <p className={styles.note}>{NO_MATCH_NOTE}</p>
+            <p className={styles.note}>{declined ? WRITTEN_COPY.declinedNote : NO_MATCH_NOTE}</p>
           )}
-          {result === 'sources' && (
-            <p className={styles.note}>{SOURCES_NOTE}</p>
+          {result === 'sources' && !written && (
+            <p className={styles.note}>{generationEnabled && `${WRITTEN_COPY.unavailable} `}{SOURCES_NOTE}</p>
           )}
 
-          {(result === 'sources' || result === 'no-match') && contactLink && (
+          {!written && (result === 'sources' || result === 'no-match') && contactLink && (
             <p className={styles.contact}>
               For anything not covered here,{' '}
               <a href={contactLink.href}>
@@ -631,11 +719,11 @@ export default function StudioAssistantPanel({
               >
                 <path d="M5 12h13M12.5 6l6 6-6 6" />
               </svg>
-              <span className={styles.srOnly}>Search sources</span>
+              <span className={styles.srOnly}>{copy.send}</span>
             </button>
           </div>
           <p id={hintId} className={styles.hint}>
-            Source search only · no generated answers · {draft.length}/
+            {copy.hint} · {draft.length}/
             {ASSISTANT_DRAFT_LIMIT}
           </p>
         </form>

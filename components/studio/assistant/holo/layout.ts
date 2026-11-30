@@ -395,6 +395,8 @@ export interface LayoutInput {
   readonly cards: readonly Size[]
   /** Index of the expanded card, or -1. Its size is the expanded size. */
   readonly expanded: number
+  /** A written answer keeps its citation buttons reachable while reading a passage. */
+  readonly keepChatVisible?: boolean
 }
 
 export interface LayoutResult {
@@ -543,11 +545,12 @@ function focusBox(
   view: Viewport,
   region: Box,
   size: Size,
-  robot: RobotPoints | null
+  robot: RobotPoints | null,
+  keepChatVisible = false
 ): Box {
   const m = edgeMargin(view)
   if (view.compact) {
-    const bottom = view.h - m - (view.bottomInset ?? 0)
+    const bottom = keepChatVisible ? region.y + region.h : view.h - m - (view.bottomInset ?? 0)
     return { x: m, y: Math.max(m, bottom - size.h), w: size.w, h: size.h }
   }
   let x = region.x + region.w - size.w
@@ -736,7 +739,7 @@ function compactOrbit(
   }
   const out: Box[] = boxes.map((box, i) => box ?? { x: region.x, y: region.y, w, h: cards[i].h })
   if (expanded >= 0 && expanded < cards.length)
-    out[expanded] = focusBox(view, region, cards[expanded], robot)
+    out[expanded] = focusBox(view, region, cards[expanded], robot, input.keepChatVisible)
   return {
     mode: 'orbit',
     boxes: out,
@@ -817,6 +820,10 @@ function shortLayout(input: LayoutInput): LayoutResult {
     place.kind === 'window'
       ? { x: place.x, y: place.y, w: place.w, maxH: place.maxH }
       : { x, y: top, w, maxH: height }
+  if (input.keepChatVisible && chat) {
+    seat.x = left
+    seat.w = Math.max(0, Math.min(seat.w, right - left))
+  }
   const stacked = open ? n - 1 : n
   let total = Math.max(0, stacked - 1) * SHORT_CARD_GAP
   for (let i = 0; i < n; i++) if (i !== expanded) total += cards[i].h
@@ -847,6 +854,7 @@ export function computeLayout(input: LayoutInput): LayoutResult {
   const mode: HoloMode = robot ? 'orbit' : 'fallback'
   const region = cardRegion(view, chat, mode)
   const focus = focusSize(view, region, robot)
+  if (view.compact && input.keepChatVisible) focus.maxH = Math.min(focus.maxH, region.h)
   // Slots use the collapsed size, so expanding a card does not reshuffle
   // the others; they only move out of the expanded card's way.
   const collapsedSize =
@@ -862,7 +870,7 @@ export function computeLayout(input: LayoutInput): LayoutResult {
   const soft: Box[] = robot ? [robotBox(robot)] : []
   let focusTarget: Box | null = null
   if (expanded >= 0 && expanded < cards.length)
-    focusTarget = focusBox(view, region, cards[expanded], robot)
+    focusTarget = focusBox(view, region, cards[expanded], robot, input.keepChatVisible)
   const hard: Box[] = focusTarget ? [focusTarget] : []
   const others = targets.filter((_, i) => i !== expanded)
   const placed = repairOverlaps(

@@ -917,3 +917,54 @@ test('anchors: a reused store is written in place, and left alone when the ancho
     assert.equal(L.anchorsToViewport(gone, host, out), null)
   assert.deepEqual(out, { head: { x: 720, y: 300 }, tray: { x: 710, y: 450 }, pxPerUnit: 240 })
 })
+
+test('opened written citations leave the phone sheet and short-window controls in view', () => {
+  const cases = [
+    { view: PHONE, chat: { x: 10, y: 450, w: 370, h: 384 }, robot: PHONE_ROBOT },
+    { view: PHONE, chat: { x: 10, y: 450, w: 370, h: 384 }, robot: null },
+    { view: { w: 667, h: 375, short: true, compact: false }, chat: { x: 10, y: 10, w: 300, h: 350 }, robot: null },
+  ]
+  for (const { view, chat, robot } of cases) {
+    const input = { view, chat, robot, mode: robot ? 'orbit' : 'fallback', expanded: 1,
+      cards: [PHONE_CARD, { w: chat.w, h: 250 }, PHONE_CARD] }
+    const layout = L.computeLayout({ ...input, keepChatVisible: true })
+    const opened = layout.boxes[1]
+    if (view.compact) {
+      assert.ok(opened.y >= 0 && opened.y + opened.h <= chat.y)
+      assert.ok(layout.focus.maxH <= chat.y)
+      assert.ok(L.computeLayout(input).boxes[1].y + opened.h > chat.y)
+    } else {
+      assert.ok(opened.x >= chat.x + chat.w && opened.x + layout.focus.w <= view.w)
+    }
+  }
+})
+
+test('written-answer typography, plate, quote and motion use the specified tokens', () => {
+  const token = (name) => declared(css, '.stage', '--holo-' + name)
+  for (const [name, value] of Object.entries({
+    'answer-size': '0.9375rem', 'answer-leading': '1.55', 'answer-time': '180ms', uncited: '0.72',
+    'cite-target': '44px', 'cite-height': '1.5rem', 'cite-width': '1.75rem', 'cite-padding': '0 0.4rem',
+    'cite-radius': '6px', 'cite-size': '0.75rem', 'cite-weight': '600', 'cite-tracking': '0.04em',
+    'plate-padding': '0 0.35rem', 'quote-radius': '2px',
+  })) assert.equal(token(name), value, name)
+  const own = (selector, prop) => declared(css.replace(/,\s*\n\s*/g, ', '), selector, prop)
+  assert.equal(own('.answerText', 'color'), 'var(--holo-text)')
+  assert.equal(own('.answerText', 'font-size'), 'var(--holo-answer-size)')
+  assert.equal(own('.answerText', 'line-height'), 'var(--holo-answer-leading)')
+  assert.equal(own('.citeRow', 'flex-wrap'), 'wrap')
+  assert.equal(own('.cite', 'min-width'), 'var(--holo-cite-target)')
+  assert.equal(own('.cite', 'min-height'), 'var(--holo-cite-target)')
+  assert.equal(own('.cite span', 'background'), 'var(--holo-cite-fill)')
+  assert.equal(own('.cite span', 'color'), 'var(--holo-cite-ink)')
+  assert.equal(own(".card[data-cited='true'] .numeral", 'padding'), 'var(--holo-plate-padding)')
+  assert.equal(own('.passageText mark', 'background'), 'var(--holo-quote)')
+  assert.equal(own('.passageText mark', 'color'), 'inherit')
+  assert.equal(own('.passageText mark', 'border-radius'), 'var(--holo-quote-radius)')
+  assert.equal(own(".card[data-cited='false']", 'opacity'), 'var(--holo-uncited)')
+  assert.equal(own(".card[data-cited='false']:not([data-dimmed='true']):is(:hover, :focus-within, [data-expanded='true'])", 'opacity'), '1')
+  assert.match(own('.answerBlock', 'animation'), /holo-answer-in var\(--holo-answer-time\)/)
+  assert.doesNotMatch(block('@keyframes holo-answer-in'), /transform|filter|translate/)
+  const reduced = block('@media (prefers-reduced-motion: reduce)')
+  assert.equal(declared(reduced, '.answerBlock', 'animation'), 'none')
+  assert.equal(declared(reduced, '.card[data-cited] .numeral', 'transition'), 'none')
+})

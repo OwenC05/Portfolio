@@ -45,7 +45,8 @@ const DEFAULT_SHEET: ProjectFraming = 'rail'
 const DEFAULT_TYPE: StudioShellProps['typePair'] = 'besley'
 const VISIT_KEY = 'studio-arrival-seen'
 // A renderer that never acknowledges settlement must still release the room controls.
-const ARRIVAL_TIMEOUT_MS = 3000
+// At 15 fps the 28 capped steps and clock-start frame take about 1.93 s after readiness.
+const ARRIVAL_TIMEOUT_MS = 5000
 
 function firstStudioVisit() {
   try {
@@ -109,6 +110,7 @@ export default function StudioExperience({
   const [draft, setDraft] = useState('')
   const [askFocused, setAskFocused] = useState(false)
   const [robotHovered, setRobotHovered] = useState(false)
+  const [tagActive, setTagActive] = useState(false)
   const [sceneStatus, setSceneStatus] = useState<SceneStatus>('loading')
   const [reducedMotion, setReducedMotion] = useState(true)
   const [viewCommand, setViewCommand] = useState<StudioViewCommand | null>(null)
@@ -578,7 +580,7 @@ export default function StudioExperience({
                     panelOpen: askOpen,
                     presentationEpoch: panel.epoch,
                     attentionRequested:
-                      panel.kind !== 'project' && (askFocused || robotHovered),
+                      panel.kind !== 'project' && (askFocused || robotHovered || tagActive),
                   }
                 : undefined
             }
@@ -608,8 +610,9 @@ export default function StudioExperience({
             buttonRef={robotTagRef}
             interactive={arrivalStage === 'settled' && panel.kind === 'none'}
             anchors={anchorChannel}
+            robotHovered={robotHovered}
             onOpen={() => openAssistant()}
-            onHoverChange={setRobotHovered}
+            onHoverChange={setTagActive}
           />
         ) : undefined
       }

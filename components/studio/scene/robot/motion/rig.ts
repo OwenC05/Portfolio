@@ -94,11 +94,6 @@ export const SYNC = {
   openShare: 0.4,
 } as const;
 
-/** Fixed round 2 choices retained for the look module. */
-export function protoFlags(): { sync: boolean; ringless: boolean } {
-  return { sync: true, ringless: true };
-}
-
 const POSE_SPRING = [10, 0.78] as const;
 const FACE_SPRING = [16, 0.85] as const;
 

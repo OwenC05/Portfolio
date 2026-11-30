@@ -7,6 +7,7 @@ import p from '@/app/studio/studio-room.module.css'
 interface RobotTagProps {
   buttonRef: RefObject<HTMLButtonElement | null>
   interactive: boolean
+  robotHovered: boolean
   anchors: AnchorChannel
   onOpen: () => void
   onHoverChange: (hovered: boolean) => void
@@ -15,6 +16,7 @@ interface RobotTagProps {
 export default function RobotTag({
   buttonRef,
   interactive,
+  robotHovered,
   anchors,
   onOpen,
   onHoverChange,
@@ -59,6 +61,7 @@ export default function RobotTag({
       type="button"
       hidden
       inert={!interactive}
+      data-robot-hovered={(interactive && robotHovered) || undefined}
       tabIndex={interactive ? undefined : -1}
       className={p.tag}
       aria-haspopup="dialog"

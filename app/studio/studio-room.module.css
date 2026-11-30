@@ -226,6 +226,7 @@
   box-shadow: 0 0 0.6rem rgba(255, 170, 80, 0.9);
 }
 
+.tag[data-robot-hovered]:not([hidden]):not([inert]),
 .tag:hover,
 .tag:focus-visible {
   border-color: #ffdcae;
@@ -236,6 +237,7 @@
     0 0.5rem 1.4rem rgba(0, 0, 0, 0.42);
 }
 
+.tag[data-robot-hovered]:not([hidden]):not([inert]) .tagDot,
 .tag:hover .tagDot,
 .tag:focus-visible .tagDot {
   background: #2a1a08;
@@ -284,8 +286,13 @@
   opacity: 0 !important;
 }
 
-.root[data-arrival='arriving'] .sceneFade {
-  opacity: 0.55 !important;
+/* The canvas fades with its presented camera frames. Show skips and interruptions immediately. */
+.root .sceneFade {
+  transition: none;
+}
+
+.root[data-arrival='arriving'] .ask {
+  visibility: hidden;
 }
 
 .projectsToggle {

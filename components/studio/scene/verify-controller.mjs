@@ -69,7 +69,7 @@ function harness(options = {}) {
   Object.assign(window, {
     innerWidth: options.mobile ? 390 : 1440,
     devicePixelRatio: 3,
-    location: { search: '' },
+    location: { get search() { throw new Error('The controller must not read look options from the address bar'); } },
     requestAnimationFrame(callback) { frames.set(++nextFrame, callback); return nextFrame; },
     cancelAnimationFrame(id) { frames.delete(id); },
     ...(options.matchMedia ? { matchMedia: options.matchMedia } : {}),
@@ -228,6 +228,7 @@ function harness(options = {}) {
       scene.updateMatrixWorld(true);
       if (live) {
         this.renderCount++;
+        options.onDraw?.(this.renderCount);
         this.robotFrames ??= [];
         this.robotFrames.push(builtModel.assistant?.occluders.filter((mesh) => mesh.visible && mesh.userData.identity).map((mesh) => mesh.userData.identity) ?? []);
       }
@@ -276,14 +277,10 @@ function harness(options = {}) {
       return promise;
     },
   };
-  const lookCalls = { reads: [], creates: [], updates: [], disposals: 0 };
+  const lookCalls = { creates: [], updates: [], disposals: 0 };
   const robotLook = {
-    readProtoOptions(search) {
-      lookCalls.reads.push(search);
-      return { search };
-    },
-    createRobotProto(asset, scene, layer, settings) {
-      lookCalls.creates.push({ asset, scene, layer, settings });
+    createRobotLook(...args) {
+      lookCalls.creates.push(args);
       return {
         update(now, head, tray, camera, attention, reducedMotion, beatTime) {
           lookCalls.updates.push({ now, head: head.clone(), tray: tray.clone(), camera, attention, reducedMotion, beatTime });
@@ -300,7 +297,7 @@ function harness(options = {}) {
     './resources': resourceModule,
     './view-config': { ...viewConfig, STUDIO_VIEW: view, ASSISTANT_VIEW: options.assistantView ?? assistantView },
     './picking': picking,
-    './robot/proto-look': robotLook,
+    './robot/look': robotLook,
     './render/pipeline': pipelineModule,
     './render/look': lookModule,
     './render/framing': framingModule,
@@ -338,6 +335,8 @@ function harness(options = {}) {
     const queued = [...frames.values()];
     frames.clear();
     queued.forEach((callback) => callback(now));
+    // A browser drains promise reactions after a frame, including the deferred robot import.
+    for (let i = 0; i < 8; i++) await Promise.resolve();
   };
   const pressed = new Set();
   const event = (type, point, overrides = {}, target = canvas) => {
@@ -2518,11 +2517,10 @@ test('robot look receives the attachment, frame anchors, attention and motion cl
   let presentation;
   const { h, controller, asset } = await robotHarness(assistant, { onPresentation: (value) => { presentation = value; } });
   const calls = h.lookCalls;
-  assert.deepEqual(calls.reads, [h.window.location.search]);
   assert.equal(calls.creates.length, 1);
   const [created] = calls.creates;
-  assert.equal(created.asset, asset); assert.equal(created.scene, h.model.scene); assert.equal(created.layer, 1);
-  assert.deepEqual(created.settings, { search: calls.reads[0] });
+  assert.equal(created.length, 3);
+  assert.equal(created[0], asset); assert.equal(created[1], h.model.scene); assert.equal(created[2], 1);
   await h.flush(43);
   const last = calls.updates.at(-1);
   const head = new THREE.Vector3(), tray = new THREE.Vector3();
@@ -2784,7 +2782,75 @@ test('removing framing and reducing motion during a project turn clear the lens 
   controller.dispose(); h.assertReleased();
 });
 
-test('arrival starts on the first visible successful frame and eases to each bounded home over 1400 ms', async () => {
+function expectedArrivalYaw(h, elapsed) {
+  return h.view.desktopHome.yaw - 12 * (1 - elapsed / 1400) ** 3;
+}
+
+test('a 1600 ms first draw leaves the full arrival for the next presented frames', async () => {
+  let clock = 100;
+  const h = harness({ arrival: true, onDraw(frame) { if (frame === 1) clock += 1600; } });
+  const controller = h.mount(); await h.flush(clock);
+  assert.equal(clock, 1700);
+  await h.flush(clock);
+  closeTo(visitorPose(h).yaw, expectedArrivalYaw(h, 0), 1e-9, 'first draw time is excluded');
+  assert.equal(Number(h.canvas.style.opacity), 0);
+  await h.flush(clock + 16);
+  closeTo(visitorPose(h).yaw, expectedArrivalYaw(h, 16), 1e-9, 'first visible step');
+  controller.dispose(); h.assertReleased();
+});
+
+test('a 650 ms stall in the middle consumes just 50 ms of turn and fade', async () => {
+  let clock = 0;
+  const h = harness({ arrival: true, onDraw(frame) { if (frame === 10) clock += 650; } });
+  const controller = h.mount(); await h.flush(clock); await h.flush(clock += 16);
+  for (let i = 0; i < 8; i++) await h.flush(clock += 50);
+  assert.equal(clock, 1066);
+  await h.flush(clock);
+  closeTo(visitorPose(h).yaw, expectedArrivalYaw(h, 450), 1e-9, 'stall charges one capped step');
+  closeTo(Number(h.canvas.style.opacity), 1 - 0.5 ** 3, 1e-9, 'fade uses the same capped clock');
+  await h.flush(clock + 16);
+  closeTo(visitorPose(h).yaw, expectedArrivalYaw(h, 466), 1e-9, 'no catch-up on the following frame');
+  controller.dispose(); h.assertReleased();
+});
+
+test('at 15 fps all 28 capped steps are visible before exactly one settlement', async () => {
+  const settled = [];
+  const h = harness({ arrival: true, onArrivalSettled: () => settled.push(h.renderers[0].renderCount) });
+  const controller = h.mount(); await h.flush(0);
+  const interval = 1000 / 15;
+  await h.flush(interval);
+  for (let step = 1; step <= 28; step++) {
+    await h.flush((1 + step) * interval);
+    closeTo(visitorPose(h).yaw, expectedArrivalYaw(h, step * 50), 1e-9, '15 fps advances exactly one capped step');
+    closeTo(Number(h.canvas.style.opacity), 1 - (1 - Math.min(step * 50 / 900, 1)) ** 3, 1e-9, '900 ms visible fade');
+    assert.equal(h.renderers[0].renderCount, step + 2);
+    assert.deepEqual(settled, step === 28 ? [30] : []);
+  }
+  assert.equal(h.frames.size, 0);
+  controller.dispose(); h.assertReleased();
+});
+
+test('the optional robot starts only after a natural or interrupted arrival reports its settle', async () => {
+  for (const interrupt of [false, true]) {
+    const h = harness({ arrival: true, assistant: robotTest.input({ panelOpen: false }), onArrivalSettled: () => {
+      assert.equal(h.robotImports, 0, 'no robot module during the move');
+      assert.deepEqual(h.robotStatuses, []);
+    } });
+    const controller = h.mount(); await h.flush(0); await h.flush(16);
+    for (let step = 1; step <= 27; step++) {
+      await h.flush(16 + step * 50);
+      assert.equal(h.robotImports, 0, 'no robot module during the move');
+    }
+    if (interrupt) h.event('keydown', { x: 0, y: 0 }, {}, h.document);
+    else await h.flush(1416);
+    await h.flush(1432);
+    assert.equal(h.robotLoads.length, 1); assert.deepEqual(h.robotStatuses, ['loading']);
+    assert.equal(Number(h.canvas.style.opacity), 1);
+    controller.dispose(); h.assertReleased();
+  }
+});
+
+test('arrival eases from the first presented heading to each bounded home over 1400 visible ms', async () => {
   const previousFps = LOOK.loop.idleFps;
   LOOK.loop.idleFps = 4;
   try {
@@ -2809,12 +2875,16 @@ test('arrival starts on the first visible successful frame and eases to each bou
       const checkYaw = (elapsed) => closeTo(visitorPose(h).yaw, home.yaw - 12 * (1 - elapsed / 1400) ** 3, 1e-8, 'arrival ease-out cubic');
       assert.deepEqual(h.statuses, ['loading', 'ready']);
       checkYaw(0);
+      const clockStart = start + 16;
+      await h.flush(clockStart);
+      checkYaw(0);
       const count = h.renderers[0].renderCount;
-      for (const elapsed of [16, 350, 700, 1050, 1399]) {
+      const steps = [...Array.from({ length: 27 }, (_, i) => (i + 1) * 50), 1399];
+      for (const elapsed of steps) {
         if (elapsed === 700) {
           h.rect.height += 20; h.observers[0].callback([]);
         }
-        await h.flush(start + elapsed);
+        await h.flush(clockStart + elapsed);
         checkYaw(elapsed);
         assert.equal(visitorPose(h).pitch, home.pitch);
         assert.equal(visitorPose(h).fov, mobile ? h.view.mobileFov : h.view.desktopFov);
@@ -2823,8 +2893,8 @@ test('arrival starts on the first visible successful frame and eases to each bou
         assert.equal(h.frames.size, 1);
         assert.equal(settled.length, 0);
       }
-      assert.equal(h.renderers[0].renderCount, count + 5, 'arrival draws every requested frame even at a 4 Hz idle cap');
-      await h.flush(start + 1400);
+      assert.equal(h.renderers[0].renderCount, count + steps.length, 'arrival draws every requested frame even at a 4 Hz idle cap');
+      await h.flush(clockStart + 1400);
       checkYaw(1400);
       assert.deepEqual(settled, [{ ...visitorPose(h), status: 'ready' }], 'settle once after the home frame is drawn');
       assert.equal(h.canvas.dataset.studioLoopMode, 'on-demand');
@@ -2867,10 +2937,10 @@ test('arrival skips on the first ready frame when disabled, reduced or already i
 });
 
 test('visitor input interrupts arrival immediately at the drawn heading, including on HTML controls', async () => {
-  for (const type of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'click', 'input', 'scroll', 'command']) {
+  for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'keydown', 'keyup', 'wheel', 'click', 'beforeinput', 'input', 'scroll', 'command']) {
     let settled = 0;
     const h = harness({ arrival: true, onArrivalSettled: () => { settled++; } });
-    const controller = h.mount(); await h.flush(100); await h.flush(450);
+    const controller = h.mount(); await h.flush(100); await h.flush(116); await h.flush(150);
     const pose = visitorPose(h);
     const point = h.pointFor(0);
     if (type === 'command') {
@@ -2897,7 +2967,7 @@ test('opening a project or Ask interrupts arrival and closing returns to the int
     let settled = 0;
     const h = harness({ arrival: true, onArrivalSettled: () => { settled++; } });
     sheetViewport(h, 1440, 900);
-    const controller = h.mount(); await h.flush(0); await h.flush(350);
+    const controller = h.mount(); await h.flush(0); await h.flush(16); await h.flush(50);
     const visitor = visitorPose(h);
     const closed = { arrival: true, selectedProjectId: null, reducedMotion: false };
     controller.update(panel === 'project' ? { ...closed, selectedProjectId: 'typeforge', projectFraming: 'rail' }
@@ -2927,7 +2997,8 @@ test('pending arrival honours the latest props and pre-ready input, and failed f
     h.loads[0].resolve(); await h.flush(4000);
     assert.equal(visitorPose(h).yaw, h.view.desktopHome.yaw - (interrupt ? 0 : 12));
     assert.equal(settled.length, interrupt ? 1 : 0);
-    await h.flush(5400);
+    await h.flush(4016);
+    for (let step = 1; step <= 28; step++) await h.flush(4016 + step * 50);
     assert.deepEqual(settled, ['ready']); assert.equal(h.frames.size, 0);
     controller.dispose(); h.assertReleased();
   }
@@ -2944,7 +3015,7 @@ test('a running arrival ends once on opt-out, reduced motion, suspension or cont
   for (const stop of ['opt-out', 'reduce', 'hidden', 'context']) {
     let settled = 0;
     const h = harness({ arrival: true, onArrivalSettled: () => { settled++; } });
-    const controller = h.mount(); await h.flush(50); await h.flush(400);
+    const controller = h.mount(); await h.flush(50); await h.flush(66); await h.flush(100);
     const pose = visitorPose(h);
     if (stop === 'context') h.canvas.dispatchEvent(new Event('webglcontextlost'));
     else if (stop === 'hidden') { h.document.hidden = true; h.document.dispatchEvent(new Event('visibilitychange')); }
@@ -2966,7 +3037,7 @@ test('camera mutation checks reject regressions in sheet layout, lens consumers 
   const resize = 'an open sheet re-solves on host resize and rotation, including an unchanged fractional lens shift';
   const turn = 'project opening, switching sheets, adjacent selection, Ask and closing preserve the visitor pose';
   const lens = 'stacked lens agrees with picking, drawn anchors, frustum culling and post depth reconstruction';
-  const arrival = 'arrival starts on the first visible successful frame and eases to each bounded home over 1400 ms';
+  const arrival = 'arrival eases from the first presented heading to each bounded home over 1400 visible ms';
   const takeover = 'opening a project or Ask interrupts arrival and closing returns to the interrupted pose';
   const centreLens = 'const centred = camera.clone(); centred.clearViewOffset(); ';
   const mutations = [
@@ -2977,6 +3048,11 @@ test('camera mutation checks reject regressions in sheet layout, lens consumers 
     [lens, 'centred anchors', 'controller.ts', 'anchorProbe.copy(world).project(camera);', centreLens + 'anchorProbe.copy(world).project(centred);', 'shifted robot anchors are visible'],
     [lens, 'centred culling', 'controller.ts', 'viewProjection.multiplyMatrices(camera.projectionMatrix,', centreLens + 'viewProjection.multiplyMatrices(centred.projectionMatrix,', 'shifted frustum keeps the living robot in view'],
     [lens, 'centred post depth', 'render/pipeline.ts', 'uniforms.projectionInverse.value = camera.projectionMatrixInverse;', centreLens + 'uniforms.projectionInverse.value = centred.projectionMatrixInverse;', 'post composite unprojects the same world point'],
+    ['a 1600 ms first draw leaves the full arrival for the next presented frames', 'cold draw charged', 'controller.ts', 'if (ready) arrivalPrevious = now;', 'arrivalPrevious = now;', 'first draw time is excluded'],
+    ['a 650 ms stall in the middle consumes just 50 ms of turn and fade', 'uncapped stall', 'controller.ts', 'THREE.MathUtils.clamp(delta, 0, ARRIVAL_VIEW.maxFrameMs)', 'delta', 'stall charges one capped step'],
+    ['a 650 ms stall in the middle consumes just 50 ms of turn and fade', 'uncapped fade', 'controller.ts', 'arrivalElapsed / ARRIVAL_VIEW.fadeMs', 'now / ARRIVAL_VIEW.fadeMs', 'fade uses the same capped clock'],
+    ['at 15 fps all 28 capped steps are visible before exactly one settlement', 'wrong cadence cap', 'view-config.ts', 'maxFrameMs: 50', 'maxFrameMs: 49', '15 fps advances exactly one capped step'],
+    ['the optional robot starts only after a natural or interrupted arrival reports its settle', 'early robot', 'controller.ts', 'advanceArrival(now);', 'advanceArrival(now); startRobot();', 'no robot module during the move'],
     [arrival, 'linear arrival', 'view-config.ts', '1 - (1 - progress) ** 3', 'progress', 'arrival ease-out cubic'],
     [arrival, 'missing arrival frames', 'controller.ts', "framingMoving || arrivalState === 'moving'", 'framingMoving', 'arrival ease-out cubic'],
     [arrival, 'duplicate settle', 'controller.ts', "arrivalState = 'reported';", "arrivalState = 'finished';", 'arrival callback remains single after resize'],

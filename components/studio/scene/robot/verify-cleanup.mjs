@@ -6,19 +6,42 @@ import ts from 'typescript';
 import { realAsset, cardsModule, rigModule, resources, loadTs } from './test-support.mjs';
 
 // Only the gradient canvas is stubbed. The GLB, material swaps, layers and Three resources are real.
-function lookModule(three = THREE, ledger = resources) {
+function lookModule(three = THREE, ledger = resources, search = '') {
   const document = { createElement() { return { getContext() { return {
     createRadialGradient() { return { addColorStop() {} }; }, fillRect() {},
   }; } }; } };
-  return loadTs('./proto-look.ts', { three, './cards': cardsModule, './motion/rig': rigModule, './resources': ledger }, { document });
+  return loadTs('./look.ts', { three, './cards': cardsModule, './motion/rig': rigModule, './resources': ledger }, { document, window: { location: { search } } });
 }
 
-test('one robot look ignores the location and every former switch', () => {
-  const look = lookModule();
-  const expected = { variant: 'toon', glow: true, ring: false, eyes: 'amber', hot: false, glints: true, pupils: true };
+function outlineHulls(asset) {
+  const hulls = [];
+  asset.root.traverse((node) => { if (node.name.startsWith('RobotOutlineHull_')) hulls.push(node); });
+  return hulls;
+}
+
+test('one robot look ignores the location and every former switch', async () => {
+  const asset = await realAsset(), scene = new THREE.Scene();
   for (const search of ['', '?robot=current&glow=0&ring=1&eyes=cream&hot=1&face=display&motion=current', '?robot=soft&glints=0']) {
-    assert.deepEqual({ ...look.readProtoOptions(search) }, expected);
+    const look = lookModule(THREE, resources, search);
+    assert.deepEqual(Object.keys(look), ['createRobotLook']);
+    const effect = look.createRobotLook(asset, scene, 2);
+    assert.ok(asset.bindings.get('APA_head').material.isMeshToonMaterial);
+    assert.equal(asset.bindings.get('APA_tray').visible, false);
+    for (const side of ['L', 'R']) {
+      const eye = asset.bindings.get('APA_eye_' + side).material;
+      assert.deepEqual(eye.emissive.toArray(), [1, 0.36, 0.05]);
+      assert.equal(eye.emissiveIntensity, 0.95);
+      assert.equal(asset.bindings.get('APA_highlight_' + side).visible, true);
+      assert.equal(asset.bindings.get('APA_pupil_' + side).visible, true);
+    }
+    assert.deepEqual(scene.children.map((node) => node.name), ['RobotHalo', 'RobotGlowLight', 'HologramTip']);
+    const hulls = outlineHulls(asset);
+    assert.equal(hulls.length, 6);
+    assert.equal(new Set(hulls.map((hull) => hull.name)).size, 6);
+    for (const hull of hulls) assert.equal(hull.name, 'RobotOutlineHull_' + hull.parent.name);
+    effect.dispose();
   }
+  asset.dispose();
 });
 
 test('live-only look follows the head beat, eases attention, and holds a fixed reduced-motion level', async () => {
@@ -30,9 +53,9 @@ test('live-only look follows the head beat, eases attention, and holds a fixed r
   const asset = await realAsset(), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
   const tray = asset.bindings.get('APA_tray'), cards = cardsModule.createCards(tray);
   const look = lookModule(three), liveLayer = 3;
-  const effect = look.createRobotProto(asset, scene, liveLayer, look.readProtoOptions(''));
-  const halo = scene.getObjectByName('ProtoRobotHalo'), light = scene.getObjectByName('ProtoRobotGlowLight');
-  const tip = scene.getObjectByName('ProtoHologramTip'), hulls = asset.root.getObjectsByProperty('name', 'ProtoOutlineHull');
+  const effect = look.createRobotLook(asset, scene, liveLayer);
+  const halo = scene.getObjectByName('RobotHalo'), light = scene.getObjectByName('RobotGlowLight');
+  const tip = scene.getObjectByName('HologramTip'), hulls = outlineHulls(asset);
   assert.equal(hulls.length, 6);
   for (const hull of hulls) assert.equal(hull.geometry, hull.parent.geometry, 'hulls borrow the imported geometry');
   // r187 collects a light if the camera sees its layer. Lights do not filter individual receiver meshes.
@@ -52,7 +75,7 @@ test('live-only look follows the head beat, eases attention, and holds a fixed r
   assert.deepEqual(porcelain.color.toArray(), [0.74, 0.64, 0.5]);
   assert.deepEqual(asset.bindings.get('APA_eye_L').material.emissive.toArray(), [1, 0.36, 0.05]);
   porcelain.onBeforeCompile(shader);
-  assert.match(shader.fragmentShader, /totalEmissiveRadiance \+= protoRimColor \* protoEdge \* protoRim/);
+  assert.match(shader.fragmentShader, /totalEmissiveRadiance \+= rimColor \* edge \* rim/);
   const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-10, `${a} != ${b}`);
   const before = allocations, beat = rigModule.SYNC.beat;
   let now = 500;
@@ -60,7 +83,7 @@ test('live-only look follows the head beat, eases attention, and holds a fixed r
     effect.update(now, head, anchor, camera, attention, reduced, t);
     close(light.intensity, 0.075 * amount);
     close(halo.material.color.r, 0.16 * amount);
-    close(shader.uniforms.protoRim.value, 0.3 * amount);
+    close(shader.uniforms.rim.value, 0.3 * amount);
     now += 40;
   };
   for (let cycle = 0; cycle < 3; cycle++) {
@@ -85,8 +108,8 @@ test('live-only look follows the head beat, eases attention, and holds a fixed r
 
 test('the per-frame look has no object, collection, closure or iterator allocations', () => {
   let inspected = false;
-  loadTs('./proto-look.ts', { three: THREE, './cards': cardsModule, './motion/rig': rigModule, './resources': resources }, {}, (source) => {
-    const file = ts.createSourceFile('proto-look.ts', source, ts.ScriptTarget.Latest, true);
+  loadTs('./look.ts', { three: THREE, './cards': cardsModule, './motion/rig': rigModule, './resources': resources }, {}, (source) => {
+    const file = ts.createSourceFile('look.ts', source, ts.ScriptTarget.Latest, true);
     function inspect(node) {
       if (ts.isMethodDeclaration(node) && node.name.getText(file) === 'update') {
         inspected = true;
@@ -188,8 +211,8 @@ test('look teardown restores the GLB and independently releases every owned iden
     ...Array.from({ length: 21 }, (_, i) => 'dispose' + i), 'all'];
   let prior = new Set();
   for (const fault of faults) {
-    const effect = look.createRobotProto(asset, scene, 2, look.readProtoOptions(''));
-    const hulls = asset.root.getObjectsByProperty('name', 'ProtoOutlineHull');
+    const effect = look.createRobotLook(asset, scene, 2);
+    const hulls = outlineHulls(asset);
     const [halo, light, tip] = scene.children;
     assert.ok(halo.isMesh && light.isPointLight && tip.isMesh);
     const nodes = [...hulls, halo, light, tip];
@@ -238,17 +261,17 @@ test('an attachment failure rolls back the partial look and the same asset can m
   }
   const asset = await realAsset(), scene = new THREE.Scene(), tray = asset.bindings.get('APA_tray');
   const original = asset.occluders.map((mesh) => mesh.material);
-  const look = lookModule(THREE, { RobotResources: RecordingOwner }), options = look.readProtoOptions('');
-  const fail = ({ child }) => { if (child.name === 'ProtoHologramTip') throw new Error('lost while attaching tip'); };
+  const look = lookModule(THREE, { RobotResources: RecordingOwner });
+  const fail = ({ child }) => { if (child.name === 'HologramTip') throw new Error('lost while attaching tip'); };
   scene.addEventListener('childadded', fail);
-  assert.throws(() => look.createRobotProto(asset, scene, 3, options), /lost while attaching tip/);
+  assert.throws(() => look.createRobotLook(asset, scene, 3), /lost while attaching tip/);
   assert.equal(counts.size, 21); assert.ok([...counts.values()].every((n) => n === 1));
   assert.equal(scene.children.length, 0); assert.equal(tray.visible, true);
   assert.ok(asset.occluders.every((mesh, i) => mesh.material === original[i]));
   scene.removeEventListener('childadded', fail);
-  const fresh = look.createRobotProto(asset, scene, 3, options);
+  const fresh = look.createRobotLook(asset, scene, 3);
   fresh.update(0, new THREE.Vector3(), new THREE.Vector3(), new THREE.Camera(), false, false, 0);
-  assert.equal(scene.getObjectByName('ProtoHologramTip').visible, false, 'a bare asset has no active projector');
+  assert.equal(scene.getObjectByName('HologramTip').visible, false, 'a bare asset has no active projector');
   fresh.dispose(); fresh.dispose(); asset.dispose();
   assert.equal(counts.size, 42); assert.ok([...counts.values()].every((n) => n === 1));
 });

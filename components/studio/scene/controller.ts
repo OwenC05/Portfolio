@@ -8,7 +8,7 @@ import type { RobotAsset, RobotPresentation } from './robot/types';
 import { loadStudioPilot } from './load-pilot';
 import { ARRIVAL_VIEW, ASSISTANT_VIEW, PROJECT_VIEW, STUDIO_VIEW } from './view-config';
 import { pickScene } from './picking';
-import { createRobotProto, readProtoOptions, type RobotProto } from './robot/proto-look';
+import { createRobotLook, type RobotLook } from './robot/look';
 import { ALL_LAYERS_MASK, LIVE_LAYER, ROOM_LAYER, createRenderPipeline, probePostSupport, type ContactShadowState, type RenderPipeline } from './render/pipeline';
 import { LOOK } from './render/look';
 import { easeInOut, forwardFor, solveFraming } from './render/framing';
@@ -82,7 +82,7 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
   let robotAbort: AbortController | null = null;
   let robotGeneration = 0;
   let robotReady = false;
-  let proto: RobotProto | null = null;
+  let robotLook: RobotLook | null = null;
   let robotPendingFrame = false;
   /** The attachment (null: the room alone) whose materials were last warmed; undefined: none yet. */
   let warmedFor: RobotPresentation | null | undefined;
@@ -103,7 +103,8 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
   let projectFraming = props.projectFraming;
   let arrival = props.arrival;
   let arrivalState: 'waiting' | 'moving' | 'finished' | 'reported' = 'waiting';
-  let arrivalStarted = 0;
+  let arrivalPrevious: number | null = null;
+  let arrivalElapsed = 0;
   const arrivalInput = new AbortController();
   let hovered: ProjectId | null = null;
   let interactionEnabled = props.interactionEnabled ?? true;
@@ -323,8 +324,8 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
     contactSurface = null;
     unwatchLiveLayer?.();
     unwatchLiveLayer = null;
-    proto?.dispose();
-    proto = null;
+    robotLook?.dispose();
+    robotLook = null;
     if (model) delete model.assistant;
     const owned = robot;
     robot = null;
@@ -365,7 +366,7 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
         presentation.apply(assistant!, reducedMotion, true);
         model!.scene.add(presentation.asset.root);
         unwatchLiveLayer = watchLiveLayer(presentation.asset.root);
-        proto = createRobotProto(presentation.asset, model!.scene, LIVE_LAYER, readProtoOptions(window!.location.search));
+        robotLook = createRobotLook(presentation.asset, model!.scene, LIVE_LAYER);
         model!.assistant = { activationSurfaces: presentation.asset.activationSurfaces,
           occluders: [...presentation.asset.occluders, ...presentation.cards] };
         contactSurface = findSurfaceBelow(presentation);
@@ -427,16 +428,19 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
     if (disposed || !ready || arrivalState !== 'finished') return;
     arrivalState = 'reported';
     arrivalInput.abort();
+    canvas.dataset.studioArrival = 'settled';
     props.onArrivalSettled?.();
+    startRobot();
   }
 
   function interruptArrival() {
     if (arrivalState === 'reported') return;
+    canvas.style.opacity = '1';
     arrivalState = 'finished';
     reportArrival();
   }
 
-  /** First visible frame starts the clock. Yaw always holds the visitor's last drawn heading. */
+  /** The cold draw sets the starting pose. Its successor starts the clock for both turn and fade. */
   function advanceArrival(now: number) {
     if (arrivalState === 'waiting') {
       if (!arrival || reducedMotion || selected || assistant?.panelOpen) {
@@ -444,10 +448,16 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
         return;
       }
       arrivalState = 'moving';
-      arrivalStarted = now;
     }
     if (arrivalState !== 'moving' || !home) return;
-    const progress = THREE.MathUtils.clamp((now - arrivalStarted) / ARRIVAL_VIEW.durationMs, 0, 1);
+    const delta = now - (arrivalPrevious ?? now);
+    arrivalElapsed += THREE.MathUtils.clamp(delta, 0, ARRIVAL_VIEW.maxFrameMs);
+    if (ready) arrivalPrevious = now;
+    const progress = Math.min(arrivalElapsed / ARRIVAL_VIEW.durationMs, 1);
+    if (canvas.style.opacity !== '1') {
+      const fade = Math.min(arrivalElapsed / ARRIVAL_VIEW.fadeMs, 1);
+      canvas.style.opacity = String(ARRIVAL_VIEW.easeOutCubic(fade));
+    }
     const start = THREE.MathUtils.clamp(home.yaw - ARRIVAL_VIEW.leftDegrees, ...STUDIO_VIEW.yawBounds);
     yaw = THREE.MathUtils.lerp(start, home.yaw, ARRIVAL_VIEW.easeOutCubic(progress));
     if (progress === 1) arrivalState = 'finished';
@@ -648,7 +658,7 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
         try {
           robot.readAnchors(anchorHead, anchorTray);
           updateContact();
-          proto?.update(now, anchorHead, anchorTray, camera, Boolean(assistant?.attentionRequested) && !assistant?.panelOpen, reducedMotion, robot.time);
+          robotLook?.update(now, anchorHead, anchorTray, camera, Boolean(assistant?.attentionRequested) && !assistant?.panelOpen, reducedMotion, robot.time);
         } catch { robotFailed(); robotMoving = false; }
       }
       if (renderer.shadowMap.needsUpdate) roomDirty = true;
@@ -978,7 +988,7 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
       canvas.dataset.studioInteractionEnabled = String(interactionEnabled);
       if (!interactionEnabled || assistant?.panelOpen) { pendingCommands.length = 0; cancelPointer(); }
       if (!assistant && previousAssistant) { releaseRobot(); cancelPointer(); invalidate(); }
-      else if (assistant && !previousAssistant) startRobot();
+      else if (assistant && !previousAssistant && arrivalState === 'reported') startRobot();
       const selectionChanged = selected !== state.selectedProjectId;
       const framingChanged = projectFraming !== state.projectFraming;
       selected = state.selectedProjectId;
@@ -1015,7 +1025,7 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
     // HTML controls and the canvas both belong to the visit, including input consumed by a dialog.
     const visitorInput = (event: Event) => { if (event.isTrusted) interruptArrival(); };
     cleanups.push(() => arrivalInput.abort());
-    for (const type of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'click', 'input']) {
+    for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'keydown', 'keyup', 'wheel', 'click', 'beforeinput', 'input']) {
       document.addEventListener(type, visitorInput, { passive: true, capture: true, signal: arrivalInput.signal });
     }
     // The post chain antialiases in its own targets; the canvas keeps MSAA only for the direct path.
@@ -1124,7 +1134,6 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
         // State may have changed while fetch/decode was pending. Style from the
         // current selection; first usable render applies the retained commands.
         styleTargets();
-        startRobot();
       } catch { fail(); }
     }, () => {
       if (!disposed && token === generation) fail();

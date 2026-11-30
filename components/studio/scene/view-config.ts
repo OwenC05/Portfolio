@@ -46,5 +46,7 @@ export const PROJECT_VIEW = {
 export const ARRIVAL_VIEW = {
   leftDegrees: 12,
   durationMs: 1400,
+  fadeMs: 900,
+  maxFrameMs: 50,
   easeOutCubic: (progress: number) => 1 - (1 - progress) ** 3,
 };

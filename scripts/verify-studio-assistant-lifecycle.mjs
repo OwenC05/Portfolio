@@ -301,9 +301,9 @@ function bar(label, textShown, shortCount = false, closeText = true) {
         count.getBoundingClientRect().right <= rects[0].left &&
         [bar, dialog, document.documentElement].every(node => node.scrollWidth <= node.clientWidth + 1) }
   })
-  const tree = snapshot()
+  const controls = tree()
   const names = state.order
-  const hasNames = ref(tree, 'button', new RegExp('^' + state.name + '$')) && ref(tree, 'button', /^Close$/)
+  const hasNames = ref(controls, 'button', new RegExp('^' + state.name + '$')) && ref(controls, 'button', /^Close$/)
   check(label + ' shows the specified text and accessible names', hasNames &&
     (textShown ? state.text === state.name : !state.text) && state.shortCount === shortCount &&
     (closeText ? state.closeText === 'Close' : !state.closeText) && /^Project [123] of 3$/.test(state.count), state)

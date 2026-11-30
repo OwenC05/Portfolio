@@ -2,8 +2,7 @@ import type { StudioProject } from './studio-contract';
 
 export const studioProfile = {
   name: 'Owen Cheung',
-  role: 'Software engineering / Applied AI',
-  studioRole: 'Software engineering and applied AI',
+  role: 'Data scientist and AI engineer',
   studioLede: 'I build software around AI: retrieval, evaluation and workflows people can inspect.',
   studioInvitation: 'This is my studio. Open a screen to read a project, or ask the robot about my work.',
   intro:
@@ -21,7 +20,6 @@ export const studioProfile = {
 } as const satisfies {
   name: string;
   role: string;
-  studioRole: string;
   studioLede: string;
   studioInvitation: string;
   intro: string;

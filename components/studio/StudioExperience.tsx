@@ -13,7 +13,7 @@ import {
   type ReactEventHandler,
   type ReactNode,
 } from 'react'
-import StudioShell, { type StudioShellProps } from '@/app/studio/StudioShell'
+import StudioShell from '@/app/studio/StudioShell'
 import { useAssistantRun } from '@/components/assistant/useAssistantRun'
 import { createPanelNavigation } from '@/app/studio/panel-navigation'
 import { lockPanelScroll } from '@/app/studio/panel-scroll'
@@ -41,8 +41,6 @@ type PanelTarget =
   | { kind: 'assistant' }
 type PanelState = PanelTarget & { epoch: number }
 const ASK_HEADING_ID = 'studio-ask-heading'
-const DEFAULT_SHEET: ProjectFraming = 'rail'
-const DEFAULT_TYPE: StudioShellProps['typePair'] = 'besley'
 const VISIT_KEY = 'studio-arrival-seen'
 // A renderer that never acknowledges settlement must still release the room controls.
 // At 15 fps the phone needs 64 capped steps, a clock-start frame and up to 800 ms for the robot.
@@ -117,8 +115,7 @@ export default function StudioExperience({
   const [reducedMotion, setReducedMotion] = useState(true)
   const [viewCommand, setViewCommand] = useState<StudioViewCommand | null>(null)
   const [projectsOpen, setProjectsOpen] = useState(false)
-  const [sheet, setSheet] = useState<ProjectFraming>(DEFAULT_SHEET)
-  const [typePair, setTypePair] = useState<StudioShellProps['typePair']>(DEFAULT_TYPE)
+  const [sheet, setSheet] = useState<ProjectFraming>('rail')
   const [introDone, setIntroDone] = useState(false)
   const [arrivalTagReady, setArrivalTagReady] = useState(false)
   const [arrivalRequested, setArrivalRequested] = useState(false)
@@ -203,9 +200,6 @@ export default function StudioExperience({
     const query = window.matchMedia?.('(prefers-reduced-motion: reduce)')
     if (!visitChecked.current) {
       visitChecked.current = true
-      const search = new URLSearchParams(window.location.search)
-      setSheet(search.get('sheet') === 'screen' ? 'screen' : DEFAULT_SHEET)
-      setTypePair(search.get('type') === 'park' ? 'park' : DEFAULT_TYPE)
       setArrivalRequested(
         firstStudioVisit() && query?.matches === false &&
         !projectIdFromHash(window.location.hash) && panelIntent.current.kind === 'none'
@@ -599,7 +593,6 @@ export default function StudioExperience({
       assistantOpen={askOpen}
       sceneViewportRef={sceneViewportRef}
       projectFraming={sheet}
-      typePair={typePair}
       arrivalStage={arrivalStage}
       checkingEnhancement={enhancement === null}
       introDone={introDone}
@@ -643,6 +636,8 @@ export default function StudioExperience({
           <ProjectSheet
             key={project.id}
             variant={sheet}
+            onChangeView={setSheet}
+            reducedMotion={reducedMotion}
             project={project}
             index={projectIndex}
             projects={studioProjects}

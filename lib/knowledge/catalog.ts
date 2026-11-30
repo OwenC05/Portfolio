@@ -139,7 +139,7 @@ export const publishedKnowledge: readonly KnowledgeRecord[] = [
         text: 'The current public evidence is Owen’s curated project account in the Studio. The underlying research materials and assessment submissions are not published here. Findings concern a small fictional fixture and its scoring protocol; ambiguous abstentions depend on interpretation of the scoring rules. No dissertation novelty, general performance uplift or final research outcome is claimed.',
       },
     ],
-    links: [{ label: 'Studio project overview', href: '/studio' }],
+    links: [{ label: 'Studio project overview', href: '/' }],
   },
   {
     id: 'copilot',

@@ -66,9 +66,9 @@ export async function nativeVisibility(base) {
     sessionId = attached.sessionId
     await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false })
     await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
-    await send('Page.navigate', { url: base + '/studio#project-dissertation' })
-    await until("document.querySelector('[data-arrival=settled] dialog:modal button')")
-    await js("document.querySelector('dialog:modal button').click()")
+    await send('Page.navigate', { url: base + '/#project-dissertation' })
+    await until("document.querySelector('[data-arrival=settled] dialog:modal button[aria-label=Close]')")
+    await js("document.querySelector('dialog:modal button[aria-label=Close]').click()")
     await until("document.querySelector('#studio[data-robot-in-view] canvas') && !document.querySelector('dialog').open")
     await delay(900)
     await js(`(${() => {
@@ -85,7 +85,7 @@ export async function nativeVisibility(base) {
     await until("location.pathname === '/work'")
     await delay(1500)
     await js('history.back()')
-    await until("location.pathname === '/studio' && document.querySelector('[data-arrival=settled]')")
+    await until("location.pathname === '/' && document.querySelector('[data-arrival=settled]')")
     await until("Number(document.querySelector('canvas').dataset.studioRenderCount) > window.__visibilityTrace?.at(-1)?.count")
     return await js(`({ events: window.__visibilityTrace, before: window.__priorCount,
       after: Number(document.querySelector('canvas').dataset.studioRenderCount) })`)
@@ -217,11 +217,11 @@ export function browser(defaultOutput) {
     return false
   }
   const capture = name => copyFileSync(call('screenshot').path, join(output, name + '.png'))
-  const base = process.env.STUDIO_BASE || read(() => /^https?:$/.test(location.protocol) && location.origin) || 'http://127.0.0.1:4332'
+  const base = process.env.STUDIO_BASE || read(() => /^https?:$/.test(location.protocol) && location.origin) || 'http://127.0.0.1:4336'
   let visited = false
   function prepare(search = '', width = 1440, height = 900) {
     if (!visited) {
-      call('goto', '--url', base + '/studio#project-dissertation')
+      call('goto', '--url', base + '/#project-dissertation')
       settle()
       visited = true
     }
@@ -229,7 +229,9 @@ export function browser(defaultOutput) {
     viewport(width, height)
     waitFor(() => window.next?.router?.push, 'Same-tab navigation ready')
     read(observeScene)
-    read(url => { window.next.router.push(url) }, '/studio' + search)
+    // This instrumented same-document entry keeps the canvas at the viewport origin.
+    // A separate hard navigation covers the browser's actual project-fragment scrolling.
+    read(url => { window.next.router.push(url, { scroll: !url.includes('#') }) }, '/' + search)
     settle()
     waitFor(() => window.__studioView?.()?.head, 'Production room, drawn camera and robot attached')
   }
@@ -269,7 +271,7 @@ export function browser(defaultOutput) {
     return { points, centre, click, hit: !!hit }
   }
   function check(name, value, detail) {
-    waitFor(() => location.pathname !== '/studio' || document.querySelector('[data-arrival=settled]'), 'Settled Studio for ' + name)
+    waitFor(() => location.pathname !== '/' || document.querySelector('[data-arrival=settled]'), 'Settled Studio for ' + name)
     checks.push({ name, passed: Boolean(value), ...(detail !== undefined && { detail }) })
     console.log(`${value ? 'PASS' : 'FAIL'}  ${name}${!value && detail ? '  ' + JSON.stringify(detail) : ''}`)
   }

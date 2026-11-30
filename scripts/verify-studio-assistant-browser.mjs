@@ -72,7 +72,7 @@ function paletteResponse() {
 scenario('Desktop source search and responsive layout complete', () => {
   prepare()
   const baseline = evaluate(`JSON.stringify({url:location.href,canvas:document.querySelector('canvas')?.dataset,dialogs:document.querySelectorAll('dialog').length,viewport:[innerWidth,innerHeight],overflow:document.documentElement.scrollWidth>innerWidth})`)
-  check('Studio has one canvas and one native dialog', baseline.canvas && baseline.dialogs === 1 && read(() => document.querySelectorAll('canvas').length === 1))
+  check('Studio has one canvas and one native dialog', new URL(baseline.url).pathname === '/' && baseline.canvas && baseline.dialogs === 1 && read(() => document.querySelectorAll('canvas').length === 1))
   check('Desktop has no horizontal overflow', !baseline.overflow)
   check('Desktop offers the visible robot tag and hides the phone button', read(([robot, phone]) =>
     document.querySelector(robot).offsetWidth > 0 && !document.querySelector(robot).inert &&
@@ -205,6 +205,11 @@ for (const width of [390, 320]) {
         { hit: tabActivate(phoneButton, 'button[aria-controls=studio-projects]') }
       check(width + 'px phone ' + via + ' opens Ask and focuses the question',
         action.hit && askFocused(), action)
+      waitFor(() => {
+        const { head, tray, host } = window.__studioView()
+        return [head, tray].every(point => point.x >= host.left && point.x <= host.right &&
+          point.y >= host.top && point.y <= host.bottom)
+      }, 'Phone Ask has brought the robot into view before Escape')
       key('Escape')
       // The camera returns from Ask to its resting view before the dock can be used again.
       waitFor(() => document.querySelector('canvas')?.dataset.studioLoopMode === 'on-demand', 'Phone returned to rest')

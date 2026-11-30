@@ -40,7 +40,7 @@ export default async function WorkDetail({
           <Link href="/work">All work</Link>
           <Link href="/ask">Ask the portfolio</Link>
           <Link href="/writing">Writing</Link>
-          <Link href="/studio">Studio</Link>
+          <Link href="/">Studio</Link>
         </nav>
         <article className={styles.article}>
           <p className={styles.eyebrow}>

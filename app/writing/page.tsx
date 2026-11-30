@@ -36,7 +36,6 @@ export default function WritingPage() {
           <Link href="/">Home</Link>
           <Link href="/work">Work & background</Link>
           <Link href="/ask">Ask the portfolio</Link>
-          <Link href="/studio">Studio</Link>
         </nav>
         <p className={styles.eyebrow}>Owen Cheung / Writing</p>
         <h1 className={styles.title}>Notes worth sharing.</h1>

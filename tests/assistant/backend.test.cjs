@@ -192,6 +192,7 @@ test('network, malformed and other provider failures retain sources and expose o
     ['connection', 'provider-error', async () => { throw new Error(config.apiKey) }],
     ['api-error', 'provider-error', json({ error: { message: config.apiKey } }, 418)],
     ['billing', 'provider-error', json({ error: { type: 'billing_error', message: config.apiKey } }, 400)],
+    ['billing', 'provider-error', json({ error: { type: 'api_error', message: config.apiKey } }, 402)],
     ['invalid-output', 'invalid-output', async () => new Response('malformed', { headers: { 'content-type': 'application/json' } })],
     ['invalid-output', 'invalid-output', json({ stop_reason: 'end_turn', content: [{ type: 'thinking', thinking: config.apiKey }] })],
     ['unexpected-stop', 'invalid-output', json({ stop_reason: 'stop_sequence', content: [{ type: 'text', text: JSON.stringify(reply) }] })],
@@ -239,7 +240,9 @@ test('the single deadline still stops a body that stalls after HTTP headers', as
   const answer = await generate('Python', hits, config, new AbortController().signal, async (_url, init) => {
     calls++
     const body = new ReadableStream({ start(output) {
+      const watchdog = setTimeout(() => output.error(Error('fixture body was never interrupted')), 300)
       init.signal.addEventListener('abort', () => {
+        clearTimeout(watchdog)
         interrupted = true
         output.error(new DOMException('fixture deadline', 'AbortError'))
       }, { once: true })

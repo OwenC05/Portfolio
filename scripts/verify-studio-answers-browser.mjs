@@ -3,11 +3,11 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { STUB_URL } from './assistant-stub-gateway.mjs'
+import { createStubServer, STUB_BASE_URL } from './assistant-stub-claude.mjs'
 
 const origin = 'http://127.0.0.1:4333'
 const chrome = process.env.CHROME_PATH || [
@@ -153,7 +153,7 @@ const askButton = `[...document.querySelectorAll('button')].find(b => /^Ask (abo
   !b.hidden && !b.inert && b.checkVisibility({visibilityProperty:true,opacityProperty:true}) && b.getBoundingClientRect().width >= 40)`
 const chip = (i) => `document.querySelectorAll('[data-holo-chat] button[aria-controls]')[${i}]`
 
-async function checkPage(browser, width, height, enabled, pace) {
+async function checkPage(browser, width, height, enabled, pace, offReason) {
   const { browserContextId } = await browser.send('Target.createBrowserContext')
   try {
     const { targetId } = await browser.send('Target.createTarget', { url: 'about:blank', browserContextId })
@@ -186,6 +186,21 @@ async function checkPage(browser, width, height, enabled, pace) {
       await send('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', buttons: 1, clickCount: 1, ...point })
       await send('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...point })
     }
+    await send('Page.navigate', { url: origin + '/ask' })
+    await until(() => read("!!document.querySelector('article h2')"), 'Ask workbench')
+    assert.equal(await read("document.querySelector('article h2').textContent.trim()"), enabled ? 'Answer' : 'Results')
+    assert.equal(await read("document.body.innerText.includes('Source-search preview.')"), !enabled)
+    await pace()
+    await click("document.querySelector('form textarea')")
+    await send('Input.insertText', { text: 'What has Owen worked on at LexisNexis?' })
+    await click("document.querySelector('form button[type=submit]')")
+    await until(() => responses.length === 1 && finished.has(responses[0].id), 'workbench answer')
+    const workbenchEvents = (await send('Network.getResponseBody', { requestId: responses[0].id })).body.trim().split('\n').map(JSON.parse)
+    assert.equal(workbenchEvents.some(e => e.type === 'generation'), enabled)
+    const workbenchAnswer = workbenchEvents.find(e => e.type === 'answer').answer
+    assert.equal(workbenchAnswer.mode, enabled ? 'generated' : 'sources')
+    assert.equal(workbenchAnswer.fallbackReason, enabled ? undefined : offReason)
+    console.log(width + 'x' + height + ' workbench ' + (enabled ? 'written' : offReason) + ': pass')
     await send('Page.navigate', { url: origin + '/studio' })
     await until(() => read(`!!(${askButton}) && (document.querySelector('[data-arrival]')?.dataset.arrival === 'settled' || !!document.querySelector('[data-scene-status="unavailable"]'))`), 'Studio Ask entry', 90_000)
     await click(askButton)
@@ -201,7 +216,7 @@ async function checkPage(browser, width, height, enabled, pace) {
     assert.equal(idle.intro, enabled
       ? 'This searches Owen’s published portfolio sources. An AI model then writes a short answer from the matching passages, which appear beside the robot. Your question is sent to that model.'
       : 'This searches Owen’s published portfolio sources and shows the matching passages beside the robot. It does not write an answer.')
-    const cases = enabled ? ['good', 'fenced', 'abstain', 'empty', 'invalid-json', 'bad-quote', '429', '402', '403', '500', 'oversize', 'timeout', 'cancel'] : ['off']
+    const cases = enabled ? ['good', 'thinking', 'abstain', 'empty', 'refusal', 'max-tokens', 'invalid-json', 'bad-quote', '400', '401', '429', '402', 'low-balance', '403', '500', '529', 'timeout', 'cancel'] : ['off']
     for (const mode of cases) {
       await pace()
       const before = responses.length
@@ -228,7 +243,7 @@ async function checkPage(browser, width, height, enabled, pace) {
         await until(async () => /Finished in /.test((await state()).status), mode + ' final status')
         const ui = await state()
         assert.deepEqual(ui.cards.map((c) => c.key), hits.map((h) => [h.sourceId, h.chunkId]))
-        if (mode === 'good' || mode === 'fenced') {
+        if (mode === 'good' || mode === 'thinking') {
           assert.equal(answer.mode, 'generated')
           assert.equal(await read("document.activeElement === document.querySelector('[data-holo-chat] textarea')"), true,
             'answer arrival preserves question-field focus')
@@ -258,8 +273,9 @@ async function checkPage(browser, width, height, enabled, pace) {
             assert.match(ui.status, /^No matching sources /)
             assert.deepEqual(ui.notes, ['Owen’s portfolio sources don’t support an answer to this, so the assistant won’t guess.'])
           } else {
-            const reason = { off: 'disabled', 'invalid-json': 'invalid-output', 'bad-quote': 'invalid-output', 429: 'rate-limited',
-              402: 'provider-error', 403: 'authentication-error', 500: 'provider-error', oversize: 'response-too-large', timeout: 'timeout' }[mode]
+            const reason = { off: offReason, 'invalid-json': 'invalid-output', 'bad-quote': 'invalid-output', 429: 'rate-limited',
+              refusal: 'invalid-output', 'max-tokens': 'invalid-output', 400: 'provider-error', 401: 'authentication-error',
+              402: 'provider-error', 'low-balance': 'provider-error', 403: 'authentication-error', 500: 'provider-error', 529: 'provider-error', timeout: 'timeout' }[mode]
             assert.equal(answer.mode, 'sources')
             assert.equal(answer.fallbackReason, reason)
             assert.deepEqual(ui.notes, [enabled ? fallbackNote : fallbackNote.slice(fallbackNote.indexOf('These are'))])
@@ -408,15 +424,38 @@ async function checkCitations({ state, read, send, click, hits, answer, width })
   }
 }
 
-async function verify(enabled, rebuild) {
-  const env = { ...process.env, VERCEL: '', VERCEL_OIDC_TOKEN: '', AI_GATEWAY_API_KEY: 'loopback-fixture',
-    ASSISTANT_MODEL: 'amazon/nova-micro', ASSISTANT_GATEWAY_URL: STUB_URL,
-    ASSISTANT_GENERATION_ENABLED: String(enabled), NEXT_TELEMETRY_DISABLED: '1' }
+const fixtureKey = 'portfolio-local-only-build-sentinel-de4ab2'
+async function verifyBuildBoundary() {
+  const dir = '.next/static'
+  const assets = (await readdir(dir, { recursive: true, withFileTypes: true }))
+    .filter(entry => entry.isFile()).map(entry => join(entry.parentPath, entry.name))
+  const pages = ['ask', 'studio'].flatMap(name => ['html', 'rsc'].map(ext => '.next/server/app/' + name + '.' + ext))
+  for (const file of [...assets, ...pages]) {
+    const bytes = await readFile(file)
+    assert.ok(!bytes.includes(fixtureKey), 'fixture key in ' + file)
+    if (file.endsWith('.js')) for (const marker of ['api.anthropic.com', '@anthropic-ai/sdk']) {
+      assert.ok(!bytes.includes(marker), 'server SDK marker in ' + file)
+    }
+  }
+  console.log('Client boundary: ' + assets.length + ' static files and ' + pages.length + ' prerendered HTML/RSC files passed')
+}
+
+async function verify(enabled, rebuild, overrides = {}, offReason = 'disabled') {
+  const env = { ...process.env, VERCEL: '', ANTHROPIC_API_KEY: fixtureKey,
+    ASSISTANT_MODEL: 'claude-haiku-5-5', ASSISTANT_CLAUDE_BASE_URL: STUB_BASE_URL,
+    ASSISTANT_GENERATION_ENABLED: String(enabled), NEXT_TELEMETRY_DISABLED: '1', ...overrides }
   if (rebuild) {
     const build = child(process.execPath, [next, 'build', '--no-lint'], { env, stdio: 'inherit' })
     assert.equal(await build.closed, 0, 'production build')
   }
-  const stub = await service(['scripts/assistant-stub-gateway.mjs'], env, /Stub listening/)
+  await verifyBuildBoundary()
+  const stub = createStubServer()
+  let calls = 0
+  stub.on('request', () => { calls++ })
+  await new Promise((ready, reject) => {
+    stub.once('error', reject)
+    stub.listen(4334, '127.0.0.1', ready)
+  })
   try {
     const site = await service([next, 'start', '--hostname', '127.0.0.1', '--port', '4333'], env, /Ready in/)
     try {
@@ -428,12 +467,19 @@ async function verify(enabled, rebuild) {
           if (starts.length === 12) await sleep(Math.max(0, starts.shift() + 62_000 - Date.now()))
           starts.push(Date.now())
         }
-        for (const [w, h] of viewports) await checkPage(browser, w, h, enabled, pace)
+        for (const [w, h] of viewports) await checkPage(browser, w, h, enabled, pace, offReason)
+        assert.ok(enabled ? calls > 0 : calls === 0, 'provider call count for ' + offReason + ': ' + calls)
+        console.log((enabled ? 'written' : offReason) + ': ' + calls + ' requests reached the loopback fixture')
       } finally { await browser.close() }
     } finally { await site.stop() }
-  } finally { await stub.stop() }
+  } finally { await new Promise(done => stub.close(done)) }
 }
 
 const option = process.argv[2]
-assert.ok(!option || ['--off', '--on'].includes(option), 'Use --off, --on, or no argument for both builds.')
-for (const enabled of option ? [option === '--on'] : [false, true]) await verify(enabled, !option)
+assert.ok(!option || ['--off', '--on', '--config'].includes(option), 'Use --off, --on, --config, or no argument for both builds.')
+if (option === '--config') {
+  await verify(false, true, { ASSISTANT_GENERATION_ENABLED: 'true', ANTHROPIC_API_KEY: '' }, 'missing-credential')
+  await verify(false, true, { ASSISTANT_GENERATION_ENABLED: 'true', ASSISTANT_MODEL: 'unlisted' }, 'invalid-config')
+} else {
+  for (const enabled of option ? [option === '--on'] : [false, true]) await verify(enabled, !option)
+}

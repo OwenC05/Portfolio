@@ -37,7 +37,7 @@ export interface RenderPipeline {
    */
   render(frame: PipelineFrame): void;
   /**
-   * Issues shader compiles for every material in `scene`, for this path's scene target, without
+   * Issues shader compiles for the room or added subtree with the scene's lights and target, without
    * waiting for them. Three otherwise compiles a program on first sight, which on ANGLE can
    * block a frame for 100-200 ms when the camera eases onto an object not yet drawn.
    */

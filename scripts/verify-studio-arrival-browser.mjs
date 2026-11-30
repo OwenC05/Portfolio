@@ -296,6 +296,12 @@ function timing(data) {
     firstYaw: round(first.yaw), firstHeadDraw: first.headDraw, firstHeadInShot: first.inShot, settled: round(rest.t),
     firstRobot: round(rows.find((r) => r.robot)?.t), robotRequest: round(data.robotRequest) };
   console.log(JSON.stringify({ timings: report }));
+  if (data.tasks.length) {
+    const active = data.tasks.filter((task) => task.start >= first.t && task.start < settleTime);
+    const longTasks = data.longTasks.filter((task) => task.start >= rows[0].t && task.start < settleTime);
+    console.log(JSON.stringify({ longestArrivalCallback: round(Math.max(0, ...active.map((task) => task.ms))),
+      longTasks, slowRafs: data.tasks.filter((task) => task.ms >= 12), slowGL: data.calls }));
+  }
   return { rows, first, rest, post: longest(settleTime, true) };
 }
 
@@ -367,15 +373,11 @@ function verifyPlain(data, home, entry, early, failed) {
   const first = (pred) => rows.find(pred)?.t;
   const firstVisible = first((r) => r.opacity > 0);
   const settled = first((r) => r.stage === 'settled');
-  const activeCalls = data.tasks.filter((task) => task.start >= firstVisible && task.start < (data.reports[0] ?? settled));
-  const maxRender = Math.max(0, ...activeCalls.map((task) => task.ms));
-  const longTasks = data.longTasks.filter((task) => task.start >= start.t && task.start < settled);
-  const slowRafs = data.tasks.filter((task) => task.ms >= 12);
   console.log(JSON.stringify({ measured: { firstDraw: round(start.t), firstVisible: round(firstVisible),
     longestMoveFrame: round(Math.max(0, ...intervals)), firstRobotFrame: round(first((r) => r.robot)),
     firstEntry: round(first((r) => r[entry])), settled: round(settled), robotRequest: round(data.robotRequest),
     arrivalValues: unique, changeDuration: round(duration), largestStep: round(Math.max(0, ...steps)),
-    fullOpacity: round(first((r) => r.opacity === 1)) }, ...(profileGL ? { longestArrivalCallback: round(maxRender), longTasks, slowRafs, slowGL: data.calls } : {}) }));
+    fullOpacity: round(first((r) => r.opacity === 1)) } }));
   assert.equal(start.yaw, home - 12);
   assert.ok(unique - 2 >= 20, 'at least 20 intermediate headings; observed ' + (unique - 2));
   assert.ok(duration >= 1300, 'first to last change in at least 1300 ms');

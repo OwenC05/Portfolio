@@ -214,7 +214,7 @@ test('the presentation fires one beat per edge, glances toward the selected sour
 // ---------------------------------------------------------------- idle life on the real robot
 
 test('shared beat: head leads each float, the ribbon follows, and turn and lean repeat on the second beat', async () => {
-  assert.deepEqual({ ...rigModule.protoFlags() }, { sync: true, ringless: true });
+  assert.equal('protoFlags' in rigModule, false);
   await checkIdle(false);
 });
 

@@ -4,16 +4,7 @@ import { SYNC } from './motion/rig';
 import { RobotResources } from './resources';
 import type { RobotAsset } from './types';
 
-const CHOSEN_LOOK = Object.freeze({
-  variant: 'toon', glow: true, ring: false, eyes: 'amber', hot: false, glints: true, pupils: true,
-} as const);
-export type ProtoOptions = typeof CHOSEN_LOOK;
-
-export function readProtoOptions(_search: string): ProtoOptions {
-  return CHOSEN_LOOK;
-}
-
-export interface RobotProto {
+export interface RobotLook {
   /** `beatTime` is the presentation's motion clock in seconds. */
   update(now: number, head: THREE.Vector3, tray: THREE.Vector3, camera: THREE.Camera, attention: boolean, reducedMotion: boolean, beatTime: number): void;
   dispose(): void;
@@ -68,18 +59,18 @@ function toonRamp() {
 
 function addRim(material: THREE.MeshToonMaterial, strength: { value: number }, share: number) {
   material.onBeforeCompile = (shader) => {
-    shader.uniforms.protoRim = strength;
-    shader.uniforms.protoRimColor = { value: WARM };
+    shader.uniforms.rim = strength;
+    shader.uniforms.rimColor = { value: WARM };
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float protoRim;\nuniform vec3 protoRimColor;')
+      .replace('#include <common>', '#include <common>\nuniform float rim;\nuniform vec3 rimColor;')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        float protoEdge = pow(1.0 - saturate(dot(normalize(normal), normalize(vViewPosition))), 2.6);
-        totalEmissiveRadiance += protoRimColor * protoEdge * protoRim * ${share.toFixed(2)};`);
+        float edge = pow(1.0 - saturate(dot(normalize(normal), normalize(vViewPosition))), 2.6);
+        totalEmissiveRadiance += rimColor * edge * rim * ${share.toFixed(2)};`);
   };
-  material.customProgramCacheKey = () => `proto-rim-${share}`;
+  material.customProgramCacheKey = () => `robot-rim-${share}`;
 }
 
-export function createRobotProto(asset: RobotAsset, scene: THREE.Scene, liveLayer: number, _options: ProtoOptions): RobotProto {
+export function createRobotLook(asset: RobotAsset, scene: THREE.Scene, liveLayer: number): RobotLook {
   const owned = new RobotResources();
   const added: THREE.Object3D[] = [];
   const originals = new Map<THREE.Mesh, THREE.Material>();
@@ -117,7 +108,7 @@ export function createRobotProto(asset: RobotAsset, scene: THREE.Scene, liveLaye
     const ramp = owned.own(toonRamp());
     const replacements = new Map<THREE.Material, THREE.Material>();
     const outline = owned.own(new THREE.MeshBasicMaterial({ color: new THREE.Color(0.11, 0.06, 0.03), side: THREE.BackSide }));
-    outline.name = 'ProtoOutline';
+    outline.name = 'RobotOutline';
     outline.onBeforeCompile = (shader) => {
       shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\ntransformed += normalize(normal) * ${OUTLINE_WIDTH};`);
     };
@@ -158,7 +149,7 @@ export function createRobotProto(asset: RobotAsset, scene: THREE.Scene, liveLaye
       }
       if (OUTLINED.test(mesh.name)) {
         const hull = new THREE.Mesh(mesh.geometry, outline);
-        hull.name = 'ProtoOutlineHull';
+        hull.name = `RobotOutlineHull_${mesh.name}`;
         attach(mesh, hull);
       }
     }
@@ -175,12 +166,12 @@ export function createRobotProto(asset: RobotAsset, scene: THREE.Scene, liveLaye
       mesh.frustumCulled = false;
       return attach(scene, mesh);
     };
-    const halo = billboard('ProtoRobotHalo', -10);
+    const halo = billboard('RobotHalo', -10);
     // r187 gathers lights by camera mask. The cached room and live robot use separate camera passes.
     const light = new THREE.PointLight(WARM, 0, GLOW.lightDistance, GLOW.lightDecay);
-    light.name = 'ProtoRobotGlowLight';
+    light.name = 'RobotGlowLight';
     attach(scene, light);
-    const tip = billboard('ProtoHologramTip', 3);
+    const tip = billboard('HologramTip', 3);
     tip.visible = false;
     const projector = tray.getObjectByName('AssistantTrayProjector') as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> | undefined;
     const centre = new THREE.Vector3(), toCamera = new THREE.Vector3();

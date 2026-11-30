@@ -8,7 +8,7 @@ import type { RobotAsset, RobotPresentation } from './robot/types';
 import { loadStudioPilot } from './load-pilot';
 import { ARRIVAL_VIEW, ASSISTANT_VIEW, PROJECT_VIEW, STUDIO_VIEW } from './view-config';
 import { pickScene } from './picking';
-import { createRobotProto, readProtoOptions, type RobotProto } from './robot/proto-look';
+import { createRobotLook, type RobotLook } from './robot/look';
 import { ALL_LAYERS_MASK, LIVE_LAYER, ROOM_LAYER, createRenderPipeline, probePostSupport, type ContactShadowState, type RenderPipeline } from './render/pipeline';
 import { LOOK } from './render/look';
 import { easeInOut, forwardFor, solveFraming } from './render/framing';
@@ -82,7 +82,7 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
   let robotAbort: AbortController | null = null;
   let robotGeneration = 0;
   let robotReady = false;
-  let proto: RobotProto | null = null;
+  let robotLook: RobotLook | null = null;
   let robotPendingFrame = false;
   /** The attachment (null: the room alone) whose materials were last warmed; undefined: none yet. */
   let warmedFor: RobotPresentation | null | undefined;
@@ -323,8 +323,8 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
     contactSurface = null;
     unwatchLiveLayer?.();
     unwatchLiveLayer = null;
-    proto?.dispose();
-    proto = null;
+    robotLook?.dispose();
+    robotLook = null;
     if (model) delete model.assistant;
     const owned = robot;
     robot = null;
@@ -365,7 +365,7 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
         presentation.apply(assistant!, reducedMotion, true);
         model!.scene.add(presentation.asset.root);
         unwatchLiveLayer = watchLiveLayer(presentation.asset.root);
-        proto = createRobotProto(presentation.asset, model!.scene, LIVE_LAYER, readProtoOptions(window!.location.search));
+        robotLook = createRobotLook(presentation.asset, model!.scene, LIVE_LAYER);
         model!.assistant = { activationSurfaces: presentation.asset.activationSurfaces,
           occluders: [...presentation.asset.occluders, ...presentation.cards] };
         contactSurface = findSurfaceBelow(presentation);
@@ -648,7 +648,7 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
         try {
           robot.readAnchors(anchorHead, anchorTray);
           updateContact();
-          proto?.update(now, anchorHead, anchorTray, camera, Boolean(assistant?.attentionRequested) && !assistant?.panelOpen, reducedMotion, robot.time);
+          robotLook?.update(now, anchorHead, anchorTray, camera, Boolean(assistant?.attentionRequested) && !assistant?.panelOpen, reducedMotion, robot.time);
         } catch { robotFailed(); robotMoving = false; }
       }
       if (renderer.shadowMap.needsUpdate) roomDirty = true;

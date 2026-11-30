@@ -69,7 +69,7 @@ function harness(options = {}) {
   Object.assign(window, {
     innerWidth: options.mobile ? 390 : 1440,
     devicePixelRatio: 3,
-    location: { search: '' },
+    location: { get search() { throw new Error('The controller must not read look options from the address bar'); } },
     requestAnimationFrame(callback) { frames.set(++nextFrame, callback); return nextFrame; },
     cancelAnimationFrame(id) { frames.delete(id); },
     ...(options.matchMedia ? { matchMedia: options.matchMedia } : {}),
@@ -276,14 +276,10 @@ function harness(options = {}) {
       return promise;
     },
   };
-  const lookCalls = { reads: [], creates: [], updates: [], disposals: 0 };
+  const lookCalls = { creates: [], updates: [], disposals: 0 };
   const robotLook = {
-    readProtoOptions(search) {
-      lookCalls.reads.push(search);
-      return { search };
-    },
-    createRobotProto(asset, scene, layer, settings) {
-      lookCalls.creates.push({ asset, scene, layer, settings });
+    createRobotLook(...args) {
+      lookCalls.creates.push(args);
       return {
         update(now, head, tray, camera, attention, reducedMotion, beatTime) {
           lookCalls.updates.push({ now, head: head.clone(), tray: tray.clone(), camera, attention, reducedMotion, beatTime });
@@ -300,7 +296,7 @@ function harness(options = {}) {
     './resources': resourceModule,
     './view-config': { ...viewConfig, STUDIO_VIEW: view, ASSISTANT_VIEW: options.assistantView ?? assistantView },
     './picking': picking,
-    './robot/proto-look': robotLook,
+    './robot/look': robotLook,
     './render/pipeline': pipelineModule,
     './render/look': lookModule,
     './render/framing': framingModule,
@@ -2518,11 +2514,10 @@ test('robot look receives the attachment, frame anchors, attention and motion cl
   let presentation;
   const { h, controller, asset } = await robotHarness(assistant, { onPresentation: (value) => { presentation = value; } });
   const calls = h.lookCalls;
-  assert.deepEqual(calls.reads, [h.window.location.search]);
   assert.equal(calls.creates.length, 1);
   const [created] = calls.creates;
-  assert.equal(created.asset, asset); assert.equal(created.scene, h.model.scene); assert.equal(created.layer, 1);
-  assert.deepEqual(created.settings, { search: calls.reads[0] });
+  assert.equal(created.length, 3);
+  assert.equal(created[0], asset); assert.equal(created[1], h.model.scene); assert.equal(created[2], 1);
   await h.flush(43);
   const last = calls.updates.at(-1);
   const head = new THREE.Vector3(), tray = new THREE.Vector3();

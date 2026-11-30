@@ -48,5 +48,10 @@ export const ARRIVAL_VIEW = {
   durationMs: 1400,
   fadeMs: 900,
   maxFrameMs: 50,
+  robotWaitMs: 800,
+  phoneOpen: { yaw: 17, pitch: -8 },
+  phoneHoldMs: 1400,
+  phoneTurnMs: 1800,
+  easeInOutCubic: (t: number) => t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2,
   easeOutCubic: (progress: number) => 1 - (1 - progress) ** 3,
 };

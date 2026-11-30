@@ -41,7 +41,7 @@ export interface RenderPipeline {
    * waiting for them. Three otherwise compiles a program on first sight, which on ANGLE can
    * block a frame for 100-200 ms when the camera eases onto an object not yet drawn.
    */
-  precompile(scene: THREE.Object3D, camera: THREE.Camera): void;
+  precompile(scene: THREE.Scene, camera: THREE.Camera, added?: THREE.Object3D): void;
   dispose(): void;
 }
 
@@ -749,14 +749,14 @@ export function createRenderPipeline(renderer: THREE.WebGLRenderer): RenderPipel
       }
       renderDirect(frame);
     },
-    precompile(scene, camera) {
+    precompile(scene, camera, added = scene) {
       if (disposed || typeof renderer.compile !== 'function') return;
       const previous = renderer.getRenderTarget();
       try {
         // Programs depend on the target (tone mapping and output colour space are applied only
         // on the canvas), so warm them for the target this path's scene passes draw into.
         renderer.setRenderTarget(path === 'post' && post ? post.frameTarget : null);
-        renderer.compile(scene, camera);
+        renderer.compile(added, camera, scene);
       } catch {
         // Optional: a material that fails here fails again at first use, where errors are handled.
       } finally {

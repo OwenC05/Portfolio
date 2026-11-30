@@ -98,7 +98,7 @@ export function validateLoaded(gltf: GLTF): Omit<RobotAsset, 'root' | 'dispose'>
   return { bindings, occluders, activationSurfaces: occluders.filter((mesh) => activationNames.includes(mesh.name)) };
 }
 
-export async function loadRobot(signal: AbortSignal): Promise<RobotAsset> {
+export async function loadRobot(signal: AbortSignal, beforeDecode?: () => Promise<void> | undefined): Promise<RobotAsset> {
   const owner = new RobotResources();
   try {
     checkAbort(signal);
@@ -110,6 +110,9 @@ export async function loadRobot(signal: AbortSignal): Promise<RobotAsset> {
     const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (value) => value.toString(16).padStart(2, '0')).join('');
     requireRobot(hash === profile.sha256, 'candidate hash differs');
     checkAbort(signal);
+    // A late response can finish downloading during the turn. Decode it after the visitor settles.
+    const deferred = beforeDecode?.();
+    if (deferred) { await deferred; checkAbort(signal); }
     const loader = new GLTFLoader();
     loader.register((parser) => {
       ownParser(parser, owner);

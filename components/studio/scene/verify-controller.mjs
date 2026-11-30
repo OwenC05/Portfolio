@@ -50,6 +50,8 @@ class TrackedTarget extends EventTarget {
   addEventListener(type, callback, options) {
     const handlers = this.listeners.get(type) ?? new Set();
     handlers.add(callback);
+    // Native signal removal need not call this override. Keep the recording set in sync on abort.
+    options?.signal?.addEventListener('abort', () => handlers.delete(callback), { once: true });
     this.listeners.set(type, handlers);
     this.listenerOptions.set(type, options);
     super.addEventListener(type, callback, options);
@@ -67,6 +69,7 @@ function harness(options = {}) {
   let nextFrame = 0;
   const window = new TrackedTarget();
   Object.assign(window, {
+    performance: { now: () => options.wallNow?.() ?? nowMs },
     innerWidth: options.mobile ? 390 : 1440,
     devicePixelRatio: 3,
     location: { get search() { throw new Error('The controller must not read look options from the address bar'); } },
@@ -200,10 +203,10 @@ function harness(options = {}) {
     }
     compiles = [];
     setClearColor() {}
-    compile(scene, camera) {
+    compile(scene, camera, targetScene) {
       const materials = new Set();
       scene.traverse((object) => { if (object.material) materials.add(object.material); });
-      this.compiles.push({ target: this.target, scene, camera, materials, renderCount: this.renderCount });
+      this.compiles.push({ target: this.target, scene, camera, targetScene, materials, renderCount: this.renderCount });
       return materials;
     }
     setPixelRatio(value) { this.dpr = value; }
@@ -270,10 +273,10 @@ function harness(options = {}) {
       options.onPresentation?.(presentation);
       return presentation;
     },
-    loadRobot(signal) {
+    loadRobot(signal, beforeDecode) {
       let resolve, reject;
       const promise = new Promise((yes, no) => { resolve = yes; reject = no; });
-      robotLoads.push({ signal, resolve, reject });
+      robotLoads.push({ signal, beforeDecode, resolve, reject });
       return promise;
     },
   };
@@ -314,6 +317,7 @@ function harness(options = {}) {
       selectedProjectId: options.selectedProjectId ?? null,
       projectFraming: options.projectFraming,
       arrival: options.arrival,
+      onArrivalTagReady: options.onArrivalTagReady,
       onArrivalSettled: options.onArrivalSettled,
       reducedMotion: options.reducedMotion ?? false,
       interactionEnabled: options.interactionEnabled,
@@ -1978,17 +1982,19 @@ test('R1 the room renders into the cache only when invalidated; robot frames dra
   controller.dispose(); h.assertReleased();
 });
 
-test('R2 programs are warmed after the first frame of the room and of the robot, for the scene target, never per frame', async () => {
+test('R2 programs are warmed before the first frame of the room and of the robot, for the scene target, never per frame', async () => {
   for (const options of [{}, { noHalfFloat: true }]) {
     const label = options.noHalfFloat ? 'direct' : 'post';
     const { h, controller, state } = await movingRobot(robotTest.input({ panelOpen: false }), options);
     const renderer = h.renderers[0];
     assert.equal(renderer.compiles.length, 2, `${label}: once for the room, once for the robot`);
     const [room, withRobot] = renderer.compiles;
-    assert.equal(room.renderCount, 1, `${label}: after the first frame is on screen`);
+    assert.equal(room.renderCount, 0, `${label}: before the first room draw`);
+    assert.equal(withRobot.renderCount, 1, `${label}: before the first robot draw`);
     for (const pass of [room, withRobot]) {
-      assert.equal(pass.scene, h.model.scene);
+      assert.equal(pass.scene, pass === room || label === 'direct' ? h.model.scene : state.presentation.asset.root);
       assert.equal(pass.camera, renderer.camera);
+      assert.equal(pass.targetScene, h.model.scene, `${label}: compile against the lights used by the draw`);
       if (label === 'post') assert.ok(pass.target && pass.target.samples > 0 && pass.target.texture.type === THREE.HalfFloatType, 'the multisampled HDR target');
       else assert.equal(pass.target, null, 'the canvas');
     }
@@ -2830,21 +2836,157 @@ test('at 15 fps all 28 capped steps are visible before exactly one settlement', 
   controller.dispose(); h.assertReleased();
 });
 
-test('the optional robot starts only after a natural or interrupted arrival reports its settle', async () => {
-  for (const interrupt of [false, true]) {
-    const h = harness({ arrival: true, assistant: robotTest.input({ panelOpen: false }), onArrivalSettled: () => {
-      assert.equal(h.robotImports, 0, 'no robot module during the move');
-      assert.deepEqual(h.robotStatuses, []);
-    } });
-    const controller = h.mount(); await h.flush(0); await h.flush(16);
-    for (let step = 1; step <= 27; step++) {
-      await h.flush(16 + step * 50);
-      assert.equal(h.robotImports, 0, 'no robot module during the move');
+async function robotArrival({ mobile = true, width = mobile ? 390 : 1440, height = mobile ? 844 : 900, ...options } = {}) {
+  const settlements = [], invitations = [];
+  const h = harness({ realModel: true, mobile, deferLoad: true, arrival: true, assistant: robotTest.input({ panelOpen: false }),
+    onArrivalSettled: () => settlements.push(visitorPose(h).yaw),
+    onArrivalTagReady: () => invitations.push(visitorPose(h).yaw), ...options });
+  sheetViewport(h, width, height);
+  const controller = h.mount(); await h.flush(0);
+  assert.equal(h.robotLoads.length, 1, 'robot fetch runs alongside the pending room');
+  return { h, controller, settlements, invitations };
+}
+
+test('the robot draws at zero opacity before either arrival clock starts', async () => {
+  for (const mobile of [false, true]) {
+    const { h, controller } = await robotArrival({ mobile });
+    h.robotLoads[0].resolve(await robotTest.realAsset()); h.loads[0].resolve();
+    await h.flush(25);
+    assert.deepEqual(h.robotStatuses, ['loading', 'ready'], 'cold frame includes the robot');
+    assert.equal(Number(h.canvas.style.opacity), 0, 'the first robot draw is hidden');
+    const opening = mobile ? 17 : -16;
+    assert.equal(visitorPose(h).yaw, opening, 'cold frame draws the opening pose');
+    await h.flush(1625);
+    assert.equal(Number(h.canvas.style.opacity), 0, 'robot draw time is excluded from fade');
+    await h.flush(1641);
+    closeTo(Number(h.canvas.style.opacity), 1 - (1 - 16 / 900) ** 3, 1e-9, 'next step starts the shared fade');
+    assert.equal(h.robotImports, 1);
+    controller.dispose(); h.assertReleased();
+  }
+});
+
+test('robot wait admits a ready asset through 800 ms and defers later attachment until settlement', async () => {
+  for (const delay of [799, 800, 801]) {
+    for (const interrupt of delay > 800 ? [false, true] : [false]) {
+      const { h, controller, settlements } = await robotArrival();
+      h.loads[0].resolve(); await h.flush(100);
+      await h.flush(898);
+      assert.equal(Number(h.canvas.style.opacity), 0, 'the room is dark while the robot has its allowance');
+      h.robotLoads[0].resolve(await robotTest.realAsset()); await h.flush(100 + delay);
+      if (delay <= 800) {
+        assert.equal(visitorPose(h).yaw, 17, 'a robot ready within the inclusive deadline earns the opening');
+        assert.deepEqual(h.robotStatuses, ['loading', 'ready']);
+      } else {
+        assert.equal(visitorPose(h).yaw, -25, 'a late robot gets the plain phone arrival');
+        await h.flush(950);
+        for (let i = 1; i <= 27; i++) {
+          await h.flush(950 + i * 50);
+          assert.deepEqual(h.robotStatuses, ['loading'], 'late robot cannot attach during motion');
+          assert.equal(h.model.assistant, undefined);
+        }
+        if (interrupt) h.event('keydown', { x: 0, y: 0 }, {}, h.document);
+        else await h.flush(2350);
+        assert.equal(settlements.length, 1);
+        await h.flush(2400);
+        assert.deepEqual(h.robotStatuses, ['loading', 'ready'], 'settlement releases the one late attachment');
+      }
+      assert.equal(h.robotImports, 1);
+      controller.dispose(); h.assertReleased();
     }
-    if (interrupt) h.event('keydown', { x: 0, y: 0 }, {}, h.document);
-    else await h.flush(1416);
-    await h.flush(1432);
-    assert.equal(h.robotLoads.length, 1); assert.deepEqual(h.robotStatuses, ['loading']);
+  }
+  // Without a result, the deadline itself releases the clock. Distinguish 799, 800 and 801.
+  const { h, controller } = await robotArrival();
+  h.loads[0].resolve(); await h.flush(0);
+  const cold = h.renderers[0].renderCount;
+  await h.flush(799);
+  assert.equal(h.renderers[0].renderCount, cold, '799 ms is still waiting');
+  await h.flush(800);
+  assert.equal(h.renderers[0].renderCount, cold + 1, '800 ms starts the plain arrival');
+  await h.flush(801); await h.flush(802);
+  closeTo(Number(h.canvas.style.opacity), 1 - (1 - 1 / 900) ** 3, 1e-9, '801 ms starts the fallback clock');
+  controller.dispose(); h.assertReleased();
+});
+
+test('the 800 ms allowance starts when the cold room draw completes', async () => {
+  let wall = 0;
+  const { h, controller } = await robotArrival({ wallNow: () => wall, onDraw(frame) { if (frame === 1) wall = 1800; } });
+  h.loads[0].resolve(); await h.flush(0);
+  wall += 799; h.robotLoads[0].resolve(await robotTest.realAsset()); await h.flush(wall);
+  assert.equal(visitorPose(h).yaw, 17, 'a long cold room draw does not spend the robot allowance');
+  controller.dispose(); h.assertReleased();
+});
+
+test('late robot bytes wait to decode until a natural or interrupted settle, or disposal', async () => {
+  for (const end of ['natural', 'interrupt', 'dispose']) {
+    const { h, controller, settlements } = await robotArrival();
+    h.loads[0].resolve(); await h.flush(0); await h.flush(800); await h.flush(850);
+    let released = false;
+    const wait = h.robotLoads[0].beforeDecode();
+    assert.ok(wait, 'late bytes are gated before decoding');
+    void wait.then(() => { released = true; });
+    for (let step = 1; step < 28; step++) { await h.flush(850 + step * 50); assert.equal(released, false); }
+    if (end === 'dispose') controller.dispose();
+    else if (end === 'interrupt') h.event('keydown', { x: 0, y: 0 }, {}, h.document);
+    else await h.flush(2250);
+    await Promise.resolve();
+    assert.equal(released, true, 'settlement or abort releases the decoder');
+    assert.equal(settlements.length, end === 'dispose' ? 0 : 1);
+    controller.dispose(); h.assertReleased();
+  }
+});
+
+test('phone holds, invites and turns on all 64 capped steps at 15 fps and settles once', async () => {
+  const { h, controller, settlements, invitations } = await robotArrival();
+  h.robotLoads[0].resolve(await robotTest.realAsset()); h.loads[0].resolve(); await h.flush(0);
+  const interval = 1000 / 15;
+  await h.flush(interval);
+  for (let step = 1; step <= 64; step++) {
+    await h.flush((1 + step) * interval);
+    const elapsed = step * 50;
+    const t = Math.max(0, (elapsed - 1400) / 1800);
+    const progress = t <= 0.5 ? 4 * t ** 3 : 1 - 4 * (1 - t) ** 3;
+    closeTo(visitorPose(h).yaw, 17 - 30 * progress, 1e-9, 'phone heading at capped step ' + step);
+    assert.equal(visitorPose(h).pitch, -8); assert.equal(visitorPose(h).fov, 64);
+    closeTo(Number(h.canvas.style.opacity), 1 - (1 - Math.min(elapsed / 900, 1)) ** 3, 1e-9, 'phone fade');
+    assert.equal(invitations.length, step >= 18 ? 1 : 0, 'invitation at 900 ms');
+    assert.equal(settlements.length, step === 64 ? 1 : 0, 'one phone settlement at 3200 ms');
+  }
+  h.event('keydown', { x: 0, y: 0 }, {}, h.document);
+  h.window.dispatchEvent(new Event('resize')); await h.flush(6000);
+  assert.deepEqual(settlements, [-13], 'settlement stays single after input and resize');
+  controller.dispose(); h.assertReleased();
+});
+
+test('phone uses its plain arrival for a head inside the resting lens or a failed robot', async () => {
+  for (const failed of [false, true]) {
+    // A short, wide phone uses mobileHome/mobileFov but already has the head in shot.
+    const { h, controller, settlements, invitations } = await robotArrival(failed ? {} : { width: 640, height: 360 });
+    if (failed) h.robotLoads[0].reject(Error('missing file'));
+    else h.robotLoads[0].resolve(await robotTest.realAsset());
+    h.loads[0].resolve(); await h.flush(0);
+    assert.equal(visitorPose(h).yaw, -25, 'plain opening when no phone pan is needed');
+    await h.flush(16);
+    for (let i = 1; i <= 28; i++) {
+      await h.flush(16 + i * 50);
+      closeTo(visitorPose(h).yaw, -13 - 12 * (1 - i / 28) ** 3, 1e-8, 'fallback uses desktop easing');
+    }
+    assert.deepEqual(settlements, [-13]); assert.deepEqual(invitations, []);
+    assert.deepEqual(h.robotStatuses, ['loading', failed ? 'unavailable' : 'ready']);
+    controller.dispose(); h.assertReleased();
+  }
+});
+
+test('interrupting the phone hold or turn retains the last drawn heading and reports once', async () => {
+  for (const step of [20, 46]) {
+    const { h, controller, settlements } = await robotArrival();
+    h.robotLoads[0].resolve(await robotTest.realAsset()); h.loads[0].resolve(); await h.flush(0); await h.flush(16);
+    for (let i = 1; i <= step; i++) await h.flush(16 + i * 50);
+    const yaw = visitorPose(h).yaw;
+    closeTo(yaw, step === 20 ? 17 : 2, 1e-9, 'hold or turn pose before input');
+    h.event('pointerdown', { x: 0, y: 0 }, {}, h.document);
+    assert.deepEqual(settlements, [yaw], 'phone interruption settles immediately');
+    await h.flush(3000); await h.flush(6000);
+    assert.equal(visitorPose(h).yaw, yaw, 'phone interruption keeps the drawn heading');
     assert.equal(Number(h.canvas.style.opacity), 1);
     controller.dispose(); h.assertReleased();
   }
@@ -2919,7 +3061,14 @@ test('arrival skips on the first ready frame when disabled, reduced or already i
     const controller = h.mount();
     assert.deepEqual(settled, []);
     await h.flush(1200);
-    assert.deepEqual(settled, [['ready', 1]]);
+    if (options.assistant) {
+      assert.deepEqual(h.statuses, ['loading']); assert.deepEqual(settled, []);
+      assert.equal(Number(h.canvas.style.opacity), 0, 'an already-open Ask waits at its own framing');
+      const opening = visitorPose(h);
+      await h.flush(1999); assert.deepEqual(settled, []);
+      await h.flush(2000); assert.deepEqual(visitorPose(h), opening);
+    }
+    assert.deepEqual(settled, [['ready', options.assistant ? 2 : 1]]);
     if (options.assistant) {
       closeTo(focusOnScreen(h).x, assistantView.desktop.headX, 1e-8);
       assert.equal(visitorPose(h).fov, assistantView.desktop.fov);
@@ -3048,15 +3197,28 @@ test('camera mutation checks reject regressions in sheet layout, lens consumers 
     [lens, 'centred anchors', 'controller.ts', 'anchorProbe.copy(world).project(camera);', centreLens + 'anchorProbe.copy(world).project(centred);', 'shifted robot anchors are visible'],
     [lens, 'centred culling', 'controller.ts', 'viewProjection.multiplyMatrices(camera.projectionMatrix,', centreLens + 'viewProjection.multiplyMatrices(centred.projectionMatrix,', 'shifted frustum keeps the living robot in view'],
     [lens, 'centred post depth', 'render/pipeline.ts', 'uniforms.projectionInverse.value = camera.projectionMatrixInverse;', centreLens + 'uniforms.projectionInverse.value = centred.projectionMatrixInverse;', 'post composite unprojects the same world point'],
-    ['a 1600 ms first draw leaves the full arrival for the next presented frames', 'cold draw charged', 'controller.ts', 'if (ready) arrivalPrevious = now;', 'arrivalPrevious = now;', 'first draw time is excluded'],
+    ['a 1600 ms first draw leaves the full arrival for the next presented frames', 'cold draw charged', 'controller.ts', "arrivalState = 'moving';", "arrivalState = 'moving'; arrivalPrevious = now;", 'first draw time is excluded'],
     ['a 650 ms stall in the middle consumes just 50 ms of turn and fade', 'uncapped stall', 'controller.ts', 'THREE.MathUtils.clamp(delta, 0, ARRIVAL_VIEW.maxFrameMs)', 'delta', 'stall charges one capped step'],
     ['a 650 ms stall in the middle consumes just 50 ms of turn and fade', 'uncapped fade', 'controller.ts', 'arrivalElapsed / ARRIVAL_VIEW.fadeMs', 'now / ARRIVAL_VIEW.fadeMs', 'fade uses the same capped clock'],
     ['at 15 fps all 28 capped steps are visible before exactly one settlement', 'wrong cadence cap', 'view-config.ts', 'maxFrameMs: 50', 'maxFrameMs: 49', '15 fps advances exactly one capped step'],
-    ['the optional robot starts only after a natural or interrupted arrival reports its settle', 'early robot', 'controller.ts', 'advanceArrival(now);', 'advanceArrival(now); startRobot();', 'no robot module during the move'],
+    ['the robot draws at zero opacity before either arrival clock starts', 'late fetch', 'controller.ts', '    startRobot();\r\n    void loadStudioPilot', '    void loadStudioPilot', 'robot fetch runs alongside the pending room'],
+    ['the robot draws at zero opacity before either arrival clock starts', 'late attachment', 'controller.ts', '      attachPendingRobot();', "      if (arrivalState === 'reported') attachPendingRobot();", 'cold frame includes the robot'],
+    ['robot wait admits a ready asset through 800 ms and defers later attachment until settlement', 'short wait', 'view-config.ts', 'robotWaitMs: 800', 'robotWaitMs: 799', 'a robot ready within the inclusive deadline earns the opening'],
+    ['robot wait admits a ready asset through 800 ms and defers later attachment until settlement', 'long wait', 'view-config.ts', 'robotWaitMs: 800', 'robotWaitMs: 801', 'a late robot gets the plain phone arrival'],
+    ['robot wait admits a ready asset through 800 ms and defers later attachment until settlement', 'mid-turn attachment', 'controller.ts', " || !model || arrivalState === 'moving') return;", ' || !model) return;', 'late robot cannot attach during motion'],
+    ['phone holds, invites and turns on all 64 capped steps at 15 fps and settles once', 'short hold', 'view-config.ts', 'phoneHoldMs: 1400', 'phoneHoldMs: 1300', 'phone heading at capped step'],
+    ['phone holds, invites and turns on all 64 capped steps at 15 fps and settles once', 'one-sided turn', 'controller.ts', 'ARRIVAL_VIEW.easeInOutCubic(progress)', 'ARRIVAL_VIEW.easeOutCubic(progress)', 'phone heading at capped step'],
+    ['phone holds, invites and turns on all 64 capped steps at 15 fps and settles once', 'early invitation', 'controller.ts', 'previousElapsed < ARRIVAL_VIEW.fadeMs && fade === 1', 'previousElapsed === 0', 'invitation at 900 ms'],
+    ['phone uses its plain arrival for a head inside the resting lens or a failed robot', 'unconditional phone opening', 'controller.ts', 'headOutsideHome(home.yaw, home.pitch)', 'mobile', 'plain opening when no phone pan is needed'],
+    ['the 800 ms allowance starts when the cold room draw completes', 'cold room spends wait', 'controller.ts', 'robotDeadline = window.performance.now() +', 'robotDeadline = now +', 'a long cold room draw does not spend the robot allowance'],
+    ['late robot bytes wait to decode until a natural or interrupted settle, or disposal', 'mid-turn decode', 'controller.ts', "(arrivalState === 'moving' || late)", 'late', 'late bytes are gated before decoding'],
+    ['interrupting the phone hold or turn retains the last drawn heading and reports once', 'uninterruptible hold', 'controller.ts', 'if (event.isTrusted) interruptArrival();', 'if (event.isTrusted && (!phoneArrival || arrivalElapsed > ARRIVAL_VIEW.phoneHoldMs)) interruptArrival();', 'phone interruption settles immediately'],
+    ['interrupting the phone hold or turn retains the last drawn heading and reports once', 'uninterruptible turn', 'controller.ts', 'if (event.isTrusted) interruptArrival();', 'if (event.isTrusted && (!phoneArrival || arrivalElapsed <= ARRIVAL_VIEW.phoneHoldMs)) interruptArrival();', 'phone interruption settles immediately'],
+    ['phone holds, invites and turns on all 64 capped steps at 15 fps and settles once', 'duplicate phone settlement', 'controller.ts', "arrivalState = 'reported';", "arrivalState = phoneArrival ? 'finished' : 'reported';", 'settlement stays single after input and resize'],
     [arrival, 'linear arrival', 'view-config.ts', '1 - (1 - progress) ** 3', 'progress', 'arrival ease-out cubic'],
     [arrival, 'missing arrival frames', 'controller.ts', "framingMoving || arrivalState === 'moving'", 'framingMoving', 'arrival ease-out cubic'],
     [arrival, 'duplicate settle', 'controller.ts', "arrivalState = 'reported';", "arrivalState = 'finished';", 'arrival callback remains single after resize'],
-    [takeover, 'late panel interruption', 'controller.ts', "selected || assistant?.panelOpen || (arrivalState === 'moving' && (!arrival || reducedMotion))", "arrivalState === 'moving' && (!arrival || reducedMotion)", 'settles as the panel opens'],
+    [takeover, 'late panel interruption', 'controller.ts', "selected || assistant?.panelOpen || ((arrivalState === 'moving' || (ready && arrivalState === 'waiting')) && (!arrival || reducedMotion))", "arrivalState === 'moving' && (!arrival || reducedMotion)", 'settles as the panel opens'],
   ];
   for (const [probe, label, file, before, after, expected] of mutations) {
     const failure = await mutationFailure(probe, label, file, before, after);

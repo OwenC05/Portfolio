@@ -3,6 +3,9 @@ import type { StudioProject } from './studio-contract';
 export const studioProfile = {
   name: 'Owen Cheung',
   role: 'Software engineering / Applied AI',
+  studioRole: 'Software engineering and applied AI',
+  studioLede: 'I build software around AI: retrieval, evaluation and workflows people can inspect.',
+  studioInvitation: 'This is my studio. Open a screen to read a project, or ask the robot about my work.',
   intro:
     'I build software around AI: retrieval, evaluation and workflows people can inspect. My experience at LexisNexis Risk Solutions includes developer enablement through instructions, scripts, skills and context management.',
   personalNote:
@@ -18,6 +21,9 @@ export const studioProfile = {
 } as const satisfies {
   name: string;
   role: string;
+  studioRole: string;
+  studioLede: string;
+  studioInvitation: string;
   intro: string;
   personalNote: string;
   links: readonly { label: string; href: string }[];
@@ -30,6 +36,36 @@ export const studioProjects: readonly StudioProject[] = [
     eyebrow: 'Dissertation preparation / Retrieval + evaluation',
     summary:
       'Self-hosted Qwen inference, custom retrieval and a reproducible plain-versus-RAG comparison, built as a preparatory teaching benchmark on fictional documents.',
+    diagram: {
+      title: 'How the two conditions run',
+      slots: 5,
+      lanes: [
+        {
+          name: 'Plain',
+          steps: [
+            { at: 1, label: 'Question' },
+            { at: 4, label: 'Qwen' },
+            { at: 5, label: 'Saved answer' },
+          ],
+        },
+        {
+          name: 'With retrieval',
+          steps: [
+            { at: 1, label: 'Question' },
+            { at: 2, label: 'TF-IDF paragraph retrieval', key: true },
+            { at: 3, label: 'Question plus selected context', key: true },
+            { at: 4, label: 'The same Qwen model' },
+            { at: 5, label: 'Saved answer and trace' },
+          ],
+        },
+      ],
+      join: {
+        label: 'One scoring process',
+        note: 'Facts, claim support, citations and abstention',
+      },
+      caption:
+        'Both conditions get the same questions and matching generation settings.',
+    },
     sections: [
       {
         heading: 'The problem',
@@ -100,6 +136,22 @@ export const studioProjects: readonly StudioProject[] = [
     eyebrow: 'AI workflows / In development',
     summary:
       'A local-first application workspace connecting evidence retrieval and drafting with durable jobs, recorded stages and human review.',
+    diagram: {
+      title: 'The stages of a draft',
+      slots: 3,
+      lanes: [
+        {
+          steps: [
+            { at: 1, label: 'Evidence retrieval' },
+            { at: 2, label: 'Drafting' },
+            { at: 3, label: 'Human review', key: true },
+          ],
+        },
+      ],
+      base: 'Recorded stages, durable jobs, explicit job state',
+      caption:
+        'In development. Synthetic tests exercise the workflow; they do not establish live-model quality.',
+    },
     sections: [
       {
         heading: 'The problem',
@@ -141,6 +193,21 @@ export const studioProjects: readonly StudioProject[] = [
     eyebrow: 'Browser product / Applied ML',
     summary:
       'A local-first typing application connecting native browser interaction with Python model evaluation and a versioned inference artifact.',
+    diagram: {
+      title: 'From evaluation to the browser',
+      slots: 3,
+      lanes: [
+        {
+          steps: [
+            { at: 1, label: 'Python benchmark', note: 'Baseline against candidate' },
+            { at: 2, label: 'Versioned artifact', key: true },
+            { at: 3, label: 'Browser inference' },
+          ],
+        },
+      ],
+      caption:
+        'The benchmark evaluates a model. It does not measure changes in typing speed or learning.',
+    },
     sections: [
       {
         heading: 'The product',

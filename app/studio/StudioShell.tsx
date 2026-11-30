@@ -204,15 +204,13 @@ export default function StudioShell({
               <h1 id="studio-title" className={p.name}>
                 {studioProfile.name}
               </h1>
-              <p className={p.role}>Software engineering and applied AI</p>
+              <p className={p.role}>{studioProfile.studioRole}</p>
               <p className={p.lede}>
-                I build software around AI: retrieval, evaluation and workflows
-                people can inspect.
+                {studioProfile.studioLede}
               </p>
               <p className={p.invite}>
                 <span>
-                  This is my studio. Open a screen to read a project, or ask the
-                  robot about my work.
+                  {studioProfile.studioInvitation}
                 </span>
               </p>
             </div>

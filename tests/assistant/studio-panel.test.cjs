@@ -1077,6 +1077,19 @@ test('independent: Shell keeps one controlled native dialog; the project sheet i
 // This host records synchronous decisions and simulated commit work; it does
 // not dispatch native keyboard defaults, mount React DOM, or prove browser
 // focus/Tab behavior.
+test('studio content keeps the room introduction and the three project diagrams', () => {
+  const h = host()
+  const { studioProfile, studioProjects } = h.read(path.join(root, 'lib/studio-content.ts'))
+  assert.equal(studioProfile.studioRole, 'Software engineering and applied AI')
+  assert.equal(studioProfile.studioLede, 'I build software around AI: retrieval, evaluation and workflows people can inspect.')
+  assert.equal(studioProfile.studioInvitation, 'This is my studio. Open a screen to read a project, or ask the robot about my work.')
+  const [comparison, draft, benchmark] = studioProjects.map((project) => project.diagram)
+  assert.deepEqual(comparison.lanes.map((lane) => lane.steps.map((step) => step.at)), [[1, 4, 5], [1, 2, 3, 4, 5]])
+  assert.equal(comparison.join.label, 'One scoring process')
+  assert.equal(draft.base, 'Recorded stages, durable jobs, explicit job state')
+  assert.equal(benchmark.lanes[0].steps[1].label, 'Versioned artifact')
+})
+
 function chipKey(chip, name, modifiers = {}) {
   assert.equal(typeof chip.props.onKeyDown, 'function', 'Card key handler exists')
   return key(chip, name, {

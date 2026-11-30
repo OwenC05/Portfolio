@@ -8,7 +8,6 @@
 import { useEffect, useRef, type CSSProperties } from 'react'
 import {
   projectAnchor,
-  type ProjectId,
   type StudioProject,
 } from '@/lib/studio-contract'
 import c from '@/app/studio/proto-sheet.module.css'
@@ -26,90 +25,7 @@ export function isSheetVariant(value: string | null): value is SheetVariant {
   return SHEET_VARIANTS.some((variant) => variant.id === value)
 }
 
-/**
- * One flow per project, restating what the project's own text already says. A step's `at` is its
- * slot, so the plain path lines up with the retrieval path and visibly skips two of its steps.
- */
-interface Flow {
-  title: string
-  slots: number
-  lanes: ReadonlyArray<{
-    name?: string
-    steps: ReadonlyArray<{ at: number; label: string; note?: string; key?: boolean }>
-  }>
-  /** A last step that every lane runs into. */
-  join?: { label: string; note: string }
-  /** Something true of every stage, drawn under the lane. */
-  base?: string
-  caption: string
-}
-
-const FLOWS: Record<ProjectId, Flow> = {
-  dissertation: {
-    title: 'How the two conditions run',
-    slots: 5,
-    lanes: [
-      {
-        name: 'Plain',
-        steps: [
-          { at: 1, label: 'Question' },
-          { at: 4, label: 'Qwen' },
-          { at: 5, label: 'Saved answer' },
-        ],
-      },
-      {
-        name: 'With retrieval',
-        steps: [
-          { at: 1, label: 'Question' },
-          { at: 2, label: 'TF-IDF paragraph retrieval', key: true },
-          { at: 3, label: 'Question plus selected context', key: true },
-          { at: 4, label: 'The same Qwen model' },
-          { at: 5, label: 'Saved answer and trace' },
-        ],
-      },
-    ],
-    join: {
-      label: 'One scoring process',
-      note: 'Facts, claim support, citations and abstention',
-    },
-    caption:
-      'Both conditions get the same questions and matching generation settings.',
-  },
-  copilot: {
-    title: 'The stages of a draft',
-    slots: 3,
-    lanes: [
-      {
-        steps: [
-          { at: 1, label: 'Evidence retrieval' },
-          { at: 2, label: 'Drafting' },
-          { at: 3, label: 'Human review', key: true },
-        ],
-      },
-    ],
-    base: 'Recorded stages, durable jobs, explicit job state',
-    caption:
-      'In development. Synthetic tests exercise the workflow; they do not establish live-model quality.',
-  },
-  typeforge: {
-    title: 'From evaluation to the browser',
-    slots: 3,
-    lanes: [
-      {
-        steps: [
-          { at: 1, label: 'Python benchmark', note: 'Baseline against candidate' },
-          { at: 2, label: 'Versioned artifact', key: true },
-          { at: 3, label: 'Browser inference' },
-        ],
-      },
-    ],
-    caption:
-      'The benchmark evaluates a model. It does not measure changes in typing speed or learning.',
-  },
-}
-
-function ProjectFlow({ id }: { id: ProjectId }) {
-  const flow = FLOWS[id]
+function ProjectFlow({ flow }: { flow: NonNullable<StudioProject['diagram']> }) {
   const named = flow.lanes.some((lane) => lane.name)
   return (
     <figure className={c.flow}>
@@ -281,7 +197,7 @@ export default function ProtoProjectSheet({
             ) : null}
           </header>
           <Facts project={project} className={c.factsLead} />
-          <ProjectFlow id={project.id} />
+          {project.diagram ? <ProjectFlow flow={project.diagram} /> : null}
         </div>
 
         <div ref={bodyRef} className={c.body}>

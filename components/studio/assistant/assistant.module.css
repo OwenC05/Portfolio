@@ -9,7 +9,7 @@
 /* ---------- Entry (rests on the room, beside the look controls) ---------- */
 
 .entry {
-  --focus: #7ff3ff;
+  --focus: #ffd696;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -20,11 +20,11 @@
   pointer-events: auto;
   color: var(--cream, #f4ead8);
   background: var(--plate, rgba(24, 22, 19, 0.92));
-  border: 1px solid rgba(54, 211, 230, 0.32);
+  border: 1px solid rgba(240, 168, 92, 0.32);
   border-radius: 0.8rem;
   box-shadow:
     0 0.5rem 1.5rem rgba(0, 0, 0, 0.28),
-    0 0 1.25rem rgba(64, 226, 255, 0.12);
+    0 0 1.25rem rgba(255, 185, 104, 0.12);
   font-size: 0.9rem;
   font-weight: 700;
   letter-spacing: 0.01em;
@@ -38,31 +38,31 @@
   width: 0.5rem;
   height: 0.5rem;
   border-radius: 50%;
-  background: #7ff3ff;
-  box-shadow: 0 0 0.6rem rgba(64, 226, 255, 0.85);
+  background: #ffd696;
+  box-shadow: 0 0 0.6rem rgba(255, 185, 104, 0.85);
 }
 
 .entry:hover {
-  color: #e9fdff;
-  border-color: rgba(127, 243, 255, 0.6);
+  color: #fff4e2;
+  border-color: rgba(255, 214, 150, 0.6);
 }
 
 .entry:focus-visible {
-  outline: 3px solid #7ff3ff;
+  outline: 3px solid #ffd696;
   outline-offset: 3px;
 }
 
 /* ---------- Stage: a full-viewport layer; only the glass takes input ---------- */
 
 .stage {
-  --holo-core: #7ff3ff;
-  --holo-edge: #36d3e6;
-  --holo-deep: #0b5e69;
-  --holo-glass: rgba(10, 34, 42, 0.62);
-  --holo-card-fill: rgba(8, 28, 35, 0.88);
-  --holo-glow: rgba(64, 226, 255, 0.45);
-  --holo-text: #e9fdff;
-  --holo-text-dim: #a6e7ee;
+  --holo-core: #ffd696;
+  --holo-edge: #f0a85c;
+  --holo-deep: #6a3a12;
+  --holo-glass: rgba(40, 26, 16, 0.62);
+  --holo-card-fill: rgba(32, 21, 13, 0.88);
+  --holo-glow: rgba(255, 185, 104, 0.45);
+  --holo-text: #fff4e2;
+  --holo-text-dim: #eed6b6;
   --holo-mono:
     ui-monospace, 'Cascadia Mono', 'SFMono-Regular', Menlo, Consolas,
     'Liberation Mono', monospace;
@@ -128,17 +128,17 @@
   position: absolute;
   isolation: isolate;
   box-sizing: border-box;
-  border: 1px solid rgba(54, 211, 230, 0.6);
+  border: 1px solid rgba(240, 168, 92, 0.6);
   border-radius: 14px;
   color: var(--holo-text);
   background:
-    linear-gradient(180deg, rgba(233, 253, 255, 0.11), transparent 34%),
+    linear-gradient(180deg, rgba(255, 244, 226, 0.11), transparent 34%),
     var(--holo-glass);
   box-shadow:
-    0 0 1.75rem rgba(64, 226, 255, 0.22),
+    0 0 1.75rem rgba(255, 185, 104, 0.22),
     0 1.1rem 2.6rem rgba(0, 0, 0, 0.38),
-    inset 0 1px 0 rgba(233, 253, 255, 0.24),
-    inset 0 0 1.6rem rgba(64, 226, 255, 0.08);
+    inset 0 1px 0 rgba(255, 244, 226, 0.24),
+    inset 0 0 1.6rem rgba(255, 185, 104, 0.08);
   pointer-events: auto;
 }
 
@@ -155,7 +155,7 @@
  */
 .card {
   background:
-    linear-gradient(180deg, rgba(233, 253, 255, 0.1), transparent 34%),
+    linear-gradient(180deg, rgba(255, 244, 226, 0.1), transparent 34%),
     var(--holo-card-fill);
 }
 
@@ -170,7 +170,7 @@
   pointer-events: none;
   background: repeating-linear-gradient(
     180deg,
-    rgba(127, 243, 255, 0.05) 0 1px,
+    rgba(255, 214, 150, 0.05) 0 1px,
     transparent 1px 3px
   );
 }
@@ -188,9 +188,9 @@
   background: linear-gradient(
       115deg,
       transparent 22%,
-      rgba(255, 128, 214, 0.6) 34%,
-      rgba(127, 243, 255, 0.95) 44%,
-      rgba(255, 226, 140, 0.55) 54%,
+      rgba(255, 236, 205, 0.6) 34%,
+      rgba(255, 214, 150, 0.95) 44%,
+      rgba(255, 200, 120, 0.55) 54%,
       transparent 66%
     )
     0 0 / 300% 100%;
@@ -219,7 +219,7 @@
   (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))
 ) {
   .chat {
-    background: rgba(7, 24, 30, 0.92);
+    background: rgba(29, 19, 12, 0.92);
   }
 }
 
@@ -256,7 +256,7 @@
 }
 
 .threadGlow {
-  stroke: rgba(64, 226, 255, 0.28);
+  stroke: rgba(255, 185, 104, 0.28);
   stroke-width: 6;
   stroke-dasharray: 1 1;
 }
@@ -272,7 +272,7 @@
 }
 
 .threadFlow {
-  stroke: #ffffff;
+  stroke: #fff6e4;
   stroke-opacity: 0.8;
   stroke-width: 1.6;
   stroke-dasharray: 0.018 0.07;
@@ -286,9 +286,9 @@
 }
 
 .spark {
-  fill: #ffffff;
+  fill: #fff6e4;
   opacity: 0;
-  filter: drop-shadow(0 0 4px #7ff3ff);
+  filter: drop-shadow(0 0 4px #ffd696);
 }
 
 /* ---------- Chat window ---------- */
@@ -325,7 +325,7 @@
   justify-content: space-between;
   gap: 0.75rem;
   padding: 0.4rem 0.4rem 0.4rem 1.15rem;
-  border-bottom: 1px solid rgba(54, 211, 230, 0.22);
+  border-bottom: 1px solid rgba(240, 168, 92, 0.22);
 }
 
 .chatTitle {
@@ -349,13 +349,13 @@
   width: 44px;
   height: 44px;
   padding: 0;
-  border: 1px solid rgba(54, 211, 230, 0.35);
+  border: 1px solid rgba(240, 168, 92, 0.35);
   border-radius: 50%;
   background: transparent;
 }
 
 .close:hover {
-  background: rgba(54, 211, 230, 0.16);
+  background: rgba(240, 168, 92, 0.16);
   border-color: var(--holo-core);
 }
 
@@ -368,7 +368,7 @@
   padding: 1rem 1.15rem 0.85rem;
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-color: rgba(54, 211, 230, 0.45) transparent;
+  scrollbar-color: rgba(240, 168, 92, 0.45) transparent;
   scrollbar-width: thin;
 }
 
@@ -383,12 +383,12 @@
   position: relative;
   margin-bottom: 0.4rem;
   padding: 0.75rem 1rem;
-  border: 1px solid rgba(127, 243, 255, 0.38);
+  border: 1px solid rgba(255, 214, 150, 0.38);
   border-radius: 12px;
   background: linear-gradient(
     135deg,
-    rgba(26, 110, 122, 0.9),
-    rgba(10, 70, 80, 0.92)
+    rgba(126, 76, 28, 0.9),
+    rgba(84, 48, 16, 0.92)
   );
   font-size: 1.125rem;
   line-height: 1.38;
@@ -402,7 +402,7 @@
   bottom: -10px;
   width: 16px;
   height: 10px;
-  background: rgba(10, 72, 82, 0.92);
+  background: rgba(86, 50, 17, 0.92);
   clip-path: polygon(0 0, 100% 0, 100% 100%);
 }
 
@@ -433,7 +433,7 @@
   margin-top: -0.35rem;
   overflow: hidden;
   border-radius: 3px;
-  background: rgba(54, 211, 230, 0.18);
+  background: rgba(240, 168, 92, 0.18);
 }
 
 .progressBeam {
@@ -486,9 +486,9 @@
   align-items: center;
   gap: 0.45rem;
   min-height: 44px;
-  border: 1px solid rgba(127, 243, 255, 0.45);
+  border: 1px solid rgba(255, 214, 150, 0.45);
   color: var(--holo-text);
-  background: rgba(3, 20, 25, 0.55);
+  background: rgba(22, 13, 8, 0.55);
   font-weight: 600;
   text-decoration: none;
 }
@@ -505,7 +505,7 @@
 .openSource:hover,
 .back:hover {
   border-color: var(--holo-core);
-  background: rgba(20, 70, 80, 0.85);
+  background: rgba(88, 54, 22, 0.85);
 }
 
 .retry[aria-disabled='true'] {
@@ -546,7 +546,7 @@
 .example {
   width: 100%;
   padding: 0.55rem 0.85rem;
-  border-color: rgba(127, 243, 255, 0.28);
+  border-color: rgba(255, 214, 150, 0.28);
   border-radius: 10px;
   font-size: 0.9375rem;
   font-weight: 500;
@@ -557,7 +557,7 @@
 .composer {
   flex: none;
   padding: 0.65rem 0.75rem 0.7rem;
-  border-top: 1px solid rgba(54, 211, 230, 0.2);
+  border-top: 1px solid rgba(240, 168, 92, 0.2);
 }
 
 .inputRow {
@@ -565,14 +565,14 @@
   align-items: flex-end;
   gap: 0.4rem;
   padding: 4px;
-  border: 1px solid rgba(127, 243, 255, 0.38);
+  border: 1px solid rgba(255, 214, 150, 0.38);
   border-radius: 14px;
-  background: rgba(3, 18, 23, 0.72);
+  background: rgba(20, 12, 7, 0.72);
 }
 
 .inputRow:focus-within {
   border-color: var(--holo-core);
-  box-shadow: 0 0 0 3px rgba(127, 243, 255, 0.4);
+  box-shadow: 0 0 0 3px rgba(255, 214, 150, 0.4);
 }
 
 .question {
@@ -594,11 +594,11 @@
 }
 
 .question::placeholder {
-  color: #93d3db;
+  color: #e0c4a0;
   opacity: 1;
 }
 
-/* The row draws the cyan ring; the field itself stays clean. */
+/* The row draws the focus ring; the field itself stays clean. */
 .stage .question:focus-visible {
   outline: none;
 }
@@ -619,15 +619,15 @@
   padding: 0;
   border: 0;
   border-radius: 10px;
-  color: #02161b;
-  background: linear-gradient(135deg, #7ff3ff, #2bb8c9);
-  box-shadow: 0 0 1rem rgba(64, 226, 255, 0.35);
+  color: #1e1004;
+  background: linear-gradient(135deg, #ffd696, #ec963e);
+  box-shadow: 0 0 1rem rgba(255, 185, 104, 0.35);
 }
 
 /* Still focusable and announced as unavailable; the handler ignores it. */
 .send[aria-disabled='true'] {
-  color: #a6e7ee;
-  background: rgba(54, 211, 230, 0.16);
+  color: #eed6b6;
+  background: rgba(240, 168, 92, 0.16);
   box-shadow: none;
   cursor: default;
 }
@@ -668,13 +668,13 @@
   border-color: var(--holo-core);
   /* Long passages read over a near-solid tint. */
   background:
-    linear-gradient(180deg, rgba(233, 253, 255, 0.1), transparent 30%),
-    rgba(6, 22, 28, 0.95);
+    linear-gradient(180deg, rgba(255, 244, 226, 0.1), transparent 30%),
+    rgba(27, 17, 11, 0.95);
   box-shadow:
-    0 0 2.4rem rgba(64, 226, 255, 0.38),
+    0 0 2.4rem rgba(255, 185, 104, 0.38),
     0 1.2rem 3rem rgba(0, 0, 0, 0.45),
-    inset 0 1px 0 rgba(233, 253, 255, 0.3),
-    inset 0 0 2rem rgba(64, 226, 255, 0.12);
+    inset 0 1px 0 rgba(255, 244, 226, 0.3),
+    inset 0 0 2rem rgba(255, 185, 104, 0.12);
 }
 
 .card:focus-within {
@@ -682,7 +682,7 @@
 }
 
 .card[data-dimmed='true'] {
-  border-color: rgba(54, 211, 230, 0.26);
+  border-color: rgba(240, 168, 92, 0.26);
   box-shadow: 0 1rem 2.4rem rgba(0, 0, 0, 0.32);
 }
 
@@ -703,7 +703,7 @@
 }
 
 .cardFace:hover .numeral {
-  text-shadow: 0 0 1.2rem rgba(127, 243, 255, 0.9);
+  text-shadow: 0 0 1.2rem rgba(255, 214, 150, 0.9);
 }
 
 .numeral {
@@ -777,10 +777,10 @@
   padding: 0.85rem 0.4rem 0 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  border-top: 1px solid rgba(54, 211, 230, 0.22);
+  border-top: 1px solid rgba(240, 168, 92, 0.22);
   font-size: 0.9375rem;
   line-height: 1.6;
-  scrollbar-color: rgba(54, 211, 230, 0.45) transparent;
+  scrollbar-color: rgba(240, 168, 92, 0.45) transparent;
   scrollbar-width: thin;
 }
 
@@ -799,8 +799,8 @@
 }
 
 .openSource {
-  background: rgba(20, 90, 102, 0.75);
-  border-color: rgba(127, 243, 255, 0.65);
+  background: rgba(108, 66, 24, 0.75);
+  border-color: rgba(255, 214, 150, 0.65);
 }
 
 /* The hologram layer failed: sources stay as a plain, reachable list. */
@@ -812,9 +812,9 @@
   gap: 0.3rem;
   max-width: min(22rem, calc(100% - 2rem));
   padding: 0.75rem 1rem;
-  border: 1px solid rgba(54, 211, 230, 0.6);
+  border: 1px solid rgba(240, 168, 92, 0.6);
   border-radius: 12px;
-  background: rgba(7, 24, 30, 0.94);
+  background: rgba(29, 19, 12, 0.94);
   pointer-events: auto;
 }
 

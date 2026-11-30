@@ -773,7 +773,7 @@
  * nothing, as before. Nothing here applies to the project sheet.
  */
 .panel[data-panel-variant='assistant'] {
-  --focus: #7ff3ff;
+  --focus: #ffd696;
   position: fixed;
   inset: 0;
   width: 100%;
@@ -783,7 +783,7 @@
   margin: 0;
   overflow: hidden;
   border-radius: 0;
-  color: #e9fdff;
+  color: #fff4e2;
   background: transparent;
   box-shadow: none;
   color-scheme: dark;

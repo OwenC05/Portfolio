@@ -851,7 +851,7 @@ test('projector curtain and shard flight stay inside explicit bounds; shard timi
     }
   });
   // The UI lane hands off 180 ms after hits arrive, matched to these values.
-  assert.deepEqual([CARD_LAYOUT.rise.duration, CARD_LAYOUT.rise.stagger, CARD_LAYOUT.rise.fadeIn, HOLO_CORE], [0.9, 0.07, 0.12, '#7FF3FF']);
+  assert.deepEqual([CARD_LAYOUT.rise.duration, CARD_LAYOUT.rise.stagger, CARD_LAYOUT.rise.fadeIn, HOLO_CORE], [0.9, 0.07, 0.12, '#FFD696']);
   owned.dispose();
 });
 

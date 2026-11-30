@@ -503,8 +503,8 @@ test('chat glass keeps text at 4.5:1 over the brightest room pixels', () => {
       )
     }
     // The question field's placeholder on the input row.
-    const row = over(rgba('rgba(3, 18, 23, 0.72)'), base)
-    assert.ok(L.contrastRatio(hex('#93d3db'), row) >= 4.5)
+    const row = over(rgba('rgba(20, 12, 7, 0.72)'), base)
+    assert.ok(L.contrastRatio(hex('#e0c4a0'), row) >= 4.5)
     // Error text on its own panel.
     const error = over(rgba('rgba(58, 12, 20, 0.82)'), base)
     assert.ok(L.contrastRatio(hex('#ffe8e8'), error) >= 4.5)
@@ -528,7 +528,7 @@ test('cards carry no backdrop filter and keep text at 4.5:1 on their own tint', 
   const core = hex(token('--holo-core'))
   const fill = rgba(token('--holo-card-fill'))
   const expanded = rgba(
-    /\.card\[data-expanded='true'\] \{[^}]*?(rgba\(6, 22, 28, [\d.]+\))/.exec(
+    /\.card\[data-expanded='true'\] \{[^}]*?(rgba\(27, 17, 11, [\d.]+\))/.exec(
       css
     )[1]
   )
@@ -547,7 +547,7 @@ test('cards carry no backdrop filter and keep text at 4.5:1 on their own tint', 
     }
 })
 
-test('stylesheet: 44px targets, cyan focus rings, the phone sheet and reduced motion', () => {
+test('stylesheet: 44px targets, lamp-coloured focus rings, the phone sheet and reduced motion', () => {
   const rule = (selector) => {
     const i = css.indexOf(`${selector} {`)
     assert.ok(i >= 0, `${selector} rule exists`)
@@ -568,7 +568,7 @@ test('stylesheet: 44px targets, cyan focus rings, the phone sheet and reduced mo
     css,
     /\.stage :where\(a, button, textarea\):focus-visible \{\s*outline: 3px solid var\(--holo-core\)/
   )
-  assert.equal(token('--holo-core').toLowerCase(), '#7ff3ff')
+  assert.equal(token('--holo-core').toLowerCase(), '#ffd696')
   // The phone sheet uses the same query as the layout's compact flag.
   assert.ok(css.includes(`@media ${L.COMPACT_QUERY} {`))
   assert.match(css, /padding-bottom: env\(safe-area-inset-bottom\)/)

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { softCap } from './motion/limit';
 
 /** holo-core from the refinement palette. The robot's own materials stay warm. */
-export const HOLO_CORE = '#7FF3FF';
+export const HOLO_CORE = '#FFD696';
 const UNLIT_FRAME = 0x000000;
 
 // The presentation still schedules four source frames and records their pose, rank and brightness.

@@ -163,10 +163,10 @@ export function createAssistantHandler(options: {
             hits,
             durationMs: Date.now() - retrievalStarted,
           })
-          const config = generationConfig(request, env)
+          const config = generationConfig(env)
           let answer = sourcesAnswer(
             hits,
-            generationUnavailableReason(request, env)
+            config ? undefined : generationUnavailableReason(env)
           )
           if (config && hits.length && !controller.signal.aborted) {
             send({ type: 'generation' })

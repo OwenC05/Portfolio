@@ -206,16 +206,21 @@ async function checkPage(browser, width, height, enabled, pace, offReason) {
     assert.equal(workbenchAnswer.fallbackReason, enabled ? undefined : offReason)
     if (enabled) {
       assert.equal(workbenchAnswer.model, 'an AI model')
-      await until(() => read("!!document.querySelector('article p > span')"), 'rendered workbench banner')
+      const bannerSelector = 'article p[class*="bannerGenerated"] > span'
+      await until(() => read('!!document.querySelector(' + JSON.stringify(bannerSelector) + ')'), 'rendered generated-answer banner')
       const labels = await read(`(() => {
         const step = [...document.querySelectorAll('ol > li')].find(li => li.firstElementChild?.textContent === 'Generate')
-        return [step?.lastElementChild?.textContent, document.querySelector('article p > span').textContent.trim()]
+        return [step?.lastElementChild?.textContent, document.querySelector(${JSON.stringify(bannerSelector)}).textContent.trim()]
       })()`)
       assert.deepEqual(labels, ['an AI model', 'generated · an AI model'])
       assert.doesNotMatch(await read('document.body.innerText'), /claude|anthropic/i)
       const dest = process.env.ASSISTANT_BROWSER_STILLS_DIR
       if (dest) {
-        await read("document.fonts.ready.then(() => document.querySelector('article h2').scrollIntoView({ block: 'start', behavior: 'instant' }))")
+        await read(`document.fonts.ready.then(() => {
+          const headings = [document.querySelector('article h2'), document.querySelector('h2[id$="-map"]')]
+          const top = Math.min(...headings.map(el => el.getBoundingClientRect().top)) - 16
+          window.scrollBy({ top, behavior: 'instant' })
+        })`)
         const png = await send('Page.captureScreenshot', { format: 'png', fromSurface: true })
         await mkdir(dest, { recursive: true })
         await writeFile(join(dest, 'ask-' + width + 'x' + height + '.png'), Buffer.from(png.data, 'base64'), { flag: 'wx' })

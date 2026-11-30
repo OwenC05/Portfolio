@@ -33,3 +33,11 @@ export const ASSISTANT_VIEW: AssistantViewConfiguration = {
   desktop: { headX: 0.62, headY: 0.40, fov: 40 },
   phone: { headX: 0.5, headY: 0.22, fov: 48 },
 };
+
+/** Framing from the two project sheets reviewed in round 2. Offsets use normalised device coordinates. */
+export const PROJECT_VIEW = {
+  turnMs: 650,
+  dockedRail: { ndcY: 0.05, widthShare: 0.75, heightShare: 0.46, minFov: 30, maxFov: 58, dim: 0.9 },
+  stackedRail: { top: 0.04, widthShare: 0.74, heightShare: 0.34, minFov: 40, maxFov: 74, dim: 1 },
+  screen: { ndcY: 0.02, desktopFov: 34, phoneFov: 46, dim: 0.5 },
+};

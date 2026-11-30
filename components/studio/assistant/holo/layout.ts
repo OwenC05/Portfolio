@@ -61,17 +61,12 @@ export {
   isShortLayout,
 } from '@/lib/studio-layout'
 export const LAUNCH_STAGGER_MS = 90
-/**
- * The robot's tray shards (motion lane, `robot/cards.ts`) rise for 0.9 s from
- * the moment hits arrive, 70 ms apart, and their glow peaks at about 0.11 s
- * before fading. A card launched from the tray waits until just past that
- * peak, so it grows out of a shard that is already fading.
- */
-export const SHARD_HANDOFF_MS = 180
+/** Delay before the first orbiting source card opens at the body tip. */
+const TIP_LAUNCH_DELAY_MS = 180
 
-/** Delay before card `order` (0-based) starts, from the moment hits arrive. */
-export function launchDelay(order: number, fromTray: boolean): number {
-  return (fromTray ? SHARD_HANDOFF_MS : 0) + order * LAUNCH_STAGGER_MS
+/** Delay from the hit arriving to card `order` (0-based) starting its launch. */
+export function launchDelay(order: number, fromTip: boolean): number {
+  return (fromTip ? TIP_LAUNCH_DELAY_MS : 0) + order * LAUNCH_STAGGER_MS
 }
 /** Smallest on-screen robot (head to tray) that cards can orbit. */
 export const MIN_ROBOT_SPAN = 24
@@ -745,7 +740,7 @@ function compactOrbit(
   return {
     mode: 'orbit',
     boxes: out,
-    origin: robot.tray,
+    origin: threadOrigin(robot),
     avoid: robotBody(robot),
     focus,
     cardW: w,
@@ -883,7 +878,7 @@ export function computeLayout(input: LayoutInput): LayoutResult {
   return {
     mode,
     boxes,
-    origin: robot ? robot.tray : null,
+    origin: robot ? threadOrigin(robot) : null,
     avoid: robot ? robotBody(robot) : null,
     focus,
     cardW: null,
@@ -902,7 +897,7 @@ export function nearestEdgePoint(box: Box, from: Point): Point | null {
 export type Cubic = readonly [Point, Point, Point, Point]
 
 /**
- * A light thread from the tray to a card: it rises from the tray, then bends
+ * A light thread from the body tip to a card: it rises from the tip, then bends
  * toward the card's nearest edge. Returns SVG path data and the control
  * points, for placing a travelling particle.
  */
@@ -919,34 +914,16 @@ export function threadCurve(from: Point, to: Point): { d: string; points: Cubic 
   }
 }
 
-/**
- * How far above the tray the robot's body ends, as a share of the robot's span.
- * Below this line threads may run along the tray rim and through the
- * projector's light; above it they would cross the robot itself.
- */
-export const BODY_CLEAR_ABOVE_TRAY = 0.15
-
-/**
- * PROTOTYPE (direction round 2): the tray ring is gone, so light threads start at the tip of
- * the robot's body and the cradle they draw under it turns up just below the mittens.
- * ?ring=1 restores the tray origin. The old tray anchor is still published and still sets
- * the robot's span, so every other measure here is unchanged.
- */
-export const RINGLESS =
-  typeof window !== 'undefined' &&
-  new URLSearchParams(window.location.search).get('ring') !== '1'
-/** The body tip (0.83) plus a hair, as a share of the way from the head anchor to the tray anchor. */
+/** The body tip is just above 84% of the way from the visor centre to the retained tray anchor. */
 const TIP_SHARE = 0.84
-/** The mittens end 0.71 of the way down, so 0.28 of the span above the tray anchor. */
-const BODY_CLEAR_RINGLESS = 0.28
-const tipPoint = { x: 0, y: 0 }
+/** Threads turn up below the mittens, 28% of the robot's span above the anchor. */
+const BODY_CLEAR_ABOVE_TRAY = 0.28
 
-/** Where light threads start and cards are born. The point is reused; read it at once. */
-export function threadOrigin(robot: RobotPoints): Point {
-  if (!RINGLESS) return robot.tray
-  tipPoint.x = robot.head.x + (robot.tray.x - robot.head.x) * TIP_SHARE
-  tipPoint.y = robot.head.y + (robot.tray.y - robot.head.y) * TIP_SHARE
-  return tipPoint
+/** Each solved layout owns its origin. The live stage supplies a reusable point for each frame. */
+export function threadOrigin(robot: RobotPoints, out = { x: 0, y: 0 }): Point {
+  out.x = robot.head.x + (robot.tray.x - robot.head.x) * TIP_SHARE
+  out.y = robot.head.y + (robot.tray.y - robot.head.y) * TIP_SHARE
+  return out
 }
 /** Clearance kept between a detouring thread and the robot's silhouette. */
 export const THREAD_PAD = 8
@@ -957,7 +934,7 @@ export const THREAD_PAD = 8
  */
 export function robotBody(robot: RobotPoints): Box {
   const box = robotBox(robot)
-  const bottom = robot.tray.y - robotSpan(robot) * (RINGLESS ? BODY_CLEAR_RINGLESS : BODY_CLEAR_ABOVE_TRAY)
+  const bottom = robot.tray.y - robotSpan(robot) * BODY_CLEAR_ABOVE_TRAY
   return {
     x: box.x - THREAD_PAD,
     y: box.y,
@@ -983,7 +960,7 @@ export function cubicCrosses(points: Cubic, box: Box, samples = 48): boolean {
 
 export interface ThreadPath {
   readonly d: string
-  /** One or more cubic segments, end to end, from the tray to the card. */
+  /** One or more cubic segments, end to end, from the tip to the card. */
   readonly segments: readonly Cubic[]
 }
 
@@ -998,9 +975,9 @@ function pathData(segments: readonly Cubic[]): string {
 }
 
 /**
- * A light thread from the tray to `card`. Where the direct curve
+ * A light thread from the tip to `card`. Where the direct curve
  * (`threadCurve`) would cross the robot's `body`, the thread instead runs out
- * along the tray rim to the body's side, climbs past the silhouette and then
+ * below the mittens to the body's side, climbs past the silhouette and then
  * meets the card. Returns null when `from` is inside the card.
  */
 export function threadPath(
@@ -1015,7 +992,7 @@ export function threadPath(
     return { d: pathData([direct]), segments: [direct] }
   const bottom = body.y + body.h
   if (end.y >= bottom) {
-    // The card sits level with or below the tray rim: stay low and flat.
+    // The card sits level with or below the mittens: stay low and flat.
     const dx = end.x - from.x
     const flat: Cubic = [
       from,
@@ -1029,7 +1006,7 @@ export function threadPath(
   // One pixel outside the body, so the vertical climb never grazes its edge.
   const corner = { x: side < 0 ? body.x - 1 : body.x + body.w + 1, y: bottom }
   const to = nearestEdgePoint(card, corner) ?? end
-  // Out along the rim, arriving at the corner heading straight up.
+  // Out below the mittens, arriving at the corner heading straight up.
   const rim: Cubic = [
     from,
     { x: from.x + (corner.x - from.x) * 0.55, y: from.y },

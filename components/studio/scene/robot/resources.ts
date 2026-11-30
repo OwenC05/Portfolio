@@ -1,16 +1,22 @@
 import * as THREE from 'three';
 import type { GLTFParser } from 'three/addons/loaders/GLTFLoader.js';
 
-/** Request-private owner, including allocations resolving after parse rejects. */
+interface Disposable { dispose(): void }
+
+/** One ledger per owner. A loader may receive allocations after its parse rejects. */
 export class RobotResources {
-  private entries = new Set<THREE.BufferGeometry | THREE.Material>();
+  private entries = new Set<Disposable>();
   private released = new WeakSet<object>();
   private closed = false;
 
+  own<T extends Disposable>(value: T): T {
+    if (this.closed) this.release(value); else this.entries.add(value);
+    return value;
+  }
+
   collect(value: unknown): void {
     if (value instanceof THREE.BufferGeometry || value instanceof THREE.Material) {
-      if (this.released.has(value)) return;
-      if (this.closed) this.release(value); else this.entries.add(value);
+      this.own(value);
     } else if (value instanceof THREE.Object3D) {
       value.traverse((node) => {
         if (node instanceof THREE.Mesh) { this.collect(node.geometry); this.collect(node.material); }
@@ -22,7 +28,7 @@ export class RobotResources {
     return promise.then((value) => { this.collect(value); return value; });
   }
 
-  private release(value: THREE.BufferGeometry | THREE.Material) {
+  private release(value: Disposable) {
     if (this.released.has(value)) return;
     this.released.add(value);
     try { value.dispose(); } catch { /* Continue independent releases. */ }

@@ -238,7 +238,7 @@ function translate(el) {
 
 const DESKTOP = { w: 1440, h: 900, compact: false, bottomInset: 0 }
 
-test('stage: scales the anchors to the host, orbits, and launches cards and threads from the tray', () => {
+test('stage: scales the anchors to the host, orbits, and launches cards and threads from the body tip', () => {
   const s = setup({ cards: 2 })
   s.publish(FRAMED)
   const holo = s.mount()
@@ -247,11 +247,11 @@ test('stage: scales the anchors to the host, orbits, and launches cards and thre
   const orbit = L.chatPlacement(DESKTOP, 'orbit', s.chatHeight)
   assert.equal(s.vars['--chat-x'], `${orbit.x}px`)
   assert.equal(s.vars['--chat-y'], `${orbit.y}px`)
-  // The anchors were published at half resolution: the tray lands at (885, 540).
+  // The anchors were published at half resolution: the tip lands at (886.28, 511.2).
   const first = translate(s.cardEls[0])
   assert.deepEqual(first, {
-    x: FRAMED.tray.x - CARD.w / 2,
-    y: FRAMED.tray.y - CARD.h / 2,
+    x: 886.28 - CARD.w / 2,
+    y: 511.2 - CARD.h / 2,
     scale: 0.2,
   })
   assert.equal(s.frames.size, 1, 'the launch animates')
@@ -274,7 +274,9 @@ test('stage: scales the anchors to the host, orbits, and launches cards and thre
   })
   for (const thread of s.threadEls) {
     assert.equal(thread.dataset.state, 'on')
-    assert.match(thread.parts.core.attrs.d, /^M885 540C/, 'threads start at the tray')
+    for (const part of ['glow', 'core', 'flow']) {
+      assert.match(thread.parts[part].attrs.d, /^M886\.3 511\.2C/, 'threads start at the tip')
+    }
     assert.equal(thread.parts.core.style.strokeDashoffset, '0.0000')
   }
   holo.dispose()
@@ -323,7 +325,7 @@ test('stage: opening from a turned view waits for the settled framing, so the ch
   assert.equal(s.stage.dataset.holoMode, 'orbit')
   assert.equal(s.vars['--chat-x'], `${L.chatPlacement(DESKTOP, 'orbit').x}px`)
   assert.equal(s.stage.dataset.holoPlaced, undefined, 'the first position does not slide')
-  assert.ok(translate(s.cardEls[0]).scale < 0.3, 'cards still launch from the tray')
+  assert.ok(translate(s.cardEls[0]).scale < 0.3, 'cards still launch from the tip')
   s.runTo(1600)
   assert.equal(s.stage.dataset.holoPlaced, 'true', 'later moves animate')
   holo.dispose()
@@ -411,7 +413,7 @@ test('stage: the idle bob translates the solved layout instead of solving it aga
   s.runTo(4000 + 60 * 16 + 3000)
   const followed = translate(s.cardEls[0])
   assert.ok(Math.abs(followed.y - settled.y - 8) <= 8.02, 'the card follows the tray')
-  assert.match(s.threadEls[0].parts.core.attrs.d, /^M885 548C/, 'threads leave the live tray')
+  assert.match(s.threadEls[0].parts.core.attrs.d, /^M886\.3 519\.2C/, 'threads leave the live tip')
   assert.equal(solves - before, 0)
   // A real move, or the head turning against the tray, solves again.
   s.publish({
@@ -440,7 +442,7 @@ test('stage: under reduced motion cards appear in place, threads are drawn whole
   s.publish(FRAMED)
   const holo = s.mount({ reducedMotion: true })
   s.runTo(2000)
-  for (const el of s.cardEls) assert.equal(translate(el).scale, 1, 'no launch from the tray')
+  for (const el of s.cardEls) assert.equal(translate(el).scale, 1, 'no launch from the tip')
   for (const thread of s.threadEls) {
     assert.equal(thread.parts.core.style.strokeDashoffset, '0.0000', 'drawn whole')
     assert.equal(thread.parts.spark.style.opacity, '0', 'no travelling spark')

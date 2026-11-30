@@ -6,7 +6,8 @@ import { bytes, profile, loaderModule, realAsset, input, presentationModule, pre
 
 const definitions = () => JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)));
 const localPose = (asset, name) => profile.bindings.filter((b) => b.moving).forEach((binding) => {
-  const node = asset.bindings.get(binding.name), expected = profile.poses[name][binding.name];
+  const node = asset.bindings.get(binding.name);
+  const expected = binding.name === 'APA_tray' ? binding.neutral : profile.poses[name][binding.name];
   assert.ok(node.position.distanceTo(new THREE.Vector3().fromArray(expected.translation)) < 1e-8, binding.name);
   assert.ok(node.quaternion.angleTo(new THREE.Quaternion().fromArray(expected.rotationXyzw).normalize()) < 1e-6, binding.name);
 });
@@ -253,20 +254,37 @@ test('marker clearing negative probe is sensitive to removing the immediate visi
   p.dispose(); a.dispose();
 });
 
-test('selected card geometry remains inside actual tray radius through allowed lift/scale', async () => {
+test('all four selected source frames stay inside the tray radius and submit no geometry', async () => {
   const a = await realAsset(), p = presentationModule.createPresentation(a);
-  p.apply(input({ count: 4 }), true);
-  let maxRadius = 0;
-  for (const card of p.cards) {
-    card.scale.setScalar(cardsModule.CARD_LAYOUT.selectedScale); card.position.y += cardsModule.CARD_LAYOUT.lift; card.updateMatrix();
-    const attribute = card.geometry.getAttribute('position');
-    for (let i = 0; i < attribute.count; i++) {
-      const v = new THREE.Vector3().fromBufferAttribute(attribute, i).applyMatrix4(card.matrix);
-      maxRadius = Math.max(maxRadius, Math.hypot(v.x, v.z));
+  for (let selected = 0; selected < 4; selected++) {
+    p.apply(input({ count: 4, selected: `key-${selected}` }), true);
+    assert.equal(visible(p).length, 4);
+    for (const [i, card] of p.cards.entries()) {
+      assert.equal(card.material.visible, false);
+      assert.deepEqual([...card.geometry.getAttribute('position').array], [0, 0, 0]);
+      assert.equal(card.geometry.index.count, 0);
+      assert.equal(card.scale.x, rest(i, Number(i === selected)).scale);
+      assert.ok(Math.hypot(card.position.x, card.position.z) < 0.11755819618701935);
     }
   }
-  assert.ok(maxRadius < 0.11755819618701935, `actual tray radius: ${maxRadius}`);
   p.dispose(); a.dispose();
+});
+
+test('the tray anchor holds its exact rest transform through every target and transition', async () => {
+  const asset = await realAsset(), p = presentationModule.createPresentation(asset);
+  const tray = asset.bindings.get('APA_tray'), rest = profile.bindings.find((b) => b.name === 'APA_tray').neutral;
+  const check = () => {
+    assert.deepEqual(tray.position.toArray(), rest.translation);
+    assert.deepEqual(tray.quaternion.toArray(), rest.rotationXyzw);
+    assert.deepEqual(tray.scale.toArray(), [1, 1, 1]);
+  };
+  let now = 0;
+  for (const change of [{ panelOpen: false }, { pose: 'attention' }, { count: 4 }, { pose: 'no-match' }, { panelOpen: false, epoch: 2 }]) {
+    p.apply(input(change), false); check();
+    for (let i = 0; i < 60; i++) { p.advance(now += 16); check(); }
+    p.settle(); check();
+  }
+  p.dispose(); asset.dispose();
 });
 
 test('composed picker honors visible head/body only, foreground depth, clipping and no robot expansion', () => {

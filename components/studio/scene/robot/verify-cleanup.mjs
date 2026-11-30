@@ -135,17 +135,20 @@ test('G2 cleanup: root detach failure still drains every imported identity once'
   assert.deepEqual(observed, Array(28).fill(1));
 });
 
-// Five independently updated brightness channels share a single empty geometry.
-const RESOURCE_FAULTS = ['emptyGeometry', 'material0', 'material1', 'material2', 'material3', 'projectorMaterial'];
+// The projector frame and four shared shard frames each have finite point bounds and no faces.
+const RESOURCE_FAULTS = ['shardGeometry', 'projectorGeometry', 'material0', 'material1', 'material2', 'material3', 'projectorMaterial'];
 for (const fault of ['none', 'card0', 'card1', 'card2', 'card3', 'projector', ...RESOURCE_FAULTS, 'all']) {
   test(`G2 cleanup: card owner completes independent releases once with ${fault} throwing`, () => {
     const tray = new THREE.Group(), owned = cardsModule.createCards(tray);
     const meshes = [...owned.cards, owned.projector];
-    const resources = [owned.projector.geometry, ...owned.cards.map((card) => card.material), owned.projector.material];
+    const resources = [owned.cards[0].geometry, owned.projector.geometry, ...owned.cards.map((card) => card.material), owned.projector.material];
     assert.equal(new Set(resources).size, RESOURCE_FAULTS.length, 'every owned resource is distinct');
-    assert.ok(meshes.every((mesh) => mesh.geometry === resources[0] && !mesh.material.visible));
-    assert.equal(resources[0].getAttribute('position').array.byteLength, 0);
-    assert.equal(resources[0].index, null);
+    assert.ok(owned.cards.every((mesh) => mesh.geometry === resources[0]));
+    for (const mesh of meshes) {
+      assert.equal(mesh.material.visible, false);
+      assert.deepEqual([...mesh.geometry.getAttribute('position').array], [0, 0, 0]);
+      assert.equal(mesh.geometry.index.count, 0);
+    }
     const nodeDisposals = countsFor(meshes);
     const counts = countsFor(resources), detachCounts = meshes.map(() => 0);
     const throwers = [];
@@ -180,7 +183,7 @@ test('look teardown restores the GLB and independently releases every owned iden
   const cards = cardsModule.createCards(tray), look = lookModule();
   const originals = new Map(asset.occluders.map((mesh) => [mesh, mesh.material]));
   const imported = countsFor([...originals.values(), ...asset.occluders.map((mesh) => mesh.geometry)]);
-  const frameResources = countsFor([cards.projector.geometry, cards.projector.material, ...cards.cards.map((card) => card.material)]);
+  const frameResources = countsFor([cards.projector.geometry, cards.cards[0].geometry, cards.projector.material, ...cards.cards.map((card) => card.material)]);
   const faults = ['none', ...Array.from({ length: 9 }, (_, i) => 'remove' + i),
     ...Array.from({ length: 21 }, (_, i) => 'dispose' + i), 'all'];
   let prior = new Set();
@@ -221,7 +224,7 @@ test('look teardown restores the GLB and independently releases every owned iden
   }
   cards.dispose(); asset.dispose(); asset.dispose();
   assert.deepEqual([...imported.values()], Array(28).fill(1));
-  assert.deepEqual([...frameResources.values()], Array(6).fill(1));
+  assert.deepEqual([...frameResources.values()], Array(7).fill(1));
 });
 
 test('an attachment failure rolls back the partial look and the same asset can mount again', async () => {

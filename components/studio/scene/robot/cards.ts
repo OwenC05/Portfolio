@@ -70,10 +70,19 @@ export function shardFrame(index: number, age: number, selection: number, out: S
   return out;
 }
 
-// The rig and picker consume Mesh frames. One empty buffer satisfies that interface, with
-// zero vertex/index bytes. Each frame retains its own linear brightness for the presentation.
+// The rig and picker consume Mesh frames, and the motion envelope reads their local bounds.
+// A single origin gives the frame finite bounds; the empty index can never submit a triangle.
+function frameGeometry() {
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0], 3));
+  geometry.setIndex([]);
+  return geometry;
+}
+
 function frameMaterial(name: string) {
-  const material = new THREE.MeshBasicMaterial({ visible: false, color: UNLIT_FRAME });
+  const material = new THREE.MeshBasicMaterial({
+    visible: false, color: UNLIT_FRAME, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+  });
   material.name = name;
   return material;
 }
@@ -88,17 +97,16 @@ export interface CardsOwner {
 }
 
 export function createCards(tray: THREE.Object3D): CardsOwner {
-  const empty = new THREE.BufferGeometry();
-  empty.setAttribute('position', new THREE.Float32BufferAttribute([], 3));
+  const projectorFrame = frameGeometry(), shard = frameGeometry();
   const projectorMaterial = frameMaterial('AssistantTrayProjector');
-  const projector = new THREE.Mesh(empty, projectorMaterial);
+  const projector = new THREE.Mesh(projectorFrame, projectorMaterial);
   projector.name = 'AssistantTrayProjector';
   projector.position.y = PROJECTOR.y;
 
   const materials = CARD_LAYOUT.angles.map((_, i) => frameMaterial(`AssistantSourceShard${i + 1}`));
   const frame: ShardFrame = { x: 0, y: 0, z: 0, scale: 1, glow: 0 };
   const cards = CARD_LAYOUT.angles.map((_, i) => {
-    const mesh = new THREE.Mesh(empty, materials[i]);
+    const mesh = new THREE.Mesh(shard, materials[i]);
     mesh.name = `AssistantSourceMark${i + 1}`;
     mesh.visible = false;
     shardFrame(i, Infinity, 0, frame);
@@ -116,7 +124,7 @@ export function createCards(tray: THREE.Object3D): CardsOwner {
       try { node.removeFromParent(); } catch { /* Continue independent releases. */ }
       try { node.dispose(); } catch { /* r187 nodes have a separate disposal event. */ }
     }
-    for (const resource of [empty, ...materials, projectorMaterial]) {
+    for (const resource of [projectorFrame, shard, ...materials, projectorMaterial]) {
       try { resource.dispose(); } catch { /* Continue independent releases. */ }
     }
   }

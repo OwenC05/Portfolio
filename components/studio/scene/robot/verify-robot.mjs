@@ -261,8 +261,8 @@ test('all four selected source frames stay inside the tray radius and submit no 
     assert.equal(visible(p).length, 4);
     for (const [i, card] of p.cards.entries()) {
       assert.equal(card.material.visible, false);
-      assert.equal(card.geometry.getAttribute('position').count, 0);
-      assert.equal(card.geometry.index, null);
+      assert.deepEqual([...card.geometry.getAttribute('position').array], [0, 0, 0]);
+      assert.equal(card.geometry.index.count, 0);
       assert.equal(card.scale.x, rest(i, Number(i === selected)).scale);
       assert.ok(Math.hypot(card.position.x, card.position.z) < 0.11755819618701935);
     }

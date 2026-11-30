@@ -9,7 +9,7 @@
 /* ---------- Entry (rests on the room, beside the look controls) ---------- */
 
 .entry {
-  --focus: #ffd696;
+  --focus: var(--holo-core);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -18,13 +18,13 @@
   min-height: 48px;
   padding: 0 1rem;
   pointer-events: auto;
-  color: var(--cream, #f4ead8);
-  background: var(--plate, rgba(24, 22, 19, 0.92));
-  border: 1px solid rgba(240, 168, 92, 0.32);
+  color: var(--holo-entry-ink);
+  background: var(--holo-entry-fill);
+  border: 1px solid rgba(var(--holo-edge-channels), 0.32);
   border-radius: 0.8rem;
   box-shadow:
-    0 0.5rem 1.5rem rgba(0, 0, 0, 0.28),
-    0 0 1.25rem rgba(255, 185, 104, 0.12);
+    0 0.5rem 1.5rem rgba(var(--holo-shadow-channels), 0.28),
+    0 0 1.25rem rgba(var(--holo-glow-channels), 0.12);
   font-size: 0.9rem;
   font-weight: 700;
   letter-spacing: 0.01em;
@@ -38,34 +38,72 @@
   width: 0.5rem;
   height: 0.5rem;
   border-radius: 50%;
-  background: #ffd696;
-  box-shadow: 0 0 0.6rem rgba(255, 185, 104, 0.85);
+  background: var(--holo-core);
+  box-shadow: 0 0 0.6rem rgba(var(--holo-glow-channels), 0.85);
 }
 
 .entry:hover {
-  color: #fff4e2;
-  border-color: rgba(255, 214, 150, 0.6);
+  color: var(--holo-text);
+  border-color: rgba(var(--holo-core-channels), 0.6);
 }
 
 .entry:focus-visible {
-  outline: 3px solid #ffd696;
+  outline: 3px solid var(--holo-core);
   outline-offset: 3px;
 }
 
 /* ---------- Stage: a full-viewport layer; only the glass takes input ---------- */
 
-.stage {
-  --holo-core: #ffd696;
-  --holo-edge: #f0a85c;
+.stage,
+.entry {
+  --holo-core-channels: 255, 214, 150;
+  --holo-edge-channels: 240, 168, 92;
+  --holo-glow-channels: 255, 185, 104;
+  --holo-text-channels: 255, 244, 226;
+  --holo-shadow-channels: 0, 0, 0;
+  --holo-card-channels: 32, 21, 13;
+  --holo-opaque-glass-channels: 29, 19, 12;
+  --holo-core: rgb(var(--holo-core-channels));
+  --holo-edge: rgb(var(--holo-edge-channels));
   --holo-deep: #6a3a12;
   --holo-glass: rgba(40, 26, 16, 0.62);
-  --holo-card-fill: rgba(32, 21, 13, 0.88);
-  --holo-glow: rgba(255, 185, 104, 0.45);
-  --holo-text: #fff4e2;
+  --holo-card-fill: rgba(var(--holo-card-channels), 0.88);
+  --holo-glow: rgba(var(--holo-glow-channels), 0.45);
+  --holo-text: rgb(var(--holo-text-channels));
   --holo-text-dim: #eed6b6;
   --holo-cite-fill: var(--holo-core);
-  --holo-cite-ink: #20150d;
-  --holo-quote: rgba(255, 185, 104, 0.24);
+  --holo-cite-ink: rgb(var(--holo-card-channels));
+  --holo-quote: rgba(var(--holo-glow-channels), 0.24);
+  --holo-entry-ink: var(--cream, #f4ead8);
+  --holo-entry-fill: var(--plate, rgba(24, 22, 19, 0.92));
+  --holo-window-border: rgba(var(--holo-edge-channels), 0.6);
+  --holo-window-halo: rgba(var(--holo-glow-channels), 0.22);
+  --holo-chat-highlight: rgba(var(--holo-text-channels), 0.11);
+  --holo-card-highlight: rgba(var(--holo-text-channels), 0.1);
+  --holo-scanline: rgba(var(--holo-core-channels), 0.05);
+  --holo-shimmer-light: rgba(255, 236, 205, 0.6);
+  --holo-shimmer-peak: rgba(var(--holo-core-channels), 0.95);
+  --holo-shimmer-fade: rgba(255, 200, 120, 0.55);
+  --holo-mask: rgb(var(--holo-shadow-channels));
+  --holo-thread-glow: rgba(var(--holo-glow-channels), 0.28);
+  --holo-thread-light: #fff6e4;
+  --holo-bubble-start: rgba(126, 76, 28, 0.9);
+  --holo-bubble-end: rgba(84, 48, 16, 0.92);
+  --holo-bubble-tail: rgba(86, 50, 17, 0.92);
+  --holo-control-fill: rgba(22, 13, 8, 0.55);
+  --holo-control-hover: rgba(88, 54, 22, 0.85);
+  --holo-input-fill: rgba(20, 12, 7, 0.72);
+  --holo-placeholder: #e0c4a0;
+  --holo-send-ink: #1e1004;
+  --holo-send-end: #ec963e;
+  --holo-expanded-fill: rgba(27, 17, 11, 0.95);
+  --holo-expanded-halo: rgba(var(--holo-glow-channels), 0.38);
+  --holo-dim-border: rgba(var(--holo-edge-channels), 0.26);
+  --holo-dim-shadow: rgba(var(--holo-shadow-channels), 0.32);
+  --holo-link-hover: rgba(108, 66, 24, 0.75);
+}
+
+.stage {
   --holo-uncited: 0.72;
   --holo-answer-time: 180ms;
   --holo-answer-size: 0.9375rem;
@@ -146,17 +184,17 @@
   position: absolute;
   isolation: isolate;
   box-sizing: border-box;
-  border: 1px solid rgba(240, 168, 92, 0.6);
+  border: 1px solid var(--holo-window-border);
   border-radius: 14px;
   color: var(--holo-text);
   background:
-    linear-gradient(180deg, rgba(255, 244, 226, 0.11), transparent 34%),
+    linear-gradient(180deg, var(--holo-chat-highlight), transparent 34%),
     var(--holo-glass);
   box-shadow:
-    0 0 1.75rem rgba(255, 185, 104, 0.22),
-    0 1.1rem 2.6rem rgba(0, 0, 0, 0.38),
-    inset 0 1px 0 rgba(255, 244, 226, 0.24),
-    inset 0 0 1.6rem rgba(255, 185, 104, 0.08);
+    0 0 1.75rem var(--holo-window-halo),
+    0 1.1rem 2.6rem rgba(var(--holo-shadow-channels), 0.38),
+    inset 0 1px 0 rgba(var(--holo-text-channels), 0.24),
+    inset 0 0 1.6rem rgba(var(--holo-glow-channels), 0.08);
   pointer-events: auto;
 }
 
@@ -173,7 +211,7 @@
  */
 .card {
   background:
-    linear-gradient(180deg, rgba(255, 244, 226, 0.1), transparent 34%),
+    linear-gradient(180deg, var(--holo-card-highlight), transparent 34%),
     var(--holo-card-fill);
 }
 
@@ -188,7 +226,7 @@
   pointer-events: none;
   background: repeating-linear-gradient(
     180deg,
-    rgba(255, 214, 150, 0.05) 0 1px,
+    var(--holo-scanline) 0 1px,
     transparent 1px 3px
   );
 }
@@ -206,19 +244,19 @@
   background: linear-gradient(
       115deg,
       transparent 22%,
-      rgba(255, 236, 205, 0.6) 34%,
-      rgba(255, 214, 150, 0.95) 44%,
-      rgba(255, 200, 120, 0.55) 54%,
+      var(--holo-shimmer-light) 34%,
+      var(--holo-shimmer-peak) 44%,
+      var(--holo-shimmer-fade) 54%,
       transparent 66%
     )
     0 0 / 300% 100%;
   -webkit-mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
+    linear-gradient(var(--holo-mask) 0 0) content-box,
+    linear-gradient(var(--holo-mask) 0 0);
   -webkit-mask-composite: xor;
   mask:
-    linear-gradient(#000 0 0) content-box exclude,
-    linear-gradient(#000 0 0);
+    linear-gradient(var(--holo-mask) 0 0) content-box exclude,
+    linear-gradient(var(--holo-mask) 0 0);
   opacity: 0.55;
   animation: holo-shimmer 9s linear infinite;
 }
@@ -237,7 +275,7 @@
   (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))
 ) {
   .chat {
-    background: rgba(29, 19, 12, 0.92);
+    background: rgba(var(--holo-opaque-glass-channels), 0.92);
   }
 }
 
@@ -274,7 +312,7 @@
 }
 
 .threadGlow {
-  stroke: rgba(255, 185, 104, 0.28);
+  stroke: var(--holo-thread-glow);
   stroke-width: 6;
   stroke-dasharray: 1 1;
 }
@@ -290,7 +328,7 @@
 }
 
 .threadFlow {
-  stroke: #fff6e4;
+  stroke: var(--holo-thread-light);
   stroke-opacity: 0.8;
   stroke-width: 1.6;
   stroke-dasharray: 0.018 0.07;
@@ -304,9 +342,9 @@
 }
 
 .spark {
-  fill: #fff6e4;
+  fill: var(--holo-thread-light);
   opacity: 0;
-  filter: drop-shadow(0 0 4px #ffd696);
+  filter: drop-shadow(0 0 4px var(--holo-core));
 }
 
 /* ---------- Chat window ---------- */
@@ -343,7 +381,7 @@
   justify-content: space-between;
   gap: 0.75rem;
   padding: 0.4rem 0.4rem 0.4rem 1.15rem;
-  border-bottom: 1px solid rgba(240, 168, 92, 0.22);
+  border-bottom: 1px solid rgba(var(--holo-edge-channels), 0.22);
 }
 
 .chatTitle {
@@ -367,13 +405,13 @@
   width: 44px;
   height: 44px;
   padding: 0;
-  border: 1px solid rgba(240, 168, 92, 0.35);
+  border: 1px solid rgba(var(--holo-edge-channels), 0.35);
   border-radius: 50%;
   background: transparent;
 }
 
 .close:hover {
-  background: rgba(240, 168, 92, 0.16);
+  background: rgba(var(--holo-edge-channels), 0.16);
   border-color: var(--holo-core);
 }
 
@@ -386,7 +424,7 @@
   padding: 1rem 1.15rem 0.85rem;
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-color: rgba(240, 168, 92, 0.45) transparent;
+  scrollbar-color: rgba(var(--holo-edge-channels), 0.45) transparent;
   scrollbar-width: thin;
 }
 
@@ -464,12 +502,12 @@
   position: relative;
   margin-bottom: 0.4rem;
   padding: 0.75rem 1rem;
-  border: 1px solid rgba(255, 214, 150, 0.38);
+  border: 1px solid rgba(var(--holo-core-channels), 0.38);
   border-radius: 12px;
   background: linear-gradient(
     135deg,
-    rgba(126, 76, 28, 0.9),
-    rgba(84, 48, 16, 0.92)
+    var(--holo-bubble-start),
+    var(--holo-bubble-end)
   );
   font-size: 1.125rem;
   line-height: 1.38;
@@ -483,7 +521,7 @@
   bottom: -10px;
   width: 16px;
   height: 10px;
-  background: rgba(86, 50, 17, 0.92);
+  background: var(--holo-bubble-tail);
   clip-path: polygon(0 0, 100% 0, 100% 100%);
 }
 
@@ -514,7 +552,7 @@
   margin-top: -0.35rem;
   overflow: hidden;
   border-radius: 3px;
-  background: rgba(240, 168, 92, 0.18);
+  background: rgba(var(--holo-edge-channels), 0.18);
 }
 
 .progressBeam {
@@ -567,9 +605,9 @@
   align-items: center;
   gap: 0.45rem;
   min-height: 44px;
-  border: 1px solid rgba(255, 214, 150, 0.45);
+  border: 1px solid rgba(var(--holo-core-channels), 0.45);
   color: var(--holo-text);
-  background: rgba(22, 13, 8, 0.55);
+  background: var(--holo-control-fill);
   font-weight: 600;
   text-decoration: none;
 }
@@ -586,7 +624,7 @@
 .openSource:hover,
 .back:hover {
   border-color: var(--holo-core);
-  background: rgba(88, 54, 22, 0.85);
+  background: var(--holo-control-hover);
 }
 
 .retry[aria-disabled='true'] {
@@ -627,7 +665,7 @@
 .example {
   width: 100%;
   padding: 0.55rem 0.85rem;
-  border-color: rgba(255, 214, 150, 0.28);
+  border-color: rgba(var(--holo-core-channels), 0.28);
   border-radius: 10px;
   font-size: 0.9375rem;
   font-weight: 500;
@@ -638,7 +676,7 @@
 .composer {
   flex: none;
   padding: 0.65rem 0.75rem 0.7rem;
-  border-top: 1px solid rgba(240, 168, 92, 0.2);
+  border-top: 1px solid rgba(var(--holo-edge-channels), 0.2);
 }
 
 .inputRow {
@@ -646,14 +684,14 @@
   align-items: flex-end;
   gap: 0.4rem;
   padding: 4px;
-  border: 1px solid rgba(255, 214, 150, 0.38);
+  border: 1px solid rgba(var(--holo-core-channels), 0.38);
   border-radius: 14px;
-  background: rgba(20, 12, 7, 0.72);
+  background: var(--holo-input-fill);
 }
 
 .inputRow:focus-within {
   border-color: var(--holo-core);
-  box-shadow: 0 0 0 3px rgba(255, 214, 150, 0.4);
+  box-shadow: 0 0 0 3px rgba(var(--holo-core-channels), 0.4);
 }
 
 .question {
@@ -675,7 +713,7 @@
 }
 
 .question::placeholder {
-  color: #e0c4a0;
+  color: var(--holo-placeholder);
   opacity: 1;
 }
 
@@ -700,15 +738,15 @@
   padding: 0;
   border: 0;
   border-radius: 10px;
-  color: #1e1004;
-  background: linear-gradient(135deg, #ffd696, #ec963e);
-  box-shadow: 0 0 1rem rgba(255, 185, 104, 0.35);
+  color: var(--holo-send-ink);
+  background: linear-gradient(135deg, var(--holo-core), var(--holo-send-end));
+  box-shadow: 0 0 1rem rgba(var(--holo-glow-channels), 0.35);
 }
 
 /* Still focusable and announced as unavailable; the handler ignores it. */
 .send[aria-disabled='true'] {
-  color: #eed6b6;
-  background: rgba(240, 168, 92, 0.16);
+  color: var(--holo-text-dim);
+  background: rgba(var(--holo-edge-channels), 0.16);
   box-shadow: none;
   cursor: default;
 }
@@ -749,13 +787,13 @@
   border-color: var(--holo-core);
   /* Long passages read over a near-solid tint. */
   background:
-    linear-gradient(180deg, rgba(255, 244, 226, 0.1), transparent 30%),
-    rgba(27, 17, 11, 0.95);
+    linear-gradient(180deg, var(--holo-card-highlight), transparent 30%),
+    var(--holo-expanded-fill);
   box-shadow:
-    0 0 2.4rem rgba(255, 185, 104, 0.38),
-    0 1.2rem 3rem rgba(0, 0, 0, 0.45),
-    inset 0 1px 0 rgba(255, 244, 226, 0.3),
-    inset 0 0 2rem rgba(255, 185, 104, 0.12);
+    0 0 2.4rem var(--holo-expanded-halo),
+    0 1.2rem 3rem rgba(var(--holo-shadow-channels), 0.45),
+    inset 0 1px 0 rgba(var(--holo-text-channels), 0.3),
+    inset 0 0 2rem rgba(var(--holo-glow-channels), 0.12);
 }
 
 .card:focus-within {
@@ -763,8 +801,8 @@
 }
 
 .card[data-dimmed='true'] {
-  border-color: rgba(240, 168, 92, 0.26);
-  box-shadow: 0 1rem 2.4rem rgba(0, 0, 0, 0.32);
+  border-color: var(--holo-dim-border);
+  box-shadow: 0 1rem 2.4rem var(--holo-dim-shadow);
 }
 
 .card[data-dimmed='true']::after {
@@ -784,7 +822,7 @@
 }
 
 .cardFace:hover .numeral {
-  text-shadow: 0 0 1.2rem rgba(255, 214, 150, 0.9);
+  text-shadow: 0 0 1.2rem rgba(var(--holo-core-channels), 0.9);
 }
 
 .numeral {
@@ -889,10 +927,10 @@
   padding: 0.85rem 0.4rem 0 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  border-top: 1px solid rgba(240, 168, 92, 0.22);
+  border-top: 1px solid rgba(var(--holo-edge-channels), 0.22);
   font-size: 0.9375rem;
   line-height: 1.6;
-  scrollbar-color: rgba(240, 168, 92, 0.45) transparent;
+  scrollbar-color: rgba(var(--holo-edge-channels), 0.45) transparent;
   scrollbar-width: thin;
 }
 
@@ -911,8 +949,8 @@
 }
 
 .openSource {
-  background: rgba(108, 66, 24, 0.75);
-  border-color: rgba(255, 214, 150, 0.65);
+  background: var(--holo-link-hover);
+  border-color: rgba(var(--holo-core-channels), 0.65);
 }
 
 /* The hologram layer failed: sources stay as a plain, reachable list. */
@@ -924,9 +962,9 @@
   gap: 0.3rem;
   max-width: min(22rem, calc(100% - 2rem));
   padding: 0.75rem 1rem;
-  border: 1px solid rgba(240, 168, 92, 0.6);
+  border: 1px solid var(--holo-window-border);
   border-radius: 12px;
-  background: rgba(29, 19, 12, 0.94);
+  background: rgba(var(--holo-opaque-glass-channels), 0.94);
   pointer-events: auto;
 }
 

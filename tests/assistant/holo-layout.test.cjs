@@ -466,11 +466,16 @@ test('launch: cards stagger by 90ms and, from the body tip, keep the reviewed 18
 
 // ---------- Contrast against the brightest room pixels ----------
 
+const resolvePaint = (value) => value.replace(/var\((--holo-[\w-]+)\)/g, (_, name) => resolvePaint(token(name)))
 const hex = (value) => {
+  value = resolvePaint(value)
+  const channels = /^rgb\(\s*(\d+),\s*(\d+),\s*(\d+)\s*\)$/.exec(value)
+  if (channels) return channels.slice(1).map(Number)
   const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(value.trim())
   return [1, 2, 3].map((i) => parseInt(m[i], 16))
 }
 const rgba = (value) => {
+  value = resolvePaint(value)
   const m = /rgba\(\s*(\d+),\s*(\d+),\s*(\d+),\s*([\d.]+)\s*\)/.exec(value)
   return { rgb: [+m[1], +m[2], +m[3]], a: +m[4] }
 }
@@ -503,8 +508,8 @@ test('chat glass keeps text at 4.5:1 over the brightest room pixels', () => {
       )
     }
     // The question field's placeholder on the input row.
-    const row = over(rgba('rgba(20, 12, 7, 0.72)'), base)
-    assert.ok(L.contrastRatio(hex('#e0c4a0'), row) >= 4.5)
+    const row = over(rgba(token('--holo-input-fill')), base)
+    assert.ok(L.contrastRatio(hex(token('--holo-placeholder')), row) >= 4.5)
     // Error text on its own panel.
     const error = over(rgba('rgba(58, 12, 20, 0.82)'), base)
     assert.ok(L.contrastRatio(hex('#ffe8e8'), error) >= 4.5)
@@ -512,7 +517,7 @@ test('chat glass keeps text at 4.5:1 over the brightest room pixels', () => {
   }
   // Without backdrop-filter support the denser chat fill carries it alone.
   const fallback = rgba(
-    /@supports not[\s\S]*?\.chat \{\s*background: (rgba\([^)]+\))/.exec(css)[1]
+    /@supports not[\s\S]*?\.chat \{\s*background: ([^;]+);/.exec(css)[1]
   )
   const plain = L.glassOver(WHITE, 1, fallback.rgb, fallback.a)
   assert.ok(L.contrastRatio(dim, over({ rgb: WHITE, a: 0.11 }, plain)) >= 4.5)
@@ -528,7 +533,7 @@ test('cards carry no backdrop filter and keep text at 4.5:1 on their own tint', 
   const core = hex(token('--holo-core'))
   const fill = rgba(token('--holo-card-fill'))
   const expanded = rgba(
-    /\.card\[data-expanded='true'\] \{[^}]*?(rgba\(27, 17, 11, [\d.]+\))/.exec(
+    /\.card\[data-expanded='true'\] \{[^}]*?background:[^;]+,\s*(var\(--holo-expanded-fill\));/.exec(
       css
     )[1]
   )
@@ -568,7 +573,7 @@ test('stylesheet: 44px targets, lamp-coloured focus rings, the phone sheet and r
     css,
     /\.stage :where\(a, button, textarea\):focus-visible \{\s*outline: 3px solid var\(--holo-core\)/
   )
-  assert.equal(token('--holo-core').toLowerCase(), '#ffd696')
+  assert.deepEqual(hex(token('--holo-core')), hex('#ffd696'))
   // The phone sheet uses the same query as the layout's compact flag.
   assert.ok(css.includes(`@media ${L.COMPACT_QUERY} {`))
   assert.match(css, /padding-bottom: env\(safe-area-inset-bottom\)/)

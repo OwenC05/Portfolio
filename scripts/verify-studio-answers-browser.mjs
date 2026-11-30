@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -166,7 +166,7 @@ async function checkPage(browser, width, height, enabled, pace, offReason) {
       if (method === 'Runtime.consoleAPICalled' && params.type === 'error') errors.push(params.args.map((a) => a.value || a.description).join(' '))
       if (method === 'Log.entryAdded' && params.entry.level === 'error') errors.push(params.entry.text)
       if (method === 'Network.responseReceived' && params.response.url === origin + '/api/assistant')
-        responses.push({ id: params.requestId, status: params.response.status })
+        responses.push({ id: params.requestId, status: params.response.status, headers: params.response.headers })
       if (method === 'Network.loadingFinished') finished.add(params.requestId)
     })
     await Promise.all(['Page', 'Runtime', 'Log', 'Network', 'Accessibility'].map((domain) => send(domain + '.enable')))
@@ -197,11 +197,30 @@ async function checkPage(browser, width, height, enabled, pace, offReason) {
     await until(() => read("!!document.querySelector('form button[type=submit]:enabled')"), 'workbench submit enabled')
     await click("document.querySelector('form button[type=submit]')")
     await until(() => responses.length === 1 && finished.has(responses[0].id), 'workbench answer')
-    const workbenchEvents = (await send('Network.getResponseBody', { requestId: responses[0].id })).body.trim().split('\n').map(JSON.parse)
+    const workbenchBody = (await send('Network.getResponseBody', { requestId: responses[0].id })).body
+    assert.doesNotMatch(workbenchBody + JSON.stringify(responses[0].headers), /claude|anthropic/i)
+    const workbenchEvents = workbenchBody.trim().split('\n').map(JSON.parse)
     assert.equal(workbenchEvents.some(e => e.type === 'generation'), enabled)
     const workbenchAnswer = workbenchEvents.find(e => e.type === 'answer').answer
     assert.equal(workbenchAnswer.mode, enabled ? 'generated' : 'sources')
     assert.equal(workbenchAnswer.fallbackReason, enabled ? undefined : offReason)
+    if (enabled) {
+      assert.equal(workbenchAnswer.model, 'an AI model')
+      await until(() => read("!!document.querySelector('article p > span')"), 'rendered workbench banner')
+      const labels = await read(`(() => {
+        const step = [...document.querySelectorAll('ol > li')].find(li => li.firstElementChild?.textContent === 'Generate')
+        return [step?.lastElementChild?.textContent, document.querySelector('article p > span').textContent.trim()]
+      })()`)
+      assert.deepEqual(labels, ['an AI model', 'generated · an AI model'])
+      assert.doesNotMatch(await read('document.body.innerText'), /claude|anthropic/i)
+      const dest = process.env.ASSISTANT_BROWSER_STILLS_DIR
+      if (dest) {
+        await read("document.fonts.ready.then(() => document.querySelector('article h2').scrollIntoView({ block: 'start', behavior: 'instant' }))")
+        const png = await send('Page.captureScreenshot', { format: 'png', fromSurface: true })
+        await mkdir(dest, { recursive: true })
+        await writeFile(join(dest, 'ask-' + width + 'x' + height + '.png'), Buffer.from(png.data, 'base64'), { flag: 'wx' })
+      }
+    } else assert.ok(!Object.hasOwn(workbenchAnswer, 'model'))
     console.log(width + 'x' + height + ' workbench ' + (enabled ? 'written' : offReason) + ': pass')
     await send('Page.navigate', { url: origin + '/studio' })
     await until(() => read(`!!(${askButton}) && (document.querySelector('[data-arrival]')?.dataset.arrival === 'settled' || !!document.querySelector('[data-scene-status="unavailable"]'))`), 'Studio Ask entry', 90_000)
@@ -238,9 +257,12 @@ async function checkPage(browser, width, height, enabled, pace, offReason) {
         await until(() => responses.length > before && finished.has(responses[before].id), mode + ' API response')
         assert.equal(responses[before].status, 200)
         const { body } = await send('Network.getResponseBody', { requestId: responses[before].id })
+        assert.doesNotMatch(body + JSON.stringify(responses[before].headers), /claude|anthropic/i)
         const events = body.trim().split('\n').map(JSON.parse)
         const hits = events.find((e) => e.type === 'retrieval').hits
         const answer = events.find((e) => e.type === 'answer').answer
+        if (['good', 'thinking', 'abstain'].includes(mode)) assert.equal(answer.model, 'an AI model')
+        else assert.ok(!Object.hasOwn(answer, 'model'))
         assert.equal(events.some((e) => e.type === 'generation'), enabled && hits.length > 0)
         await until(async () => /Finished in /.test((await state()).status), mode + ' final status')
         const ui = await state()

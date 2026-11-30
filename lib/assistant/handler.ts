@@ -12,6 +12,7 @@ export const MAX_BODY_BYTES = 4096
 const WINDOW_MS = 60000
 const MAX_REQUESTS = 12
 const MAX_CLIENTS = 512
+const PUBLIC_MODEL_LABEL = 'an AI model'
 
 function hasSameOrigin(request: Request): boolean {
   if (request.headers.get('sec-fetch-site') === 'cross-site') return false
@@ -170,6 +171,7 @@ export function createAssistantHandler(options: {
           )
           if (config && hits.length && !controller.signal.aborted) {
             send({ type: 'generation' })
+            console.info('[assistant] Written answer requested:', config.model)
             answer = await generate(
               question,
               hits,
@@ -177,6 +179,7 @@ export function createAssistantHandler(options: {
               controller.signal,
               options.fetcher
             )
+            if (answer.mode !== 'sources') answer = { ...answer, model: PUBLIC_MODEL_LABEL }
           }
           send({ type: 'answer', answer })
           send({ type: 'done', durationMs: Date.now() - started })

@@ -71,7 +71,8 @@ export function validateReply(
           }
     if (
       !reply.citations.length ||
-      /<[^>]+>|https?:\/\/|\]\(/i.test(reply.answer)
+      /<[^>]+>|https?:\/\/|\]\(/i.test(reply.answer) ||
+      /\b(?:claude|anthropic)\b/i.test(reply.answer)
     )
       return null
     const citations = []

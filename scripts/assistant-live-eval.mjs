@@ -85,12 +85,12 @@ export async function evaluate(env, args, write = console.log, fetcher = fetch) 
       const returnedCitationsMatchPassages = answer.citations.every((citation) => hits.some((hit) =>
         hit.chunkId === citation.chunkId && hit.sourceId === citation.sourceId && hit.title === citation.title &&
         hit.href === citation.href && hit.text.includes(citation.quote)))
-      await report({ id, kind, question, mode: answer.mode, fallbackReason: answer.fallbackReason ?? null,
+      await report({ id, kind, question, model: hits.length ? config.model : null, mode: answer.mode, fallbackReason: answer.fallbackReason ?? null,
         answer: answer.text, answerLength: answer.text.length, citations: answer.citations, returnedCitationsMatchPassages,
         citationsValidated: answer.mode === 'generated' ? returnedCitationsMatchPassages : metrics && !metrics.validated ? false : null,
         stop_reason: metrics?.stopReason ?? null, validationPassed: metrics?.validated ?? null, usage })
     }
-    await report({ total: cases.length, requests, modes, usage: { input_tokens: input, output_tokens: output },
+    await report({ model: config.model, total: cases.length, requests, modes, usage: { input_tokens: input, output_tokens: output },
       largestOutputTokens: largest, maxTokens: MAX_OUTPUT_TOKENS, requestsWithUsage: metered, requestsWithoutUsage: requests - metered,
       estimatedUsdForReportedUsage: usd(input, output, rate), maximumUsd })
   } finally { await file?.close() }

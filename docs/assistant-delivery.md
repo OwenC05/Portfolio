@@ -18,7 +18,7 @@
 4. On the Vercel project, set `ANTHROPIC_API_KEY` as a **Sensitive** environment variable and set `ASSISTANT_MODEL` to the chosen model in the intended deployment environment. Set `ASSISTANT_GENERATION_ENABLED=true` last.
 5. Build and deploy. The Studio and `/ask` are static pages. They read all three settings at build time, so changing the key, model or switch requires a fresh build and deployment. To return to source search, switch generation off and redeploy.
 
-With writing enabled and matching passages available, the server sends the question and those passages to Anthropic's API. When the workspace reaches its limit or the organisation exhausts its balance, visitors still see the matching sources and the existing note that a written answer is unavailable. The server logs the failure category. The feature ships off pending the owner's evaluation and model choice. [Local evidence and model comparison commands](../design/assistant/direction-round2/r2-answers-claude-report.md)
+With writing enabled and matching passages available, the server sends the question and those passages to Anthropic's API. When the workspace reaches its limit or the organisation exhausts its balance, visitors still see the matching sources and the existing note that a written answer is unavailable. The server logs the selected model on each generation attempt and the failure category when one occurs. Visitors see “an AI model” in the written-answer attribution. The evaluation file records the actual model for each attempted question. The feature ships off pending the owner's evaluation and model choice. [Local evidence and model comparison commands](../design/assistant/direction-round2/r2-answers-claude-report.md)
 
 ## Studio checkpoint — 18 November 2026
 

@@ -429,6 +429,65 @@ test('configured generation emits its stage and validated answer; stream cancell
   assert.equal(aborted, true)
 })
 
+for (const [scenario, expectedMode] of [
+  ['generated', 'generated'], ['declined', 'abstained'], ['api-error', 'sources'],
+  ['model in prose', 'sources'], ['provider in prose', 'sources'],
+]) {
+  test('public answer keeps provider identity on the server: ' + scenario, async (t) => {
+    const info = t.mock.method(console, 'info', () => {})
+    const warnings = t.mock.method(console, 'warn', () => {})
+    const model = 'claude-sonnet-5-5'
+    const error = scenario === 'api-error'
+    const answer = scenario === 'declined' ? { answer: 'No supporting material.', abstain: true, citations: [] } : { ...reply }
+    if (scenario === 'model in prose') answer.answer = 'This answer came from CLAUDE-Sonnet-5-5.'
+    if (scenario === 'provider in prose') answer.answer = 'This evidence was summarised by AnThRoPiC.'
+    const returned = error
+      ? { type: 'error', error: { type: 'api_error', message: 'Anthropic: ' + model + ' ' + settings.ANTHROPIC_API_KEY } }
+      : { model, stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(answer) }] }
+    const response = await handler({ env: { ...settings, ASSISTANT_MODEL: model }, fetcher: async () =>
+      Response.json(returned, { status: error ? 500 : 200, headers: { 'x-upstream-model': model, 'x-upstream-provider': 'Anthropic' } })
+    })(request({ question: 'Python benchmark' }))
+    const wire = await response.text()
+    assert.equal(response.status, 200)
+    const headersAndBody = JSON.stringify([...response.headers]) + wire
+    assert.doesNotMatch(headersAndBody, /claude|anthropic/i)
+    assert.ok(!headersAndBody.includes(model) && !headersAndBody.includes(settings.ANTHROPIC_API_KEY))
+    const events = wire.trim().split('\n').map(JSON.parse)
+    assert.deepEqual(events.map(e => e.type), ['retrieval-start', 'retrieval', 'generation', 'answer', 'done'])
+    const publicAnswer = events[3].answer
+    assert.equal(publicAnswer.mode, expectedMode)
+    if (expectedMode === 'sources') {
+      assert.ok(!Object.hasOwn(publicAnswer, 'model'))
+      assert.deepEqual(publicAnswer.citations, sourcesAnswer(hits).citations)
+    } else assert.equal(publicAnswer.model, 'an AI model')
+    assert.deepEqual(info.mock.calls.map(call => call.arguments), [['[assistant] Written answer requested:', model]])
+    assert.ok(!JSON.stringify(warnings.mock.calls.map(call => call.arguments)).includes(settings.ANTHROPIC_API_KEY))
+  })
+}
+
+test('public request errors keep local diagnostics out of the response body and headers', async () => {
+  const model = 'claude-opus-5-5'
+  const response = await handler({ env: { ...settings, ASSISTANT_MODEL: model } })(
+    request({ question: 'Python benchmark', model }, { 'x-api-key': settings.ANTHROPIC_API_KEY })
+  )
+  assert.equal(response.status, 400)
+  const wire = await response.text()
+  assert.match(wire, /Send one question/)
+  assert.doesNotMatch(wire + JSON.stringify([...response.headers]), /claude|anthropic/i)
+  assert.ok(!wire.includes(settings.ANTHROPIC_API_KEY))
+})
+
+test('local abstention and disabled sources omit model attribution and generation logging', async (t) => {
+  const info = t.mock.method(console, 'info', () => {})
+  for (const [question, env] of [['unknown galaxies', settings], ['Python benchmark', {}]]) {
+    const response = await handler({ env, fetcher: () => assert.fail('unexpected request') })(request({ question }))
+    const events = (await response.text()).trim().split('\n').map(JSON.parse)
+    assert.ok(!events.some(e => e.type === 'generation'))
+    assert.ok(!Object.hasOwn(events.at(-2).answer, 'model'))
+  }
+  assert.equal(info.mock.callCount(), 0)
+})
+
 test('bounded per-process throttle expires and refuses map overflow', () => {
   const allow = createThrottle()
   for (let i = 0; i < 12; i++) assert.equal(allow('one', 0), true)

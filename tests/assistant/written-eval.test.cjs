@@ -83,6 +83,7 @@ for (const [model, inputRate, outputRate] of [
     assert.equal(new Set(results.map(r => r.question)).size, 25)
     for (const row of results) {
       const called = requests.includes(row.question)
+      assert.equal(row.model, called ? model : null)
       assert.equal(row.answerLength, row.answer.length)
       assert.equal(row.returnedCitationsMatchPassages, true)
       assert.equal(row.citationsValidated, called ? true : null)
@@ -91,6 +92,8 @@ for (const [model, inputRate, outputRate] of [
       assert.equal(row.mode, called ? 'generated' : 'abstained')
       assert.equal(row.fallbackReason, called ? null : 'no-sources')
     }
+    assert.equal(preview.model, model)
+    assert.equal(total.model, model)
     assert.equal(preview.maximumRequests, 20)
     assert.equal(total.requests, requests.length)
     assert.equal(total.requestsWithoutUsage, 1)

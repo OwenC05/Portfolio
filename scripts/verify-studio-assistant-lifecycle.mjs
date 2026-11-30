@@ -217,9 +217,116 @@ function shortcut(id) {
   if (toggle) keyControl('button', /^Projects$/)
   return pointer(selector)
 }
-function sheetFlow(variant, search, width, height, layout) {
-  prepare(search, width, height)
-  const address = base + '/studio' + search
+function changeView(id, from, to, input, width = 1440, height = 900, atTop = false) {
+  const label = to === 'screen' ? 'Reading view' : 'Room view'
+  const button = 'dialog:modal button[aria-label="' + label + '"]'
+  const before = read(({ button, atTop }) => {
+    const control = document.querySelector(button)
+    const article = control.closest('article')
+    const main = article.lastElementChild
+    const areas = [main, ...main.children]
+    for (const area of areas) area.scrollTop = 0
+    let heading = main.querySelector('h2')
+    if (!atTop) {
+      const target = main.querySelector('h3')
+      const area = areas.find(node => node.contains(target) && getComputedStyle(node).overflowY === 'auto')
+      area.scrollTop = target.getBoundingClientRect().top - area.getBoundingClientRect().top
+      if (area.scrollTop === 0) throw Error('Expected a scrolled reading area')
+      const top = area.getBoundingClientRect().top
+      heading = [...area.querySelectorAll('h2, h3')].sort((a, b) =>
+        Math.abs(a.getBoundingClientRect().top - top) - Math.abs(b.getBoundingClientRect().top - top))[0]
+    }
+    const status = article.querySelector('[role=status][aria-live=polite]')
+    const switchTrace = window.__sheetSwitch = { control, heading, url: location.href, notices: [], fades: [] }
+    const animate = main.animate
+    main.animate = function (...args) {
+      const animation = animate.apply(this, args)
+      switchTrace.fades.push({ view: article.dataset.sheet, duration: animation.effect.getTiming().duration,
+        opacity: animation.effect.getKeyframes().map(frame => Number(frame.opacity)) })
+      return animation
+    }
+    switchTrace.observer = new MutationObserver(() => switchTrace.notices.push(status.textContent))
+    switchTrace.observer.observe(status, { childList: true, characterData: true, subtree: true })
+    control.addEventListener('click', event => { switchTrace.click = { trusted: event.isTrusted, detail: event.detail } }, { once: true })
+    control.addEventListener('keydown', event => { switchTrace.key = { trusted: event.isTrusted, key: event.key } }, { once: true })
+    return { heading: heading.id, previous: article.dataset.sheet }
+  }, { button, atTop })
+  assert.equal(before.previous, from === 'screen' ? 'screen' : 'rail')
+  let hit
+  if (input === 'pointer') hit = pointer(button)
+  else keyControl('button', new RegExp('^' + label + '$'))
+  waitFor(`document.querySelector('dialog:modal article')?.dataset.sheet === '${to === 'screen' ? 'screen' : 'rail'}'`, 'View changed on the open project')
+  const name = width + '×' + height + ' ' + input + ' to ' + label
+  camera(name, id, to, width, height)
+  const after = read(() => {
+    const { control, heading, url, click, key, notices, fades, observer } = window.__sheetSwitch
+    observer.disconnect()
+    const article = document.querySelector('dialog:modal article')
+    const main = article.lastElementChild
+    const areas = [main, ...main.children]
+    const area = areas.find(node => node.contains(heading) && getComputedStyle(node).overflowY === 'auto')
+    delete main.animate
+    const box = area.getBoundingClientRect(), h = heading.getBoundingClientRect()
+    return { focus: document.activeElement === control && article.contains(control), url: location.href === url,
+      click, key, notices, fades, reduced: matchMedia('(prefers-reduced-motion: reduce)').matches, status: article.querySelector('[role=status]').textContent, heading: heading.id,
+      inside: h.top >= box.top - 1 && h.bottom <= box.bottom + 1, atTop: areas.every(node => node.scrollTop === 0) }
+  })
+  check(name + ' receives trusted ' + input + ' activation', after.click?.trusted &&
+    (input === 'pointer' ? hit.hit && after.click.detail > 0 : after.key?.trusted && after.key.key === 'Enter' && after.click.detail === 0), { hit, ...after })
+  const oldView = from === 'screen' ? 'screen' : 'rail', newView = to === 'screen' ? 'screen' : 'rail'
+  const expected = after.reduced ? [] : [
+    { view: oldView, duration: 120, opacity: [1, 0] }, { view: newView, duration: 180, opacity: [0, 1] },
+  ]
+  check(name + ' uses the view fade timings for the motion preference', JSON.stringify(after.fades) === JSON.stringify(expected), after.fades)
+  check(name + ' keeps focus on the same button and the same address', after.focus && after.url, after)
+  check(name + ' keeps the nearest heading in the reading area', after.inside && before.heading === after.heading && (!atTop || after.atTop), { before, after })
+  check(name + ' announces the chosen view exactly once', after.status === label && after.notices.length === 1 && after.notices[0] === label, after)
+}
+
+function bar(label, textShown, shortCount = false, closeText = true) {
+  const state = read(() => {
+    const dialog = document.querySelector('dialog:modal')
+    const bar = dialog.querySelector('article > div')
+    const items = [...bar.querySelectorAll('button, a')]
+    const rects = items.map(node => node.getBoundingClientRect().toJSON())
+    const bounds = bar.getBoundingClientRect()
+    const count = bar.querySelector('p').lastElementChild
+    const name = items[0].getAttribute('aria-label')
+    return { widths: rects.map(r => r.width), heights: rects.map(r => r.height),
+      order: items.map(node => node.getAttribute('aria-label')), name, text: items[0].innerText.trim(),
+      closeText: items.at(-1).innerText.trim(), count: count.textContent.trim(), shortCount: count.firstElementChild.offsetWidth <= 1,
+      oneLine: rects.every(r => Math.abs((r.top + r.bottom) / 2 - (rects[0].top + rects[0].bottom) / 2) <= 1),
+      fits: rects.every((r, i) => r.left >= Math.max(0, bounds.left) && r.right <= Math.min(innerWidth, bounds.right) &&
+        r.top >= bounds.top && r.bottom <= bounds.bottom && (!i || r.left >= rects[i - 1].right)) &&
+        count.getBoundingClientRect().right <= rects[0].left &&
+        [bar, dialog, document.documentElement].every(node => node.scrollWidth <= node.clientWidth + 1) }
+  })
+  const tree = snapshot()
+  const names = state.order
+  const hasNames = ref(tree, 'button', new RegExp('^' + state.name + '$')) && ref(tree, 'button', /^Close$/)
+  check(label + ' shows the specified text and accessible names', hasNames &&
+    (textShown ? state.text === state.name : !state.text) && state.shortCount === shortCount &&
+    (closeText ? state.closeText === 'Close' : !state.closeText) && /^Project [123] of 3$/.test(state.count), state)
+  check(label + ' keeps four unclipped 44px controls on one line', names.length === 4 &&
+    /^(Reading|Room) view$/.test(names[0]) && names[1].startsWith('Previous project:') && names[2].startsWith('Next project:') &&
+    names[3] === 'Close' && state.oneLine && state.fits &&
+    state.widths.every(w => w >= 44) && state.heights.every(h => h >= 44), state)
+}
+
+function chooseReadingForVisit() {
+  const id = 'copilot'
+  const open = shortcut(id)
+  check('Reading preference starts from a trusted project shortcut', open.hit, open)
+  camera('Reading preference opens beside the monitor', id, 'docked')
+  changeView(id, 'docked', 'screen', 'pointer')
+  keyControl('button', /^Close$/)
+  waitFor(() => !document.querySelector('dialog').open, 'Reading preference survives Close')
+}
+
+function sheetFlow(variant, width, height, layout) {
+  prepare('', width, height)
+  if (variant === 'screen') chooseReadingForVisit()
+  const address = base + '/'
   const start = view(ids[0]).heading
   keyControl('button', /^Look right$/)
   const heading = view(ids[0]).heading
@@ -257,12 +364,12 @@ function sheetFlow(variant, search, width, height, layout) {
 }
 
 for (const variant of ['rail', 'screen']) {
-  const search = '?sheet=' + variant
   const layout = variant === 'rail' ? 'docked' : 'screen'
-  scenario(variant + ' shortcut, paging and resize complete', () => sheetFlow(variant, search, 1440, 900, layout))
+  scenario(variant + ' shortcut, paging and resize complete', () => sheetFlow(variant, 1440, 900, layout))
   scenario(variant + ' monitor, Close and Back complete', () => {
-    prepare(search)
-    const address = base + '/studio' + search
+    prepare()
+    if (variant === 'screen') chooseReadingForVisit()
+    const address = base + '/'
     keyControl('button', /^Look left$/)
     const heading = view('dissertation').heading
     read(() => { window.__qaSheet = document.querySelector('dialog') })
@@ -278,10 +385,12 @@ for (const variant of ['rail', 'screen']) {
     }
   })
   scenario(variant + ' direct project address complete', () => {
-    prepare(search + '#project-typeforge')
-    const address = base + '/studio' + search
+    prepare('#project-typeforge')
+    const address = base + '/'
     read(() => { window.__qaSheet = document.querySelector('dialog') })
-    assertProject(variant + ' direct link', 'typeforge', variant, address)
+    assertProject(variant + ' visit starts on a direct link beside the screen', 'typeforge', 'rail', address)
+    camera(variant + ' direct link opens beside the monitor', 'typeforge', 'docked')
+    if (variant === 'screen') changeView('typeforge', 'docked', 'screen', 'keyboard')
     keyControl('button', /^Close$/)
     waitFor(() => !document.querySelector('dialog').open, 'Direct project dismissed')
     const closed = read(() => ({ address: location.href, focus: document.activeElement.id }))
@@ -289,5 +398,65 @@ for (const variant of ['rail', 'screen']) {
       closed.address === address + '#studio' && closed.focus === 'studio-shortcut-typeforge', closed)
   })
 }
-scenario('Default stacked rail shortcut and paging complete', () => sheetFlow('rail', '', 740, 900, 'stacked'))
+scenario('Default stacked rail shortcut and paging complete', () => sheetFlow('rail', 740, 900, 'stacked'))
+
+scenario('Reading and room views retain the top and selected heading', () => {
+  prepare()
+  shortcut('copilot')
+  camera('Toggle starts beside the monitor', 'copilot', 'docked')
+  bar('1440px rail', true)
+  capture('rail-1440x900')
+  changeView('copilot', 'docked', 'screen', 'pointer', 1440, 900, true)
+  capture('reading-1440x900')
+  changeView('copilot', 'screen', 'docked', 'keyboard')
+  viewport(1024, 768)
+  camera('Narrow desktop rail', 'copilot', 'docked', 1024, 768)
+  bar('1024px rail', false)
+  read(() => { document.querySelector('dialog article').lastElementChild.scrollTop = 0 })
+  capture('rail-1024x768')
+  viewport(800, 1100)
+  camera('Upright rail', 'copilot', 'stacked', 800, 1100)
+  bar('Upright stacked rail', false)
+})
+
+scenario('A fresh project URL opens beside its monitor', () => {
+  call('goto', '--url', base + '/work')
+  call('goto', '--url', base + '/#project-copilot')
+  waitFor(() => document.querySelector('[data-arrival=settled] dialog:modal article[data-sheet=rail]'), 'Fresh project opened in the room')
+  read(() => { window.__qaSheet = document.querySelector('dialog') })
+  assertProject('Hard navigation to a project', 'copilot', 'rail', base + '/')
+  const top = read(() => document.querySelector('#studio canvas').getBoundingClientRect().top)
+  check('Hard navigation keeps the room at the viewport origin', Math.abs(top) <= 2, top)
+})
+
+scenario('Reduced motion switches the sheet immediately', () => {
+  prepare('#project-copilot')
+  call('set', 'media', '--reduced-motion', 'reduce')
+  try {
+    waitFor(() => matchMedia('(prefers-reduced-motion: reduce)').matches, 'Reduced motion is active')
+    changeView('copilot', 'docked', 'screen', 'keyboard', 1440, 900, true)
+    changeView('copilot', 'screen', 'docked', 'pointer')
+  } finally {
+    call('set', 'media', '--reduced-motion', 'no-preference')
+  }
+})
+
+for (const width of [390, 320]) {
+  scenario(width + 'px sheet controls complete', () => {
+    prepare('', width, 844)
+    if (width === 390) {
+      check('390px opening words precede the first move', read(() => document.querySelector('[data-intro]').dataset.intro === 'open'))
+      capture('opening-390x844')
+    }
+    shortcut('copilot')
+    camera(width + 'px stacked sheet opens', 'copilot', 'stacked', width, 844)
+    bar(width + 'px rail', false, true, width === 390)
+    capture('rail-' + width + 'x844')
+    changeView('copilot', 'stacked', 'screen', 'pointer', width, 844, true)
+    bar(width + 'px screen', false, true, width === 390)
+    capture('reading-' + width + 'x844')
+    changeView('copilot', 'screen', 'stacked', 'keyboard', width, 844)
+  })
+}
+
 finish('checks.json')

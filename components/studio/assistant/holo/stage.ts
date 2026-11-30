@@ -201,6 +201,7 @@ export function createHoloStage({
   // Per-frame scratch, reused.
   const chatBox = { x: 0, y: 0, w: 0, h: 0 }
   const shift = { x: 0, y: 0 }
+  const liveTip = { x: 0, y: 0 }
   const liveAvoid = { x: 0, y: 0, w: 0, h: 0 }
   const threadBox = { x: 0, y: 0, w: 0, h: 0 }
 
@@ -503,7 +504,7 @@ export function createHoloStage({
     setData('holoMode', modeDecided ? mode : 'pending')
     setData('holoLive', 'true')
     // Nothing is placed until the mode is known: the desktop chat stays hidden (CSS),
-    // and new cards keep their launch from the tray for when orbit is decided.
+    // and new cards keep their launch from the body tip for when orbit is decided.
     if (!modeDecided) {
       schedule()
       return
@@ -564,6 +565,7 @@ export function createHoloStage({
     setPx('--focus-w', layout.focus.w)
     setPx('--focus-max-h', layout.focus.maxH)
 
+    const origin = layout.origin && orbitRobot ? threadOrigin(orbitRobot, liveTip) : null
     let busy = false
     const seconds = now / 1000
     for (let i = 0; i < items.length; i++) {
@@ -576,13 +578,12 @@ export function createHoloStage({
       const tx = box.x + box.w / 2 + shift.x * follow
       const ty = box.y + box.h / 2 + shift.y * follow
       if (Number.isNaN(card.x)) {
-        // First placement: launch from the tray in orbit, else appear in place.
-        const origin = motion && layout.origin && orbitRobot ? threadOrigin(orbitRobot) : null
-        card.x = origin ? origin.x : tx
-        card.y = origin ? origin.y : ty
-        card.scale = origin ? 0.2 : motion ? 0.96 : 1
-        // From the tray, hand off from the robot's fading light shard.
-        card.born = card.arrived + launchDelay(card.order, !!origin)
+        // In orbit, launch from the same live tip as the threads.
+        const launch = motion ? origin : null
+        card.x = launch ? launch.x : tx
+        card.y = launch ? launch.y : ty
+        card.scale = launch ? 0.2 : motion ? 0.96 : 1
+        card.born = card.arrived + launchDelay(card.order, !!launch)
         card.drawFrom = card.born + 60
       }
       if (now < card.born) {
@@ -635,7 +636,6 @@ export function createHoloStage({
       liveAvoid.h = layout.avoid.h
       avoid = liveAvoid
     }
-    const origin = layout.origin && orbitRobot ? threadOrigin(orbitRobot) : null
     drawThreads(now, origin, avoid, expanded, motion)
     if (busy || pendingMode || !modeDecided || !placed) schedule()
   }

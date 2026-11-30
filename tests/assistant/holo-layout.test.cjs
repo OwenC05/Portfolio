@@ -78,6 +78,27 @@ function layout(view, mode, robot, count, expanded = -1, size = CARD) {
   return { input, chat, result }
 }
 
+// Independent of the implementation. The tip sits just below the body, 84% down both axes.
+function expectedTip(robot) {
+  return {
+    x: robot.head.x + (robot.tray.x - robot.head.x) * 0.84,
+    y: robot.head.y + (robot.tray.y - robot.head.y) * 0.84,
+  }
+}
+
+test('the projected body tip and mitten clearance follow both displaced anchors', () => {
+  for (const robot of [FRAMED, PILOT, PHONE_ROBOT]) {
+    assert.deepEqual(L.threadOrigin(robot), expectedTip(robot))
+    const body = L.robotBody(robot)
+    const bottom = robot.tray.y - 0.28 * Math.hypot(robot.tray.x - robot.head.x, robot.tray.y - robot.head.y)
+    assert.ok(Math.abs(body.y + body.h - bottom) < 1e-10)
+    assert.ok(body.y < robot.head.y && bottom < expectedTip(robot).y)
+  }
+  const first = layout(DESKTOP, 'orbit', FRAMED, 2).result
+  layout(DESKTOP, 'orbit', PILOT, 2)
+  assert.deepEqual(first.origin, expectedTip(FRAMED), 'a later layout cannot overwrite an earlier result')
+})
+
 test('anchors: invisible, missing or invalid anchors give no robot; valid ones scale into the viewport', () => {
   const host = { x: 0, y: 0, w: 1440, h: 900 }
   const anchors = {
@@ -159,7 +180,7 @@ for (const count of [1, 2, 3, 4])
     for (const robot of [FRAMED, PILOT]) {
       const { result, chat } = layout(DESKTOP, 'orbit', robot, count)
       assert.equal(result.mode, 'orbit')
-      assert.deepEqual(result.origin, robot.tray)
+      assert.deepEqual(result.origin, expectedTip(robot))
       assert.equal(result.boxes.length, count)
       const region = L.cardRegion(DESKTOP, chat, 'orbit')
       const body = L.robotBox(robot)
@@ -284,20 +305,20 @@ test('collision helpers: relaxation stays in the region; repair guarantees clear
   )
 })
 
-test('threads: from the tray to the nearest card edge, rising first; none from inside a card', () => {
+test('threads: from the body tip to the nearest card edge, rising first; none from inside a card', () => {
   const card = { x: 500, y: 100, w: 200, h: 150 }
-  const tray = { x: 885, y: 540 }
-  const end = L.nearestEdgePoint(card, tray)
+  const tip = expectedTip(FRAMED)
+  const end = L.nearestEdgePoint(card, tip)
   assert.deepEqual(end, { x: 700, y: 250 })
   assert.equal(L.nearestEdgePoint(card, { x: 600, y: 150 }), null)
-  const { d, points } = L.threadCurve(tray, end)
-  assert.match(d, /^M885 540C/)
+  const { d, points } = L.threadCurve(tip, end)
+  assert.match(d, /^M886\.3 511\.2C/)
   assert.match(d, / 700 250$/)
-  assert.ok(points[1].y < tray.y)
-  assert.deepEqual(L.cubicPoint(points, 0), tray)
+  assert.ok(points[1].y < tip.y)
+  assert.deepEqual(L.cubicPoint(points, 0), tip)
   assert.deepEqual(L.cubicPoint(points, 1), end)
   const mid = L.cubicPoint(points, 0.5)
-  assert.ok(mid.x < tray.x && mid.x > end.x)
+  assert.ok(mid.x < tip.x && mid.x > end.x)
 })
 
 test('threads: route around the robot, never across its head or body', () => {
@@ -322,17 +343,18 @@ test('threads: route around the robot, never across its head or body', () => {
     },
   ]
   for (const { robot, cards } of cases) {
+    const tip = expectedTip(robot)
     const body = L.robotBody(robot)
     assert.ok(body.y < robot.head.y && body.y + body.h < robot.tray.y)
     for (const card of cards) {
-      const path = L.threadPath(robot.tray, card, body)
-      assert.ok(path, 'a thread for every card outside the tray')
+      const path = L.threadPath(tip, card, body)
+      assert.ok(path, 'a thread for every card clear of the tip')
       for (const segment of path.segments)
         assert.equal(L.cubicCrosses(segment, body, 200), false, path.d)
-      assert.deepEqual(path.segments[0][0], robot.tray)
+      assert.deepEqual(path.segments[0][0], tip)
       const end = path.segments[path.segments.length - 1][3]
       assert.equal(L.nearestEdgePoint(card, end), null, 'ends on the card')
-      assert.deepEqual(L.pathPoint(path.segments, 0), robot.tray)
+      assert.deepEqual(L.pathPoint(path.segments, 0), tip)
       assert.deepEqual(L.pathPoint(path.segments, 1), end)
     }
   }
@@ -340,13 +362,13 @@ test('threads: route around the robot, never across its head or body', () => {
   const card = { x: 500, y: 100, w: 200, h: 150 }
   const plain = L.threadPath({ x: 885, y: 540 }, card, null)
   assert.equal(plain.d, L.threadCurve({ x: 885, y: 540 }, { x: 700, y: 250 }).d)
-  // Side cards that already clear the body keep the rim-hugging curve.
+  // Side cards that already clear the body keep the low curve.
   const side = { x: 1019, y: 328, w: 216, h: 212 }
-  const sidePath = L.threadPath(FRAMED.tray, side, L.robotBody(FRAMED))
+  const sidePath = L.threadPath(expectedTip(FRAMED), side, L.robotBody(FRAMED))
   assert.equal(sidePath.segments.length, 1)
   // The direct curve to a card above the robot does cross it: the router matters.
   const above = { x: 652, y: 38, w: 216, h: 212 }
-  const direct = L.threadCurve(FRAMED.tray, L.nearestEdgePoint(above, FRAMED.tray))
+  const direct = L.threadCurve(expectedTip(FRAMED), L.nearestEdgePoint(above, expectedTip(FRAMED)))
   assert.equal(L.cubicCrosses(direct.points, L.robotBody(FRAMED)), true)
   // The layout hands the stage the region to avoid, only while orbiting.
   const orbit = L.computeLayout({
@@ -430,7 +452,7 @@ test('compact layout: one rule for the scene, the overlay and the stylesheet', (
     assert.equal(rule.isCompactLayout(w, h), compact, `${w}x${h}`)
 })
 
-test('launch: cards stagger by 90ms and, from the tray, start just past the shard glow peak', () => {
+test('launch: cards stagger by 90ms and, from the body tip, keep the reviewed 180ms lead-in', () => {
   assert.equal(L.LAUNCH_STAGGER_MS, 90)
   assert.deepEqual(
     [0, 1, 2, 3].map((i) => L.launchDelay(i, false)),
@@ -440,13 +462,6 @@ test('launch: cards stagger by 90ms and, from the tray, start just past the shar
     [0, 1, 2, 3].map((i) => L.launchDelay(i, true)),
     [180, 270, 360, 450]
   )
-  // Motion-lane shard i rises for 0.9s from i * 70ms; its glow peaks at 12% of
-  // the rise. Each card starts after its shard's peak and before it is gone.
-  for (let i = 0; i < 4; i++) {
-    const shardStart = i * 70
-    const age = L.launchDelay(i, true) - shardStart
-    assert.ok(age > 0.12 * 900 && age < 900, `card ${i} at shard age ${age}`)
-  }
 })
 
 // ---------- Contrast against the brightest room pixels ----------
@@ -595,7 +610,7 @@ test('short windows: compact cards stack beside the robot, clear of it, the chat
       assert.deepEqual([p.y, p.maxH], [m, h - 2 * m])
       const chat = { x: p.x, y: p.y, w: p.w, h: p.maxH }
       assert.ok(inside(chat, screen), `${w}x${h}: the chat fits`)
-      const keepOut = [L.robotBox(robot), ...L.robotSilhouette(robot)]
+      const keepOut = [L.robotBox(robot), L.robotBody(robot), ...L.robotSilhouette(robot)]
       for (const part of keepOut)
         assert.equal(L.overlaps(chat, part, -0.5), false, `${w}x${h}: the chat clears the robot`)
       for (const expanded of [-1, 0, 3]) {
@@ -605,6 +620,8 @@ test('short windows: compact cards stack beside the robot, clear of it, the chat
           const result = L.computeLayout({ view, mode, robot, chat, cards, expanded })
           const label = `${w}x${h} ${mode} expanded ${expanded} (${openH})`
           assert.equal(result.mode, 'fallback', label)
+          assert.equal(result.origin, null, 'the short stack launches in place')
+          assert.equal(result.avoid, null, 'the short stack has no threads')
           assert.ok(result.cardW >= L.SHORT_CARD_MIN_W && result.cardW <= L.SHORT_CARD_MAX_W, label)
           assertNoOverlaps(result.boxes, label, L.SHORT_CARD_GAP)
           // The collapsed cards: one column, centred in the height, clear of everything.
@@ -806,6 +823,10 @@ test('phones: no card covers the robot, mittens included, and the sheet keeps it
       assert.ok(result.cardW >= L.COMPACT_CARD_MIN_W && result.cardW <= 152, label)
       const others = result.boxes.filter((_, i) => i !== expanded)
       assertNoOverlaps(others, label, L.CARD_GAP)
+      assert.deepEqual(result.origin, expectedTip(PHONE_ASK))
+      for (const box of result.boxes) {
+        for (const part of parts) assert.equal(L.overlaps(box, part), false, label)
+      }
       for (const box of others) {
         assert.ok(box.x >= 10 - 0.5 && box.x + box.w <= 380 + 0.5, `${label}: on screen`)
         assert.ok(box.y >= 10 - 0.5 && box.y + box.h <= chat.y - L.CARD_GAP + 0.5, `${label}: above the sheet`)

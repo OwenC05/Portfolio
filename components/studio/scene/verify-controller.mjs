@@ -68,6 +68,7 @@ function harness(options = {}) {
   Object.assign(window, {
     innerWidth: options.mobile ? 390 : 1440,
     devicePixelRatio: 3,
+    location: { search: '' },
     requestAnimationFrame(callback) { frames.set(++nextFrame, callback); return nextFrame; },
     cancelAnimationFrame(id) { frames.delete(id); },
     ...(options.matchMedia ? { matchMedia: options.matchMedia } : {}),
@@ -274,6 +275,22 @@ function harness(options = {}) {
       return promise;
     },
   };
+  const lookCalls = { reads: [], creates: [], updates: [], disposals: 0 };
+  const robotLook = {
+    readProtoOptions(search) {
+      lookCalls.reads.push(search);
+      return { search };
+    },
+    createRobotProto(asset, scene, layer, settings) {
+      lookCalls.creates.push({ asset, scene, layer, settings });
+      return {
+        update(now, head, tray, camera, attention, reducedMotion, beatTime) {
+          lookCalls.updates.push({ now, head: head.clone(), tray: tray.clone(), camera, attention, reducedMotion, beatTime });
+        },
+        dispose() { lookCalls.disposals++; },
+      };
+    },
+  };
   const controllerModules = {
     three: { ...THREE, WebGLRenderer: Renderer },
     '@/lib/studio-contract': contract,
@@ -282,6 +299,7 @@ function harness(options = {}) {
     './resources': resourceModule,
     './view-config': { STUDIO_VIEW: view, ASSISTANT_VIEW: options.assistantView ?? assistantView },
     './picking': picking,
+    './robot/proto-look': robotLook,
     './render/pipeline': pipelineModule,
     './render/look': lookModule,
     './render/framing': framingModule,
@@ -353,7 +371,7 @@ function harness(options = {}) {
   };
   return {
     probes, view, loads, attachedPilots, mount, flush, event, pointFor, assertReleased, rect, host, document, window, frames, observers, statuses, selections, renderers,
-    robotLoads, robotStatuses, assistantHovers, assistantActivations, get robotImports() { return robotImports; },
+    robotLoads, robotStatuses, assistantHovers, assistantActivations, lookCalls, get robotImports() { return robotImports; },
     get canvas() { return canvas; }, get model() { return builtModel; }, get buildCount() { return buildCount; },
     get ledger() { return ledger; },
   };
@@ -2478,4 +2496,28 @@ test('R10 ASSISTANT_VIEW.focus stays within 5 cm of the loaded robot head anchor
   assert.ok(phone.y > 0 && phone.y < 0.45, `phone head in the upper 45 %: ${phone.y}`);
   assert.equal(phone.visible, true);
   controller.dispose(); h.assertReleased();
+});
+
+test('robot look receives the attachment, frame anchors, attention and motion clock, and releases once', async () => {
+  const assistant = { ...robotTest.input({ panelOpen: false }), attentionRequested: true };
+  let presentation;
+  const { h, controller, asset } = await robotHarness(assistant, { onPresentation: (value) => { presentation = value; } });
+  const calls = h.lookCalls;
+  assert.deepEqual(calls.reads, [h.window.location.search]);
+  assert.equal(calls.creates.length, 1);
+  const [created] = calls.creates;
+  assert.equal(created.asset, asset); assert.equal(created.scene, h.model.scene); assert.equal(created.layer, 1);
+  assert.deepEqual(created.settings, { search: calls.reads[0] });
+  await h.flush(43);
+  const last = calls.updates.at(-1);
+  const head = new THREE.Vector3(), tray = new THREE.Vector3();
+  presentation.readAnchors(head, tray);
+  assert.deepEqual(last.head.toArray(), head.toArray()); assert.deepEqual(last.tray.toArray(), tray.toArray());
+  assert.equal(last.camera, h.renderers[0].camera);
+  assert.deepEqual([last.now, last.attention, last.reducedMotion, last.beatTime], [43, true, false, presentation.time]);
+  await update(h, controller, { assistant: { ...assistant, panelOpen: true }, reducedMotion: true });
+  assert.deepEqual([calls.updates.at(-1).attention, calls.updates.at(-1).reducedMotion], [false, true]);
+  await update(h, controller);
+  controller.dispose(); h.assertReleased();
+  assert.equal(calls.disposals, 1);
 });

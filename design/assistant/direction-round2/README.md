@@ -1,6 +1,6 @@
 # Studio direction, round 2
 
-29 November 2026. Branch `feature/studio-round2`, cut from `feature/portfolio-assistant` at 6f11d6e. This file records what the owner decided, what is still open, and how the engineering is split. Every lane reads it before starting.
+29 November 2026. Branch `feature/studio-round2`, cut from `feature/portfolio-assistant` at 6f11d6e. This file records what the owner decided, what is still open, and how the engineering is split. Every lane reads it before starting. The four lanes were joined on 30 November; what the join found is at the end.
 
 ## What the owner decided
 
@@ -11,14 +11,14 @@ All on 29 November 2026, in conversation with the coordinator. Quotes are his wo
 - He then asked to "remove that ring at the bottom of the robot" and to make "all its body parts move in sync, but individually".
 - He said the project sheet "looks weird and not very nice" and asked for other ideas. Shown three, he said "beside the screen and on the screen look good". The third, a full case study page, is not carried forward.
 - He asked for all non-design work to be built by Codex workers in parallel, while the look is still discussed with the coordinator.
-- Later the same day: now "that everything is warm, when talking to the assistant, we should have the same warm glow for all of that". The Ask hologram, its threads, its cards and the chat are therefore moving from cyan to the warm glow. The coordinator is designing that palette; it is not in the import, and no lane changes a colour for it.
+- Later the same day: now "that everything is warm, when talking to the assistant, we should have the same warm glow for all of that". The Ask hologram, its threads, its cards and the chat therefore move from cyan to the warm glow. The coordinator designed that palette and applied it at the join; no lane changed a colour for it.
 
 ## Still open
 
 These are the owner's choices. Build so that each is one small change, and do not settle any of them in code.
 
 - How the two sheets live together. Until he chooses, "Beside the screen" (`rail`) is the default and "On the screen" (`screen`) is selectable.
-- The warm palette for Ask, and how the robot's glow behaves while Ask is open.
+- The warm palette for Ask. He asked for it and has seen it as frames; the values are the coordinator's, and they are in the code since the join. Also how the robot's glow behaves while Ask is open.
 - The type pair. Besley with Hanken Grotesk is the working default; National Park for everything is the alternative he has seen.
 - Whether `/studio` becomes the home page.
 - The words. The lede sentence is his, from About. The role line "Software engineering and applied AI" and the sentence "This is my studio. Open a screen to read a project, or ask the robot about my work." are the coordinator's drafts.
@@ -28,13 +28,13 @@ These are the owner's choices. Build so that each is one small change, and do no
 
 **Robot look.** Flat cartoon shading in bands, a dark outline, lamp-coloured eyes. No ring.
 
-**Ring.** The brass tray ring, its projector ring and curtain, and the light shards on it are gone from the picture. The tray node stays as the hologram's anchor and holds its rest pose. Answer cards and their light threads start at the tip of the body. In the import a small cyan light sits at that tip only while Ask is open; its colour will change with the Ask palette.
+**Ring.** The brass tray ring, its projector ring and curtain, and the light shards on it are gone from the picture. The tray node stays as the hologram's anchor and holds its rest pose. Answer cards and their light threads start at the tip of the body. A small light sits at that tip only while Ask is open. It was cyan in the import and has the Ask palette's warm light since the join.
 
-**Motion.** One beat of 3.5 s. The head leads; the body follows about 0.31 s later; the hands follow 0.58 s and 0.70 s after the head, a little apart from each other; the ribbon comes last, one wave a beat. The slow turn and lean take exactly two beats. Follow-through springs let the body trail a hop or a bow, and the hands trail the body. While Ask is open each part keeps 40% of its own motion, so the answer cards hold still. With reduced motion nothing moves, exactly as before. The eyes keep looking around in their own time.
+**Motion.** One beat of 3.5 s. The head leads; the body follows about 0.31 s later; the hands follow 0.58 s and 0.70 s after the head, a little apart from each other; the ribbon comes last, one wave a beat. The slow turn and lean take exactly two beats. Follow-through springs let the body trail a hop or a bow, and the hands trail the body. While Ask is open the head's roll and nod, the body's own movement and both hands keep 40% of their motion, so the answer cards hold still; the float, the slow turn and the ribbon carry on in full. With reduced motion nothing moves, as before, with one difference: the tray node stays at its rest pose in every state, where it used to take the tilt of the pose being shown. The eyes keep looking around in their own time.
 
 **Glow.** A soft warm halo behind the robot and a warm edge on its outline. It breathes once a beat, brightest as the head reaches the top, and rises when the visitor points at the robot or its tag. It holds still under reduced motion. It lives on the robot's own render layer so the cached room is not redrawn.
 
-**Arrival.** No splash screen and no Enter button. At once: the name, one sentence and the section links, as plain HTML that reads before the room exists and when it cannot start. Then the room fades up while the view eases in from the left. Settled: the view rests on the desk, the robot turns to the visitor and its tag appears. It plays once per visit; coming back from a project or from Ask goes straight to the settled view. With reduced motion the room appears in place.
+**Arrival.** No splash screen and no Enter button. At once: the name, one sentence and the section links, as plain HTML that reads before the room exists and when it cannot start. Then the room fades up while the view eases in from the left. Settled: the view rests on the desk, the robot turns to the visitor and its tag appears. It plays once per visit; coming back from a project or from Ask goes straight to the settled view. With reduced motion the room appears in place. The join found that the move as first built does not play in a browser; its timing is set out under "The join" below.
 
 **Interface around the room.** No plates. The name is set large on the dark wall with the role and two sentences under it; the second sentence and the drag hint step back after the visitor's first move. Sections are three text links. Projects are one line of three links. The look controls are quiet icons. Ask belongs to the robot: a tag pinned under it, and on a phone a full-width button whenever the robot is out of shot.
 
@@ -114,3 +114,41 @@ Contracts between lanes. Keep these names exactly, so the branches merge:
 - Every assertion you replaced or removed, and why.
 - Your commits, and anything you had to touch outside what you own.
 - What you could not verify, and what is left open.
+
+## The join, 30 November 2026
+
+Motion finished on 29 November. The other three lanes did not start that day: each worker opened, but its brief was never submitted. They were started again on 30 November and finished the same day. Each lane's report is beside this file.
+
+The coordinator merged them in this order: motion (3d76dc6), look (726b9e4), camera (01cff92), page (541e43d). The order matters once: the look lane's exact rest assertions for the tray pass only on top of the motion lane. The four lanes share no file and merged without a conflict. The warm Ask palette went on top (b14f70d).
+
+Checked by the coordinator on the merge: typecheck with no error, lint with no warning, the Studio matrix 270 of 270, the assistant tests 169 of 169, the retrieval evaluation 17 of 17, the production build 16 of 16 pages, and the script-size check at 432,267 bytes of Brotli across all routes. With the warm palette: 169 of 169 and 270 of 270 again.
+
+### Seen in a browser
+
+The production build, in headless Chrome on the owner's Windows machine, at 1440 by 900, 390 by 844, 800 by 1100 and 1920 by 1080.
+
+- The resting view, both project sheets at every size, the type switch, the phone layout, and Ask (empty, with four sources, with a card open) match the frames the owner approved. No console error.
+- The camera turns to the chosen monitor for all three projects, in both sheets, from a shortcut and from a link straight to a project.
+- The moving robot stays clear of the TypeForge screen and of the wall lights. Overlaying 343 frames across two beats at 1440 by 900 leaves roughly 35 to 40 px between the nearest hand and the screen, and roughly 50 px between the antenna and the nearest light. These are read off the overlay by eye, at the resting view only.
+- The arrival move does not play. The room's first frame takes 1,558 ms to draw at 1440 by 900 and 1,362 ms at 390 by 844, and the move's 1,400 ms clock starts at that frame's timestamp. The next frame is already at the resting view. The visitor sees the room fade up in place. A second long frame, 657 ms, falls where the robot appears.
+- The two older browser scripts under `scripts/` stop early on expectations from before round 2, so most of what they check has not run against it.
+
+### What follows
+
+Two more Codex lanes, cut from b14f70d. Their briefs hold the detail.
+
+| Lane | Does |
+| --- | --- |
+| `r2-arrival` | Renames the look module (`robot/look.ts`, `createRobotLook`, `RobotLook`) and drops the `proto` prefix from scene names. Makes the arrival play in a browser and proves it there. Lights the robot's tag while the visitor points at the robot. |
+| `r2-browser-checks` | Brings the two older browser scripts up to date, extends them to the sheets, the camera's framing and the hologram's origin, and reports page defects without fixing them. |
+
+The arrival's timing, as given to `r2-arrival`. These are the coordinator's first values and the owner has not seen them moving.
+
+1. The move is measured in frames the visitor can see. Its clock starts on the frame after the room's first frame has finished drawing. Each frame advances it by the time since the last one, capped at 50 ms, so a long frame pauses the move and never skips it.
+2. 12 degrees from the left, 1,400 ms, cubic ease-out, as first built.
+3. The room fades from nothing to full over the first 900 ms of the move. The hold at 55% opacity came from a still made for the owner's board and is not part of the motion.
+4. The robot arrives after the view has settled, and nothing may block a frame during the move.
+5. Any input, a project, Ask, reduced motion turning on or the page being hidden ends the move where it is, and the room reaches full opacity within 200 ms.
+6. No move for reduced motion, a link straight to a project, Ask already open, or a second visit in the same tab.
+
+Still the owner's: everything under "Still open" above, and the arrival's timing once he has seen it move.

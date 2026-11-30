@@ -1061,6 +1061,26 @@ test('G4: native cancel and unexpected current close clear Ask while old close n
   assert.equal(m.scene.assistant.panelOpen, false)
 })
 
+test('the mesh and tag can each request attention without clearing the other', (t) => {
+  const m = mount(t)
+  m.scene.onAssistantHoverChange(true)
+  m.flush()
+  assert.equal(m.props.robotTag.props.robotHovered, true)
+  m.props.robotTag.props.onHoverChange(true)
+  m.scene.onAssistantHoverChange(false)
+  m.flush()
+  assert.equal(m.props.robotTag.props.robotHovered, false)
+  assert.equal(m.scene.assistant.attentionRequested, true)
+  m.scene.onAssistantHoverChange(true)
+  m.props.robotTag.props.onHoverChange(false)
+  m.flush()
+  assert.equal(m.props.robotTag.props.robotHovered, true)
+  assert.equal(m.scene.assistant.attentionRequested, true)
+  m.scene.onAssistantHoverChange(false)
+  m.flush()
+  assert.equal(m.scene.assistant.attentionRequested, false)
+})
+
 test('G4: project modality suppresses a previously qualified robot attention hint', (t) => {
   const m = mount(t)
   m.scene.onAssistantHoverChange(true)

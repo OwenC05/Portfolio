@@ -110,6 +110,7 @@ export default function StudioExperience({
   const [draft, setDraft] = useState('')
   const [askFocused, setAskFocused] = useState(false)
   const [robotHovered, setRobotHovered] = useState(false)
+  const [tagActive, setTagActive] = useState(false)
   const [sceneStatus, setSceneStatus] = useState<SceneStatus>('loading')
   const [reducedMotion, setReducedMotion] = useState(true)
   const [viewCommand, setViewCommand] = useState<StudioViewCommand | null>(null)
@@ -579,7 +580,7 @@ export default function StudioExperience({
                     panelOpen: askOpen,
                     presentationEpoch: panel.epoch,
                     attentionRequested:
-                      panel.kind !== 'project' && (askFocused || robotHovered),
+                      panel.kind !== 'project' && (askFocused || robotHovered || tagActive),
                   }
                 : undefined
             }
@@ -609,8 +610,9 @@ export default function StudioExperience({
             buttonRef={robotTagRef}
             interactive={arrivalStage === 'settled' && panel.kind === 'none'}
             anchors={anchorChannel}
+            robotHovered={robotHovered}
             onOpen={() => openAssistant()}
-            onHoverChange={setRobotHovered}
+            onHoverChange={setTagActive}
           />
         ) : undefined
       }

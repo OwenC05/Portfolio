@@ -1146,7 +1146,8 @@ test('robot tag follows live anchors, opens Ask and withdraws its phone marker o
   const el = { hidden: true, dataset: {}, style: {}, offsetWidth: 230, offsetHeight: 44 }
   let opened = 0
   const props = { anchors, buttonRef: { current: el }, onOpen: () => opened++, onHoverChange() {} }
-  const hidden = Tag({ ...props, interactive: false })
+  const hidden = Tag({ ...props, interactive: false, robotHovered: true })
+  assert.equal(hidden.props['data-robot-hovered'], undefined)
   assert.equal(hidden.props.tabIndex, -1)
   assert.equal(hidden.props.inert, true)
   assert.equal(hidden.props.hidden, true)
@@ -1163,7 +1164,8 @@ test('robot tag follows live anchors, opens Ask and withdraws its phone marker o
   assert.equal(el.hidden, true)
   assert.equal(attributes.size, 0)
   h.reset()
-  const visible = Tag({ ...props, interactive: true })
+  const visible = Tag({ ...props, interactive: true, robotHovered: true })
+  assert.equal(visible.props['data-robot-hovered'], true)
   assert.equal(visible.type, 'button')
   assert.equal(visible.props.inert, false)
   assert.equal(visible.props.tabIndex, undefined)
@@ -1176,6 +1178,16 @@ test('robot tag follows live anchors, opens Ask and withdraws its phone marker o
   assert.equal(attributes.size, 0)
   anchors.publish({ ...position, hostWidth: 320 })
   assert.deepEqual([attributes.size, el.dataset.side, h.effects.length], [0, 'right', 0])
+})
+
+test('a visible interactive tag and its dot share the hover and focus paint when the robot is pointed at', () => {
+  const css = require('postcss').parse(fs.readFileSync(path.join(root, 'app/studio/studio-room.module.css'), 'utf8'))
+  for (const suffix of ['', ' .tagDot']) {
+    const hover = '.tag:hover' + suffix
+    const rule = css.nodes.find((node) => node.type === 'rule' && node.selectors.includes(hover))
+    assert.ok(rule.selectors.includes('.tag:focus-visible' + suffix))
+    assert.ok(rule.selectors.includes('.tag[data-robot-hovered]:not([hidden]):not([inert])' + suffix))
+  }
 })
 
 // G3 repair regressions on the card faces: invoke actual rendered handlers.

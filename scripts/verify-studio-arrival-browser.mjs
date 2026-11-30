@@ -355,6 +355,8 @@ function verifyVisit(data, home, entry, mode) {
     assert.ok(first.robot && first.headDraw && first.inShot, 'first visible frame draws the robot head in shot');
     assert.ok(rows.some((r) => r.t < first.t && r.opacity === 0 && r.headDraw && r.inShot), 'the head has already drawn behind the dark canvas');
     if (home === -13) { verifyPhone(data, rows); return; }
+    const tag = rows.find((r) => r.tag);
+    assert.ok(tag?.pressable && tag.stage === 'settled' && tag.t - data.reports[0] <= 100, 'desktop tag accepts a press at settlement');
     assert.ok(post <= 100, 'longest frame in the 1500 ms after settling: ' + post);
   }
   verifyPlain(data, home, entry, early, mode === 'fail');

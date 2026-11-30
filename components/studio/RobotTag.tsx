@@ -1,34 +1,29 @@
 'use client'
 
-// SCRATCH PROTOTYPE (direction round 2). The robot's invitation as real HTML,
-// pinned to the robot by the scene's anchor channel. Not production code.
-import { useEffect, useRef } from 'react'
+import { useLayoutEffect, type RefObject } from 'react'
 import type { AnchorChannel } from '@/lib/studio-anchors'
-import p from '@/app/studio/proto.module.css'
+import p from '@/app/studio/studio-room.module.css'
 
-export interface ProtoRobotTagProps {
+interface RobotTagProps {
+  buttonRef: RefObject<HTMLButtonElement | null>
+  interactive: boolean
   anchors: AnchorChannel
   onOpen: () => void
   onHoverChange: (hovered: boolean) => void
 }
 
-export default function ProtoRobotTag({
+export default function RobotTag({
+  buttonRef,
+  interactive,
   anchors,
   onOpen,
   onHoverChange,
-}: ProtoRobotTagProps) {
-  const ref = useRef<HTMLButtonElement>(null)
-
-  useEffect(() => {
-    const el = ref.current
+}: RobotTagProps) {
+  useLayoutEffect(() => {
+    const el = buttonRef.current
     if (!el) return
     const room = document.getElementById('studio')
-    const query = new URLSearchParams(window.location.search)
-    if (query.get('hot') === '1') el.dataset.hot = 'true'
-    const ringless = query.get('ring') !== '1'
-    // ?tag=0 keeps the tag out of robot-only stills.
-    if (query.get('tag') === '0') return
-    return anchors.subscribe((a) => {
+    const unsubscribe = anchors.subscribe((a) => {
       const visible = Boolean(a?.visible)
       el.hidden = !visible
       room?.toggleAttribute('data-robot-in-view', visible)
@@ -47,18 +42,24 @@ export default function ProtoRobotTag({
           a.hostWidth - width - 10
         )
         // With the ring gone the robot ends at the tip of its body, 0.83 of the way down.
-        y = a.tray.y + reach * (ringless ? -0.03 : 0.24)
+        y = a.tray.y - reach * 0.03
       }
       el.dataset.side = side
       el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`
     })
-  }, [anchors])
+    return () => {
+      unsubscribe()
+      room?.removeAttribute('data-robot-in-view')
+    }
+  }, [anchors, buttonRef])
 
   return (
     <button
-      ref={ref}
+      ref={buttonRef}
       type="button"
       hidden
+      inert={!interactive}
+      tabIndex={interactive ? undefined : -1}
       className={p.tag}
       aria-haspopup="dialog"
       onClick={onOpen}

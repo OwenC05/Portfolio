@@ -1,29 +1,10 @@
-// SCRATCH PROTOTYPE (direction round 3): three directions for the project sheet, all drawn
-// from the same content. Not production code: no tests, URL-driven.
-//   ?sheet=rail|screen|page|current   which direction opens (default rail)
-//   ?switcher=0                        hides the prototype's own switcher, for stills
-// rail    Beside the screen: a reading rail; the room stays lit and the camera holds the monitor.
-// screen  On the screen: the monitor comes forward as a wide two-pane panel.
-// page    Case study page: a full page in the site's paper, with a contents list.
-import { useEffect, useRef, type CSSProperties } from 'react'
+import type { CSSProperties } from 'react'
 import {
   projectAnchor,
+  type ProjectFraming,
   type StudioProject,
 } from '@/lib/studio-contract'
-import c from '@/app/studio/proto-sheet.module.css'
-
-export type SheetVariant = 'rail' | 'screen' | 'page' | 'current'
-
-export const SHEET_VARIANTS: ReadonlyArray<{ id: SheetVariant; label: string }> = [
-  { id: 'rail', label: 'Beside the screen' },
-  { id: 'screen', label: 'On the screen' },
-  { id: 'page', label: 'Case study page' },
-  { id: 'current', label: 'Today’s sheet' },
-]
-
-export function isSheetVariant(value: string | null): value is SheetVariant {
-  return SHEET_VARIANTS.some((variant) => variant.id === value)
-}
+import c from '@/app/studio/project-sheet.module.css'
 
 function ProjectFlow({ flow }: { flow: NonNullable<StudioProject['diagram']> }) {
   const named = flow.lanes.some((lane) => lane.name)
@@ -107,35 +88,23 @@ function Facts({ project, className }: { project: StudioProject; className: stri
   )
 }
 
-export default function ProtoProjectSheet({
+export default function ProjectSheet({
   variant,
   project,
   index,
   projects,
   onClose,
-  reducedMotion,
 }: {
-  variant: Exclude<SheetVariant, 'current'>
+  variant: ProjectFraming
   project: StudioProject
   index: number
   projects: ReadonlyArray<StudioProject>
   onClose: () => void
-  reducedMotion: boolean
 }) {
   const total = projects.length
   const previous = projects[(index + total - 1) % total]
   const next = projects[(index + 1) % total]
-  const mainRef = useRef<HTMLDivElement>(null)
-  const leadRef = useRef<HTMLDivElement>(null)
-  const bodyRef = useRef<HTMLDivElement>(null)
   const sectionId = (n: number) => `panel-project-${project.id}-section-${n}`
-
-  // Each project, and each direction, starts at the top of whatever scrolls.
-  useEffect(() => {
-    for (const ref of [mainRef, leadRef, bodyRef]) {
-      if (ref.current) ref.current.scrollTop = 0
-    }
-  }, [project.id, variant])
 
   return (
     <article className={c.sheet} data-sheet={variant} data-project={project.id}>
@@ -167,14 +136,13 @@ export default function ProtoProjectSheet({
           </a>
         </nav>
         <button type="button" className={c.close} onClick={onClose}>
-          {variant === 'page' ? <Icon d={ARROW_LEFT} /> : null}
-          {variant === 'page' ? 'Back to the studio' : 'Close'}
-          {variant === 'page' ? null : <Icon d={CROSS} />}
+          Close
+          <Icon d={CROSS} />
         </button>
       </div>
 
-      <div ref={mainRef} className={c.main}>
-        <div ref={leadRef} className={c.lead}>
+      <div className={c.main}>
+        <div className={c.lead}>
           <header className={c.head}>
             <h2
               id={`panel-project-${project.id}-heading`}
@@ -200,28 +168,8 @@ export default function ProtoProjectSheet({
           {project.diagram ? <ProjectFlow flow={project.diagram} /> : null}
         </div>
 
-        <div ref={bodyRef} className={c.body}>
+        <div className={c.body}>
           <Facts project={project} className={c.factsBody} />
-          <nav className={c.toc} aria-label="In this project">
-            <p className={c.tocLabel}>In this project</p>
-            <ol>
-              {project.sections.map((section, n) => (
-                <li key={section.heading}>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      document.getElementById(sectionId(n + 1))?.scrollIntoView({
-                        block: 'start',
-                        behavior: reducedMotion ? 'auto' : 'smooth',
-                      })
-                    }
-                  >
-                    {section.heading}
-                  </button>
-                </li>
-              ))}
-            </ol>
-          </nav>
           <div className={c.sections}>
             {project.sections.map((section, n) => (
               <section
@@ -246,30 +194,5 @@ export default function ProtoProjectSheet({
         </div>
       </div>
     </article>
-  )
-}
-
-/** The prototype's own control, not part of any direction: flips the open sheet between them. */
-export function SheetSwitcher({
-  variant,
-  onChange,
-}: {
-  variant: SheetVariant
-  onChange: (variant: SheetVariant) => void
-}) {
-  return (
-    <div className={c.switcher} role="group" aria-label="Prototype: sheet direction">
-      <span className={c.switcherLabel}>Prototype only</span>
-      {SHEET_VARIANTS.map((option) => (
-        <button
-          key={option.id}
-          type="button"
-          aria-pressed={variant === option.id}
-          onClick={() => onChange(option.id)}
-        >
-          {option.label}
-        </button>
-      ))}
-    </div>
   )
 }

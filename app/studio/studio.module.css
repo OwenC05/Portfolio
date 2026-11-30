@@ -94,6 +94,23 @@
   display: block;
 }
 
+/* Before hydration, scripting-capable browsers can already show the arrival copy.
+ * The document header and project list remain the default when scripting is off. */
+.firstPaint {
+  display: none;
+}
+
+@media (scripting: enabled) {
+  .firstPaint {
+    display: block;
+  }
+
+  .firstPaint ~ .topbar,
+  .firstPaint ~ .dock {
+    display: none;
+  }
+}
+
 /* ---------- Room: the whole first viewport ---------- */
 
 .room {
@@ -294,9 +311,15 @@
 .projectEyebrow,
 .aboutRole {
   font-family: var(--mono);
+  font-size: 0.75rem;
+  line-height: 1.6;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+:where(.studioPage:not([data-document])) :is(.projectsLabel, .panelLabel, .sectionLabel, .projectEyebrow, .aboutRole) {
   font-size: 0.92rem;
   font-weight: 600;
-  line-height: 1.6;
   letter-spacing: 0;
   text-transform: none;
 }

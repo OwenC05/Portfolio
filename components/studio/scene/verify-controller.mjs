@@ -1542,39 +1542,45 @@ test('S-T3 actual model opaque omissions are exactly selectable surfaces and ded
   controller.dispose(); h.assertReleased();
 });
 
-test('S-T2 qualified click-negative matrix detects removal of identity or displacement guards in memory', async () => {
+/** Run one registered verifier test with a single source substitution in a separate VM. */
+async function mutationFailure(targetName, label, file, before, after) {
   const suiteURL = new URL('./verify-controller.mjs', import.meta.url);
-  const targetName = 'unrelated, programmatic and stale clicks consume no selection and cannot be retried';
   const body = readFileSync(suiteURL, 'utf8').replace(/^import .*;\r?\n/gm, '').replaceAll('import.meta.url', JSON.stringify(suiteURL.href));
+  let selectedTests = 0;
+  let replacements = 0;
+  let observedFailure;
+  let selectedPromise;
+  try {
+    vm.runInNewContext(body, {
+      assert, ts, THREE, RoundedBoxGeometry, passModule, robotTest, vm, URL, EventTarget, Event, AbortController, existsSync, queueMicrotask, structuredClone,
+      readFileSync(url, encoding) {
+        const source = readFileSync(url, encoding);
+        if (!url.href.endsWith('/' + file)) return source;
+        assert.ok(source.includes(before), `Mutation prerequisite: ${label} source is present`);
+        replacements++;
+        return source.replace(before, after);
+      },
+      test(name, options, callback) {
+        if (name !== targetName) return;
+        selectedTests++;
+        selectedPromise = (typeof options === 'function' ? options : callback)();
+      },
+    }, { filename: `${label}-mutation` });
+    await selectedPromise;
+  } catch (error) { observedFailure = error; }
+  assert.equal(selectedTests, 1);
+  assert.ok(replacements > 0);
+  return observedFailure;
+}
+
+test('S-T2 qualified click-negative matrix detects removal of identity or displacement guards in memory', async () => {
+  const targetName = 'unrelated, programmatic and stale clicks consume no selection and cannot be retried';
   const mutations = [
     { label: 'identity', guard: 'if (event.pointerId !== completed.pointerId || event.pointerType !== completed.pointerType) return;', expectedCase: 'wrong-id' },
     { label: 'displacement', guard: 'if (Math.hypot(event.clientX - completed.x, event.clientY - completed.y) > DRAG_THRESHOLD) return;', expectedCase: 'wrong-position' },
   ];
   for (const { label, guard, expectedCase } of mutations) {
-    let selectedTests = 0;
-    let removedGuards = 0;
-    let observedFailure;
-    let selectedPromise;
-    try {
-      vm.runInNewContext(body, {
-        assert, ts, THREE, RoundedBoxGeometry, passModule, robotTest, vm, URL, EventTarget, Event, AbortController, existsSync,
-        readFileSync(url, encoding) {
-          const source = readFileSync(url, encoding);
-          if (!url.href.endsWith('/controller.ts')) return source;
-          assert.ok(source.includes(guard), `Mutation prerequisite: ${label} guard is present`);
-          removedGuards++;
-          return source.replace(guard, '');
-        },
-        test(name, options, callback) {
-          if (name !== targetName) return;
-          selectedTests++;
-          selectedPromise = (typeof options === 'function' ? options : callback)();
-        },
-      }, { filename: `click-negative-${label}-mutation` });
-      await selectedPromise;
-    } catch (error) { observedFailure = error; }
-    assert.equal(selectedTests, 1);
-    assert.ok(removedGuards > 0);
+    const observedFailure = await mutationFailure(targetName, label, 'controller.ts', guard, '');
     assert.equal(observedFailure?.operator, 'deepStrictEqual', 'Failure must be the selection assertion, not a VM/setup error');
     assert.equal(observedFailure.message.split('\n')[0], expectedCase, 'The intended invalid click must reach the removed guard');
     assert.deepEqual(Array.from(observedFailure.actual), ['dissertation']);
@@ -2565,10 +2571,10 @@ function checkSheet(h, id, framing, { stacked, compact, rem = 16 }) {
   const fov = screen ? (compact ? 46 : 34) : stacked ? fit(0.74, 0.34, 40, 74) : fit(0.75 * (1 - rail / width), 0.46, 30, 58);
   const shift = !screen && stacked ? 0.5 - 0.04 - halfHeight / (2 * Math.tan(THREE.MathUtils.degToRad(fov / 2))) : 0;
   closeTo(camera.fov, fov, 1e-9, 'project FOV');
-  assert.deepEqual(camera.position.toArray(), Array.from(h.view.eye));
+  assert.deepEqual(Array.from(camera.position.toArray()), Array.from(h.view.eye));
   assert.equal(camera.view?.enabled ?? false, shift !== 0, 'lens enabled only for the stacked rail');
   if (shift) {
-    assert.deepEqual([camera.view.fullWidth, camera.view.fullHeight, camera.view.width, camera.view.height], [width, height, width, height]);
+    assert.deepEqual([camera.view.fullWidth, camera.view.fullHeight, camera.view.width, camera.view.height], [width, height, width, height], 'lens uses the current host size');
     closeTo(camera.view.offsetY, shift * height, 1e-8, 'lens offset in current host pixels');
   }
   const ndc = centre.project(camera);
@@ -2625,7 +2631,7 @@ test('project opening, switching sheets, adjacent selection, Ask and closing pre
     controller.update(state); await h.flush(start);
     assert.deepEqual(visitorPose(h), from, 'retarget begins at the drawn pose');
     await h.flush(start + 650 / 4); const quarter = visitorPose(h);
-    assert.equal(h.canvas.dataset.studioLoopMode, 'continuous');
+    assert.equal(h.canvas.dataset.studioLoopMode, 'continuous', 'project retarget keeps rendering');
     await h.flush(start + 650);
     checkSheet(h, state.selectedProjectId, state.projectFraming, { stacked: false, compact: false });
     const to = visitorPose(h);
@@ -2720,10 +2726,10 @@ test('stacked lens agrees with picking, drawn anchors, frustum culling and post 
   const sees = (lens) => new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(lens.projectionMatrix, lens.matrixWorldInverse)).intersectsBox(bounds);
   assert.equal(sees(centred), false, 'unshifted frustum misses the entire robot');
   assert.equal(sees(camera), true);
-  assert.equal(h.canvas.dataset.studioRobotInView, 'true');
+  assert.equal(h.canvas.dataset.studioRobotInView, 'true', 'shifted frustum keeps the living robot in view');
   assert.equal(h.canvas.dataset.studioLoopMode, 'continuous');
   const anchors = channel.current();
-  assert.equal(anchors.visible, true);
+  assert.equal(anchors.visible, true, 'shifted robot anchors are visible');
   state.presentation.readAnchors(head, tray);
   for (const [name, world] of [['head', head], ['tray', tray]]) {
     const expected = screen(world, centred);
@@ -2812,7 +2818,7 @@ test('arrival starts on the first visible successful frame and eases to each bou
         checkYaw(elapsed);
         assert.equal(visitorPose(h).pitch, home.pitch);
         assert.equal(visitorPose(h).fov, mobile ? h.view.mobileFov : h.view.desktopFov);
-        assert.deepEqual(h.renderers[0].camera.position.toArray(), Array.from(h.view.eye));
+        assert.deepEqual(Array.from(h.renderers[0].camera.position.toArray()), Array.from(h.view.eye));
         assert.equal(h.canvas.dataset.studioLoopMode, 'continuous');
         assert.equal(h.frames.size, 1);
         assert.equal(settled.length, 0);
@@ -2825,7 +2831,7 @@ test('arrival starts on the first visible successful frame and eases to each bou
       assert.equal(h.frames.size, 0, 'the final arrival frame releases the loop');
       for (const arrival of [false, true]) controller.update({ arrival, reducedMotion: false, selectedProjectId: null });
       h.window.dispatchEvent(new Event('resize')); await h.flush(start + 1500);
-      checkYaw(1400); assert.equal(h.frames.size, 0); assert.equal(settled.length, 1);
+      checkYaw(1400); assert.equal(h.frames.size, 0); assert.equal(settled.length, 1, 'arrival callback remains single after resize');
       controller.dispose(); h.assertReleased();
     }
   } finally { LOOK.loop.idleFps = previousFps; }
@@ -2896,7 +2902,7 @@ test('opening a project or Ask interrupts arrival and closing returns to the int
     const closed = { arrival: true, selectedProjectId: null, reducedMotion: false };
     controller.update(panel === 'project' ? { ...closed, selectedProjectId: 'typeforge', projectFraming: 'rail' }
       : { ...closed, assistant: robotTest.input({ panelOpen: true }) });
-    assert.equal(settled, 1);
+    assert.equal(settled, 1, 'settles as the panel opens');
     await h.flush(400);
     assert.deepEqual(visitorPose(h), visitor, 'panel opens from the last visible arrival frame');
     await h.flush(1100);
@@ -2952,5 +2958,33 @@ test('a running arrival ends once on opt-out, reduced motion, suspension or cont
     assert.deepEqual(visitorPose(h), pose);
     assert.equal(h.frames.size, 0); assert.equal(settled, 1);
     controller.dispose(); h.assertReleased();
+  }
+});
+
+test('camera mutation checks reject regressions in sheet layout, lens consumers and arrival', async () => {
+  const layout = 'project framing uses the selected monitor, the computed rem rail and both sheet layouts';
+  const resize = 'an open sheet re-solves on host resize and rotation, including an unchanged fractional lens shift';
+  const turn = 'project opening, switching sheets, adjacent selection, Ask and closing preserve the visitor pose';
+  const lens = 'stacked lens agrees with picking, drawn anchors, frustum culling and post depth reconstruction';
+  const arrival = 'arrival starts on the first visible successful frame and eases to each bounded home over 1400 ms';
+  const takeover = 'opening a project or Ask interrupts arrival and closing returns to the interrupted pose';
+  const centreLens = 'const centred = camera.clone(); centred.clearViewOffset(); ';
+  const mutations = [
+    [layout, 'fixed rem', 'controller.ts', 'Number.parseFloat(window.getComputedStyle(document.documentElement).fontSize)', '16', 'monitor centre x'],
+    [turn, 'stale variant', 'controller.ts', 'const framingChanged = projectFraming !== state.projectFraming;', 'const framingChanged = false;', 'project retarget keeps rendering'],
+    [resize, 'stale pixel offset', 'controller.ts', ' || (shift !== 0 && (camera.view?.fullWidth !== width || camera.view.fullHeight !== height))', '', 'lens uses the current host size'],
+    [lens, 'centred picking', 'controller.ts', 'return pickScene(model, camera,', centreLens + 'return pickScene(model, centred,', 'click at the optically shifted centre'],
+    [lens, 'centred anchors', 'controller.ts', 'anchorProbe.copy(world).project(camera);', centreLens + 'anchorProbe.copy(world).project(centred);', 'shifted robot anchors are visible'],
+    [lens, 'centred culling', 'controller.ts', 'viewProjection.multiplyMatrices(camera.projectionMatrix,', centreLens + 'viewProjection.multiplyMatrices(centred.projectionMatrix,', 'shifted frustum keeps the living robot in view'],
+    [lens, 'centred post depth', 'render/pipeline.ts', 'uniforms.projectionInverse.value = camera.projectionMatrixInverse;', centreLens + 'uniforms.projectionInverse.value = centred.projectionMatrixInverse;', 'post composite unprojects the same world point'],
+    [arrival, 'linear arrival', 'view-config.ts', '1 - (1 - progress) ** 3', 'progress', 'arrival ease-out cubic'],
+    [arrival, 'missing arrival frames', 'controller.ts', "framingMoving || arrivalState === 'moving'", 'framingMoving', 'arrival ease-out cubic'],
+    [arrival, 'duplicate settle', 'controller.ts', "arrivalState = 'reported';", "arrivalState = 'finished';", 'arrival callback remains single after resize'],
+    [takeover, 'late panel interruption', 'controller.ts', "selected || assistant?.panelOpen || (arrivalState === 'moving' && (!arrival || reducedMotion))", "arrivalState === 'moving' && (!arrival || reducedMotion)", 'settles as the panel opens'],
+  ];
+  for (const [probe, label, file, before, after, expected] of mutations) {
+    const failure = await mutationFailure(probe, label, file, before, after);
+    assert.equal(failure?.code, 'ERR_ASSERTION', `${label} must reach the verifier assertion`);
+    assert.ok(failure.message.startsWith(expected), `${label} expected "${expected}", got "${failure.message}"`);
   }
 });

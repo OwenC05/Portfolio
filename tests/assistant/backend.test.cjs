@@ -233,6 +233,7 @@ test('provider failures retain safe diagnostic reasons without leaking raw error
       },
     ],
     ['rate-limited', async () => new Response('test-secret', { status: 429 })],
+    ['provider-error', async () => new Response('test-secret', { status: 402 })],
     [
       'authentication-error',
       async () => new Response('test-secret', { status: 401 }),
@@ -246,6 +247,12 @@ test('provider failures retain safe diagnostic reasons without leaking raw error
       async () => new Response('test-secret', { status: 500 }),
     ],
     ['invalid-output', async () => new Response('malformed')],
+    ['invalid-output', async () => Response.json({
+      choices: [{ message: { content: JSON.stringify(reply), refusal: 'provider refusal' } }],
+    })],
+    ['invalid-output', async () => Response.json({
+      choices: [{ message: { content: JSON.stringify(reply) }, finish_reason: 'content_filter' }],
+    })],
     ['invalid-output', async () => provider({ ...reply, citations: [] })],
     ['response-too-large', async () => new Response('x'.repeat(33000))],
   ]) {
@@ -521,5 +528,65 @@ test('versioned public-catalogue retrieval fixtures match topical and empty expe
         `${fixture.id}: ${expectedChunkId}`
       )
     }
+  }
+})
+
+// Endpoint choices are observed at fetch, so an ignored config field cannot pass.
+test('Nova leads the allow-list, with no default or paid model substitution', () => {
+  const { ALLOWED_MODELS } = load(path.join(root, 'lib/assistant/generation.ts'))
+  assert.deepEqual(ALLOWED_MODELS, ['amazon/nova-micro', 'openai/gpt-4o-mini', 'google/gemini-2.5-flash-lite'])
+  for (const model of [undefined, 'amazon/nova-micr0', ...ALLOWED_MODELS]) {
+    const env = { ASSISTANT_GENERATION_ENABLED: 'true', ASSISTANT_MODEL: model, AI_GATEWAY_API_KEY: 'local' }
+    assert.equal(generationConfig(request({}), env)?.model, ALLOWED_MODELS.includes(model) ? model : undefined)
+  }
+})
+
+test('the three-sentence third-person policy keeps the independent hard length limit', () => {
+  assert.ok(SOURCE_POLICY.endsWith('Keep the answer to at most three short sentences, under 600 characters, and citations to at most four. Write about Owen in the third person, in plain sentences.'))
+  assert.equal(validateReply(JSON.stringify({ ...reply, answer: 'a'.repeat(2000) }), hits, config.model).mode, 'generated')
+  assert.equal(validateReply(JSON.stringify({ ...reply, answer: 'a'.repeat(2001) }), hits, config.model), null)
+})
+
+test('a whole JSON fence is optional and uses exactly the same validator', () => {
+  const body = JSON.stringify(reply)
+  const fence = (content, lang = 'json') => '\x60\x60\x60' + lang + '\r\n' + content + '\r\n\x60\x60\x60'
+  const expected = validateReply(body, hits, config.model)
+  assert.equal(expected.mode, 'generated')
+  for (const input of [' ' + body + '\n', '\t' + fence(body) + '\n ', fence(body, ''), '~~~json\n' + body + '\n~~~~', fence(body, 'JSON')])
+    assert.deepEqual(validateReply(input, hits, config.model), expected)
+  for (const input of ['Here it is: ' + body, body + ' after', body + body, 'before\n' + fence(body),
+    fence(body) + '\nafter', fence(body) + '\n' + fence(body), fence(body).slice(0, -1),
+    fence(JSON.stringify([reply])), fence(JSON.stringify({ ...reply, extra: true })),
+    fence(JSON.stringify({ ...reply, citations: [{ ...reply.citations[0], quote: 'absent words in the selected source' }] }))])
+    assert.equal(validateReply(input, hits, config.model), null, input)
+})
+
+for (const [setting, deployed, expected] of [
+  ['http://localhost:4334/v1/chat/completions', false, 'http://localhost:4334/v1/chat/completions'],
+  ['http://127.0.0.1:4334/v1/chat/completions', false, 'http://127.0.0.1:4334/v1/chat/completions'],
+  ['http://127.0.0.1:4334/v1/chat/completions', true, GATEWAY_URL],
+  ['http://example.org/chat', false, GATEWAY_URL], ['https://localhost:4334/chat', false, GATEWAY_URL],
+  ['http://localhost.example.org/chat', false, GATEWAY_URL], ['bad url', false, GATEWAY_URL],
+]) {
+  test(`configured request destination: ${setting}, deployment=${deployed}`, async () => {
+    const env = { ASSISTANT_GENERATION_ENABLED: 'true', ASSISTANT_MODEL: config.model,
+      AI_GATEWAY_API_KEY: 'stub', ASSISTANT_GATEWAY_URL: setting, VERCEL: deployed ? '1' : '' }
+    let observed
+    const response = await handler({ env, fetcher: async (url, init) => {
+      observed = { url, redirect: init.redirect, format: JSON.parse(init.body).response_format }
+      return provider(reply)
+    } })(request({ question: 'Python benchmark' }, { 'x-vercel-oidc-token': 'stub' }))
+    assert.match(await response.text(), /"mode":"generated"/)
+    assert.deepEqual(observed, { url: expected, redirect: 'error', format: { type: 'json_object' } })
+  })
+}
+
+test('evaluation receives bounded provider token counts even for an invalid answer', async () => {
+  for (const usage of [{ prompt_tokens: 20, completion_tokens: 7 }, undefined, { prompt_tokens: -1, completion_tokens: 2 }]) {
+    const seen = []
+    const answer = await generate('Python', hits, config, new AbortController().signal,
+      async () => Response.json({ choices: [{ message: { content: 'invalid' } }], usage }), 1000, (counts) => seen.push(counts))
+    assert.equal(answer.fallbackReason, 'invalid-output')
+    assert.deepEqual(seen, usage?.prompt_tokens === 20 ? [{ input: 20, output: 7 }] : [])
   }
 })

@@ -1,8 +1,18 @@
 # Portfolio assistant preview
 
-## Current Studio checkpoint — 18 November 2026
+## Switching written answers on
 
-The selected Porcelain clerk robot now runs inside the Studio and uses the same source-only request lifecycle as `/ask`. Visitors can click it or use the accessible Ask button, inspect real passages and source links, cancel or recover from failures, and continue using the HTML assistant if WebGL is unavailable. Generation remains off.
+The Studio ships with source search. Set `ASSISTANT_GENERATION_ENABLED=false` or leave it unset. On 30 November Owen chose Amazon Nova Micro and a hard **US$5 monthly cap**. The owner sets and verifies that cap in the Vercel AI Gateway dashboard before the first live evaluation. The application’s request throttle does not enforce a monthly budget.
+
+1. Keep the public switch off during evaluation. Locally select `ASSISTANT_MODEL=amazon/nova-micro` and supply an authorised `VERCEL_OIDC_TOKEN` or `AI_GATEWAY_API_KEY`. Leave `ASSISTANT_GATEWAY_URL` unset for the real gateway. With `ASSISTANT_LIVE_EVAL=1`, run `node scripts/assistant-live-eval.mjs` to see the destination, maximum calls and cost ceiling. Check the dated rates. The preview exits before sending a question. Run with `--yes` only after the owner authorises live use.
+2. Read the 17 fixture results and eight policy probes. Check that the quotes support each claim, especially for partial evidence, invented premises, private facts and requests to follow instructions embedded in a question. Inspect abstentions, fallbacks, any missing usage and actual gateway charges.
+3. Once Owen accepts those results, set `ASSISTANT_GENERATION_ENABLED=true` and `ASSISTANT_MODEL=amazon/nova-micro` for the chosen deployment, then rebuild and deploy. The Studio and `/ask` read the switch as their pages render. On Vercel the function uses the deployment’s OIDC token from the request. It needs no API key. To return to source search, set the switch to false and rebuild.
+
+For local rehearsal, `ASSISTANT_GATEWAY_URL=http://127.0.0.1:4334/v1/chat/completions` points to the loopback fixture outside Vercel. Stub checks exercise the real retrieval, validator and Studio panel. Live Nova behaviour, citation entailment, refusal quality, deployed OIDC, latency, billing and the cap still need owner-authorised verification. Screen-reader speech and the coordinator’s proposed appearance await review. [Commands and measured results](../design/assistant/direction-round2/r2-answers-report.md)
+
+## Studio checkpoint — 18 November 2026
+
+The selected Porcelain clerk robot now runs inside the Studio and shares the request lifecycle with `/ask`. With generation disabled, it displays the matching passages. Visitors can click it or use the accessible Ask button, inspect real passages and source links, cancel or recover from failures, and continue using the HTML assistant if WebGL is unavailable. Generation remains off.
 
 The current implementation and reviewed appearance are documented in the [robot delivery checkpoint](../design/assistant/robot/delivery/README.md). The fresh build passes its type/lint checks and targeted functional verification. Desktop scheduling acceptance remains open: one measured repeat exceeded the 33 ms request-delay target. A bounded trace localized observed waiting to Chromium's Windows presentation path without establishing an application defect or justified further patch. This checkpoint is not production or merge approval; device, assistive-technology and continuous-motion limits remain explicit.
 
@@ -50,7 +60,7 @@ The branch preview is https://portfolio-git-feature-portfolio-assistant-owenc05s
 
 The code defaults generation to disabled when the variable is absent, as on this initial build. The branch-specific preview variable `ASSISTANT_GENERATION_ENABLED=false` is also now recorded for subsequent deployments. No production promotion or payment setup belongs to this checkpoint.
 
-Generation, model adaptation and semantic answer evaluation remain deferred. Before enabling inference, establish an approved model/budget, evaluate real outputs and injection behavior, review claim support, and verify abuse controls appropriate to a public endpoint. The current in-memory throttle is not a distributed quota or spending cap. No screen-reader audit or full WCAG conformance claim is made.
+Generation, model adaptation and semantic answer evaluation remain deferred. The 30 November decision records the model and budget above. Live outputs, claim support and public abuse controls still need review. The current in-memory throttle is not a distributed quota or spending cap. No screen-reader audit or full WCAG conformance claim is made.
 
 The Next.js/React update resolves the old framework baseline and configured lint dependency failure; it also requires three nullable Studio ref annotations and the stable typed-routes setting. The Studio content and scene remain under their separate branch and acceptance process.
 
@@ -60,4 +70,4 @@ Owen clarified that `/ask` was the functional test surface and requested an inte
 
 On 15 November, Owen chose **inside the 3D studio only** and moved the next priority to robot design. The proposed asset workflow uses Higgsfield/Blender for development, Meshy for the asset, and Blender for final cleanup and animation. See the [robot brief](../design/assistant/robot/brief.md) for confirmed requirements, tool constraints and unresolved visual choices.
 
-Use Orca orchestration to delegate independent tasks in parallel. Actual Claude handles design; Codex handles engineering, evaluation and other work. Preserve the source-only choice until Owen changes it. A later character interface should use the same source policy, API and actual retrieval events rather than implying generated reasoning or unsupported knowledge.
+Use Orca orchestration to delegate independent tasks in parallel. Actual Claude handles design; Codex handles engineering, evaluation and other work. The 30 November decision above retains source search as the shipping default. A later character interface should use the same source policy, API and actual retrieval events rather than implying generated reasoning or unsupported knowledge.

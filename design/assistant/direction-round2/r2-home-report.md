@@ -48,7 +48,9 @@ Native Windows, Node 24.21.0, npm 11.19.0. All production HTTP and browser measu
 | `npm run eval:assistant` | Exit 0, 17/17, recall@4 1.0 | Exit 0, 17/17, recall@4 1.0 |
 | `npm run build -- --no-lint` | Exit 0, 16/16 pages | Exit 0, 15/15 pages. The old home page retired and the redirect requires no page. |
 | `node .github/scripts/measure-studio-js-budget.mjs` | Exit 0, 31 files | Exit 0, 30 files |
-| All-route JS, raw / gzip / Brotli | 1,734,999 / 509,030 / 432,540 bytes | 1,731,870 / 507,901 / 431,550 bytes |
+| All-route JS, raw / gzip / Brotli | 1,734,999 / 509,030 / 432,540 bytes | 1,732 / 508 / 432 kB (rounded) |
+
+The browser build measured 1,731,870 raw, 507,901 gzip and 431,550 Brotli bytes. A repeat at `3ca58a3` measured 1,731,870 / 507,901 / 431,552 bytes. Only the generated webpack runtime differed in content between those builds. The exact final-commit totals and all 30 per-file sizes and hashes are in `final-matrix.json` and `tip-budget.txt`, respectively.
 
 ```sh
 node --test --test-concurrency=1 components/studio/scene/verify-controller.mjs components/studio/scene/verify-pilot.mjs components/studio/scene/verify-full-kit.mjs components/studio/scene/verify-render.mjs components/studio/scene/verify-types.mjs components/studio/scene/robot/verify-robot.mjs components/studio/scene/robot/verify-cleanup.mjs components/studio/scene/robot/verify-motion.mjs components/studio/scene/robot/verify-envelope.mjs

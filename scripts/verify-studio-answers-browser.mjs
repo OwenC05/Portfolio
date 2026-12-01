@@ -227,7 +227,7 @@ async function checkPage(browser, width, height, enabled, pace, offReason) {
       }
     } else assert.ok(!Object.hasOwn(workbenchAnswer, 'model'))
     console.log(width + 'x' + height + ' workbench ' + (enabled ? 'written' : offReason) + ': pass')
-    await send('Page.navigate', { url: origin + '/studio' })
+    await send('Page.navigate', { url: origin + '/' })
     await until(() => read(`!!(${askButton}) && (document.querySelector('[data-arrival]')?.dataset.arrival === 'settled' || !!document.querySelector('[data-scene-status="unavailable"]'))`), 'Studio Ask entry', 90_000)
     await click(askButton)
     await until(() => read("!!document.querySelector('dialog[open] [data-holo-chat] textarea')"), 'open Ask')
@@ -458,7 +458,7 @@ async function verifyBuildBoundary() {
   const dir = '.next/static'
   const assets = (await readdir(dir, { recursive: true, withFileTypes: true }))
     .filter(entry => entry.isFile()).map(entry => join(entry.parentPath, entry.name))
-  const pages = ['ask', 'studio'].flatMap(name => ['html', 'rsc'].map(ext => '.next/server/app/' + name + '.' + ext))
+  const pages = ['ask', 'index'].flatMap(name => ['html', 'rsc'].map(ext => '.next/server/app/' + name + '.' + ext))
   for (const file of [...assets, ...pages]) {
     const bytes = await readFile(file)
     assert.ok(!bytes.includes(fixtureKey), 'fixture key in ' + file)

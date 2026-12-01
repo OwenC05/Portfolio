@@ -10,7 +10,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 const args = process.argv.slice(2);
-const url = new URL(args.find((arg) => arg.startsWith('--url='))?.slice(6) ?? 'http://127.0.0.1:4335/studio');
+const url = new URL(args.find((arg) => arg.startsWith('--url='))?.slice(6) ?? 'http://127.0.0.1:4335/');
 const throttle = args.includes('--throttle');
 const runs = Number(args.find((arg) => arg.startsWith('--runs='))?.slice(7) ?? 5);
 assert.ok(Number.isSafeInteger(runs) && runs >= 1);
@@ -438,6 +438,13 @@ function verifySkip(data, home, mode) {
   assert.ok(rows.find((r) => r.opacity === 1)?.t <= ready.t + 200, 'skip shows the full room within 200 ms');
   assert.equal(data.reports.length, 1);
 }
+
+const legacy = new URL('/studio?entry=project&next=%2Fwork', url);
+const redirect = await fetch(legacy, { redirect: 'manual' });
+assert.equal(redirect.status, 307);
+assert.equal(new URL(redirect.headers.get('location'), legacy).href, url.origin + '/' + legacy.search);
+await redirect.body?.cancel();
+console.log('PASS legacy Studio redirect preserves the query');
 
 let failures = 0;
 for (let run = 1; run <= runs; run++) {

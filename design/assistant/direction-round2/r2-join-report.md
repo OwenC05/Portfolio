@@ -43,3 +43,7 @@ The switch-off comparison captured the live panel at 1440 × 900 and 390 × 844,
 `node scripts/verify-studio-arrival-browser.mjs` passed **90/90 navigations**, exit 0. Its default URL still ended in `/studio`. Chromium followed the redirect on all five desktop and phone rounds. The 80 named cases included ten additional reloads. The original server's build manifest matched the local file byte for byte, SHA-256 `d6c65d8505383487cdf54a15b0508878afdaeff65309a745411cb41859a19e25`.
 
 `node scripts/verify-studio-answers-browser.mjs` and `node scripts/verify-studio-answers-browser.mjs --config` both exited 1 after the first 15-page build, with zero browser cases reached. Each failed opening `.next/server/app/studio.html`. The home page files in this checkout are `index.html` and `index.rsc`. The failure preceded stub startup.
+
+## 2. Browser routes
+
+The arrival verifier defaults to `/` and checks the legacy response once, without following it. The production server returned `307` with `Location` equal to `/?entry=project&next=%2Fwork`. The answer verifier navigates directly to `/` and scans the home page's prerendered HTML and RSC files alongside both `/ask` files and every static asset. Both scripts passed `node --check`. All previous secret and server-SDK assertions still apply to the same four types of prerendered artifacts.

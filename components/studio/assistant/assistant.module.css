@@ -1016,6 +1016,10 @@
     gap: 0.7rem;
   }
 
+  .stage[data-written-answer] .answerRegion {
+    min-height: calc(var(--answer-body-height, 0px) - 10px - 0.6rem);
+  }
+
   .bubble {
     font-size: 1.0625rem;
   }

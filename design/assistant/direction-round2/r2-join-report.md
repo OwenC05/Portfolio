@@ -82,3 +82,7 @@ The From row gives the cited and retrieved counts and lists chips by the origina
 ### 5.3. Disclosure
 
 The note now reads “Check each claim against the numbered passages.” Both former full-string assertions require the new sentence. The existing form hint retains the AI disclosure and its own exact-string assertion.
+
+### 5.4. Phone reading position
+
+On arrival the scrolling area aligns the first answer paragraph 10 CSS px below its top. Short answers reserve enough space below to reach that position. The phone browser assertion now measures the inset to within one CSS pixel. The desktop retains the first-line and intermediate-scroll checks. Setting `scrollTop` uses the area's existing instant scroll behavior, with no focus or live-region change.

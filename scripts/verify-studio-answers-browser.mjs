@@ -117,6 +117,7 @@ function inspect() {
     intro: body.querySelector('p:first-child')?.textContent,
     status: chat.querySelector('[role="status"]').textContent,
     answerType: text && [parseFloat(style(text).fontSize), parseFloat(style(text).lineHeight)],
+    answerInset: text && text.getBoundingClientRect().top - body.getBoundingClientRect().top,
     hint: chat.querySelector('form p').textContent,
     send: chat.querySelector('[type="submit"]').textContent,
     text: text ? [...text.parentElement.children].map((p) => p.textContent) : [],
@@ -286,7 +287,8 @@ async function checkPage(browser, width, height, enabled, pace, offReason) {
           assert.equal(ui.status, `Written answer from ${answer.citations.length} of ${hits.length} passages.`)
           assert.deepEqual(ui.answerType, width === 390 ? [15, 23.25] : [16, 25])
           assert.ok(ui.firstLineVisible, 'first answer line is visible before any chip interaction')
-          if (mode === 'good') assert.ok(ui.scrolls && ui.scrollTop > 0 && ui.scrollTop < ui.scrollMax,
+          if (width === 390) assert.ok(Math.abs(ui.answerInset - 10) <= 1, 'phone first answer line at 10px: ' + ui.answerInset)
+          else if (mode === 'good') assert.ok(ui.scrolls && ui.scrollTop > 0 && ui.scrollTop < ui.scrollMax,
             'long question reveals the first line without jumping to the bottom')
           await checkCitations({ state, read, send, click, hits, answer, width })
         } else {

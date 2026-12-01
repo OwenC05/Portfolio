@@ -20,6 +20,7 @@ import type {
 } from '@/lib/assistant/run-state'
 import type { AnchorChannel } from '@/lib/studio-anchors'
 import { studioProfile } from '@/lib/studio-content'
+import { COMPACT_QUERY } from '@/lib/studio-layout'
 import { cardLabels, cardName } from './card-labels'
 import { createHoloStage, type HoloStage, type StageState } from './holo/stage'
 import styles from './assistant.module.css'
@@ -285,10 +286,17 @@ export default function StudioAssistantPanel({
   useLayoutEffect(() => {
     const region = answerRef.current
     const body = region?.parentElement
-    if (!written || !region || !body || body.scrollHeight <= body.clientHeight) return
+    if (!written || !region || !body) return
+    const line = region.querySelector('p')
+    if (line && typeof window !== 'undefined' && window.matchMedia?.(COMPACT_QUERY).matches) {
+      // A short answer also needs enough space below it to scroll the question away.
+      region.style.setProperty('--answer-body-height', `${body.clientHeight}px`)
+      body.scrollTop += line.getBoundingClientRect().top - body.getBoundingClientRect().top - 10
+      return () => region.style.removeProperty('--answer-body-height')
+    }
+    if (body.scrollHeight <= body.clientHeight) return
     const top = region.getBoundingClientRect().top
     const bounds = body.getBoundingClientRect()
-    const line = region.querySelector('p')
     const lineHeight = line ? parseFloat(getComputedStyle(line).lineHeight) : 0
     if (top < bounds.top) body.scrollTop += top - bounds.top
     else if (top + lineHeight > bounds.bottom)

@@ -582,7 +582,7 @@ const PASSAGE_GAP = 16
 // Union of the projected head and face through the presenting beat, relative to
 // the desktop camera's fixed focus. Lens scale is proportional to viewport height.
 // The browser verifier measures mesh vertices independently of these outward bounds.
-function desktopHead(view: Viewport): Box {
+export function desktopHead(view: Viewport): Box {
   const x = view.w * ASSISTANT_VIEW.desktop.headX
   const y = view.h * ASSISTANT_VIEW.desktop.headY
   // The card spring rounds its transform after targeting this edge.

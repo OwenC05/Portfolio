@@ -270,3 +270,231 @@ All 21 recorded Chrome profiles were absent at handoff. Ports 4333–4336 had ze
 | --- | ---: | --- |
 | `%TEMP%\portfolio-r2-finish-bc0d63` | 154,149,611 | Local logs, font fixtures, scratch builds and captured frames. The archived source has three junctions to this worktree’s `node_modules`, `design` and `public`. |
 | `.next` in this worktree | 165,513,185 | The most recent written-answers-on production build. |
+
+## 5. Dimmed sources while a passage is open
+
+The starting production build was `THE7fxugnR5SjhvdYTnFS` from the first worker’s handoff at `f01814f`. The same written fixture asked “What has Owen worked on at LexisNexis?” in every trace. Chrome opened the four passages in rank order. It took at least 81 samples per passage at 50 ms intervals over four seconds after settling. The verifier projected every vertex of the head and face, compared each simultaneously drawn card with their swept envelope, checked the open passage and panel at each sample and checked the painted number and visible title lines in stacking order. A clear card can overlap another card’s glass at the edge. The number of the source and the text of its accessible name remain available in every form.
+
+On the starting build the extension passed 46/83 checks and exited 1. Considering head clearance, open-card or panel overlap and hidden number or title, 75 of 144 orbit dimmed-card traces breached the rule. At 1280 × 720 the predecessor’s end still shows 04 at approximately (452, 342, 665, 552), about 72 px from the head. It is a clear position. On this build’s independent run, with the same question and 02 open, 04 swept (648.3, 205.3, 870.0, 439.3) and reached 0 px. With reduced motion the same card stayed at (663.0, 32.0, 879.0, 245.8), also at 0 px. The original orbit can settle in different slots as its targets and spring positions change. The check reads the rendered card itself and independently projects the meshes. A geometry test reconstructs the reviewed clear positions, including the touching edges of 03 and 04, and requires all three positions to survive exactly. Moving the same 04 over the head requires a full-size repair and preserves the other two positions.
+
+At 960 × 540 with 02 open, the panel ended at x = 378 and the passage began at x = 656. The head spanned (552.54, 159.96, 638.68, 248.44) in 81 samples over 4.005 s. Removing only the excerpt produced three 216 × 131.28 px headings. Above the head there were 127.96 px available. Below it there were 259.56 px. Every heading had a first title line wider than the 62 px of horizontal travel. Even with edge overlap, the leading lines required at least 70.39 px of vertical separation between heading tops, making the three-heading minimum 272.06 px. The coordinator authorised a single row of number buttons in rank order, 8 px apart, when the headings cannot fit. The orbit decision and the open passage keep their existing geometry.
+
+The stage measures the natural card, unchanged heading and original numeral. For each rendered frame it keeps clear cards in place and considers the closest free positions. It tries arrangements at full size before hiding excerpts. When even the headings cannot fit, the row prefers the free space below the head. A settled passage keeps that row available until the reader changes passage or resizes. The dimmed forms use the original buttons, colours and type. Padded edges may overlap. The two card faces’ content areas stay separate. Their native focus outline remains. Closing returns the full cards from their displayed positions using the stage spring, or directly with reduced motion. Threads use the same path calculation and follow the displayed cards.
+
+The final enabled build passed 85/85 layout checks (exit 0), including all 64 open-passage traces and two badge interaction cases. The 144 dimmed-card traces in orbit had a minimum head gap of 16.56 px. The smallest open-card gap across all 64 traces was 17.00 px. Each trace contains 81–81 samples. The longest observed sampling interval was 122.2 ms. The browser checked click, touch and keyboard activation from the badge row, its visible focus outline, accessible names, the 8 px spacing and full cards after Escape in both motion settings.
+
+A scratch stylesheet forced dimmed 04 back to (480, 250) with 02 open at 1024 × 768 in ordinary motion. The unchanged verifier measured (480.0, 250.0, 696.0, 381.3), a 0.00 px gap and exited 1 on card 02. The override existed only in that disposable browser page. The first preparation attempt had a JavaScript quoting error and supplied no geometry result.
+
+The source-level card control assertion still checks the 44 px minimum on the base button. The earlier capped-passage rule appeared before the base rule, so the existing text matcher picked the scoped rule and failed. Moving that scoped declaration immediately after the base selector preserves its specificity and fixes the match. All 46 focused layout and stage tests passed. Three new placement tests cover the reviewed 1280 × 720 frame, the ordered 960 × 540 badge row and the nearest Euclidean move at a corner of the head. The browser assertion for an open card now also requires three clear dimmed cards in orbit. Its original head clearance, reading floor, panel gap, viewport gap, stage mode and accessibility requirements all remain. No assertion was removed or relaxed.
+
+### Dimmed-card traces
+
+Coordinates are the union of each card’s viewport rectangles, ordered left, top, right, bottom in CSS pixels. Each gap is the minimum individual card-to-head-envelope distance. Placement names follow the coordinator’s order. Multiple names mean the card changed placement during that trace. “Fixed” records the inherited fixed layout, for which the new dimmed-card rule does not apply. The original open-card checks still apply there.
+
+| Viewport | Motion | Open | Dimmed | Before bounds | Before gap | After bounds | After gap | Placement in sample order |
+| --- | --- | ---: | ---: | --- | ---: | --- | ---: | --- |
+| 1440 × 900 | Ordinary | 01 | 02 | 542.8, 123.9, 765.0, 351.2 | 56.94 | 544.2, 122.5, 763.9, 352.9 | 58.09 | current |
+| 1440 × 900 | Ordinary | 01 | 03 | 568.4, 352.3, 802.0, 590.1 | 19.99 | 568.1, 349.0, 802.0, 588.3 | 19.97 | current |
+| 1440 × 900 | Ordinary | 01 | 04 | 993.1, 608.0, 1220.8, 853.6 | 198.23 | 993.3, 608.0, 1221.6, 854.3 | 197.24 | current |
+| 1440 × 900 | Ordinary | 02 | 01 | 542.3, 177.6, 765.3, 418.1 | 56.40 | 541.2, 178.1, 764.5, 417.9 | 57.16 | current |
+| 1440 × 900 | Ordinary | 02 | 03 | 652.0, 468.4, 980.0, 778.7 | 54.66 | 583.6, 417.6, 985.7, 766.4 | 17.76 | current, full |
+| 1440 × 900 | Ordinary | 02 | 04 | 1001.0, 590.9, 1222.0, 831.7 | 180.88 | 988.1, 591.2, 1222.0, 832.5 | 179.06 | current |
+| 1440 × 900 | Ordinary | 03 | 01 | 543.6, 471.8, 767.6, 725.5 | 83.84 | 543.6, 473.8, 768.5, 722.9 | 84.85 | current |
+| 1440 × 900 | Ordinary | 03 | 02 | 656.9, 19.3, 876.4, 267.6 | 0.00 | 655.9, 16.6, 875.2, 249.0 | 17.65 | full, current |
+| 1440 × 900 | Ordinary | 03 | 04 | 1000.0, 609.9, 1221.3, 860.4 | 199.63 | 1000.1, 611.1, 1220.0, 857.8 | 200.63 | current |
+| 1440 × 900 | Ordinary | 04 | 01 | 559.2, 318.3, 784.8, 556.6 | 37.19 | 561.1, 320.9, 784.8, 553.4 | 37.24 | current |
+| 1440 × 900 | Ordinary | 04 | 02 | 653.2, 27.1, 877.4, 271.7 | 0.00 | 654.3, 25.2, 877.7, 249.0 | 17.65 | current, full |
+| 1440 × 900 | Ordinary | 04 | 03 | 762.0, 555.0, 989.8, 781.2 | 141.26 | 761.6, 550.3, 989.2, 782.8 | 136.62 | current |
+| 1280 × 720 | Ordinary | 01 | 02 | 486.6, 52.4, 705.8, 280.5 | 30.95 | 487.6, 50.7, 707.5, 282.0 | 29.17 | current |
+| 1280 × 720 | Ordinary | 01 | 03 | 490.6, 282.4, 714.0, 521.5 | 22.72 | 492.0, 289.1, 714.0, 514.0 | 22.77 | current |
+| 1280 × 720 | Ordinary | 01 | 04 | 648.3, 456.3, 870.0, 686.5 | 125.04 | 648.9, 471.4, 870.0, 696.3 | 140.20 | full |
+| 1280 × 720 | Ordinary | 02 | 01 | 444.0, 105.4, 665.7, 341.8 | 70.79 | 444.0, 105.9, 664.9, 339.7 | 71.55 | current |
+| 1280 × 720 | Ordinary | 02 | 03 | 648.0, 439.4, 869.4, 661.4 | 108.23 | 648.0, 437.1, 870.5, 660.2 | 105.89 | current |
+| 1280 × 720 | Ordinary | 02 | 04 | 648.3, 205.3, 870.0, 439.3 | 0.00 | 443.0, 337.0, 665.3, 567.5 | 71.65 | current, full |
+| 1280 × 720 | Ordinary | 03 | 01 | 444.0, 249.0, 665.9, 483.4 | 70.85 | 444.0, 251.2, 666.0, 480.3 | 70.73 | current |
+| 1280 × 720 | Ordinary | 03 | 02 | 492.0, 18.4, 714.0, 256.3 | 22.74 | 492.0, 17.2, 713.9, 255.9 | 22.84 | current |
+| 1280 × 720 | Ordinary | 03 | 04 | 648.0, 454.3, 867.5, 685.4 | 123.07 | 648.1, 456.2, 868.0, 682.0 | 124.96 | current |
+| 1280 × 720 | Ordinary | 04 | 01 | 490.8, 281.4, 709.9, 509.2 | 26.89 | 491.5, 283.3, 710.0, 507.0 | 26.84 | current |
+| 1280 × 720 | Ordinary | 04 | 02 | 443.9, 17.9, 665.5, 264.4 | 71.32 | 443.9, 19.2, 665.8, 264.0 | 70.99 | current |
+| 1280 × 720 | Ordinary | 04 | 03 | 647.8, 20.5, 888.3, 695.5 | 0.00 | 647.5, 466.0, 887.5, 694.9 | 134.82 | full, current |
+| 1024 × 768 | Ordinary | 01 | 02 | 406.8, 21.5, 634.9, 696.5 | 0.00 | 401.1, 27.3, 635.4, 698.7 | 17.00 | heading, full, current, badge |
+| 1024 × 768 | Ordinary | 01 | 03 | 399.5, 9.9, 689.9, 695.3 | 0.00 | 399.5, 16.0, 683.8, 686.9 | 17.00 | current, heading, badge |
+| 1024 × 768 | Ordinary | 01 | 04 | 402.1, 229.2, 698.5, 474.2 | 0.00 | 403.5, 370.0, 867.4, 751.8 | 17.00 | heading, badge |
+| 1024 × 768 | Ordinary | 02 | 01 | 402.0, 460.2, 623.1, 695.9 | 107.20 | 402.0, 462.9, 623.4, 698.5 | 109.96 | current |
+| 1024 × 768 | Ordinary | 02 | 03 | 402.0, 22.6, 623.6, 245.6 | 0.00 | 402.0, 25.2, 623.4, 165.7 | 62.11 | heading |
+| 1024 × 768 | Ordinary | 02 | 04 | 474.0, 245.8, 696.0, 478.0 | 0.00 | 475.4, 370.0, 807.0, 732.1 | 17.02 | heading |
+| 1024 × 768 | Ordinary | 03 | 01 | 402.0, 457.0, 624.0, 697.1 | 103.99 | 561.6, 370.0, 609.3, 402.0 | 17.00 | badge |
+| 1024 × 768 | Ordinary | 03 | 02 | 402.0, 19.0, 623.6, 258.6 | 0.00 | 617.3, 370.0, 653.7, 402.0 | 17.00 | badge |
+| 1024 × 768 | Ordinary | 03 | 04 | 474.0, 254.5, 694.6, 479.1 | 0.00 | 661.7, 370.0, 709.4, 402.0 | 17.00 | badge |
+| 1024 × 768 | Ordinary | 04 | 01 | 403.1, 468.9, 623.9, 710.7 | 115.86 | 404.6, 459.5, 623.9, 685.5 | 106.44 | current |
+| 1024 × 768 | Ordinary | 04 | 02 | 401.9, 9.8, 623.8, 256.9 | 0.00 | 401.9, 16.0, 623.3, 176.9 | 50.92 | heading |
+| 1024 × 768 | Ordinary | 04 | 03 | 402.0, 241.1, 695.9, 482.8 | 0.00 | 477.8, 370.0, 807.6, 726.3 | 16.99 | heading |
+| 1024 × 600 | Ordinary | 01 | 02 | 401.9, 342.0, 624.0, 576.6 | 65.98 | 561.1, 293.0, 597.6, 325.0 | 16.98 | badge |
+| 1024 × 600 | Ordinary | 01 | 03 | 402.0, 21.8, 624.0, 247.5 | 0.00 | 605.6, 293.0, 653.2, 325.0 | 16.98 | badge |
+| 1024 × 600 | Ordinary | 01 | 04 | 477.2, 243.3, 708.4, 481.8 | 0.00 | 661.2, 293.0, 708.9, 325.0 | 16.98 | badge |
+| 1024 × 600 | Ordinary | 02 | 01 | 402.0, 343.2, 623.3, 575.6 | 67.19 | 554.5, 293.0, 602.4, 325.0 | 17.00 | badge |
+| 1024 × 600 | Ordinary | 02 | 03 | 402.0, 25.6, 623.2, 245.6 | 0.00 | 610.2, 293.0, 658.0, 325.0 | 17.00 | badge |
+| 1024 × 600 | Ordinary | 02 | 04 | 486.1, 248.7, 708.0, 478.0 | 0.00 | 665.8, 293.0, 713.7, 325.0 | 17.00 | badge |
+| 1024 × 600 | Ordinary | 03 | 01 | 402.0, 348.3, 624.2, 584.6 | 72.31 | 561.1, 293.0, 608.8, 325.0 | 16.98 | badge |
+| 1024 × 600 | Ordinary | 03 | 02 | 402.0, 17.8, 623.8, 256.1 | 0.00 | 616.8, 293.0, 653.2, 325.0 | 16.98 | badge |
+| 1024 × 600 | Ordinary | 03 | 04 | 486.0, 253.3, 706.4, 476.8 | 0.00 | 661.2, 293.0, 708.9, 325.0 | 16.98 | badge |
+| 1024 × 600 | Ordinary | 04 | 01 | 403.8, 345.2, 623.9, 572.9 | 69.22 | 561.1, 293.0, 608.8, 325.0 | 16.98 | badge |
+| 1024 × 600 | Ordinary | 04 | 02 | 401.9, 15.2, 623.7, 255.0 | 0.00 | 616.8, 293.0, 653.2, 325.0 | 16.98 | badge |
+| 1024 × 600 | Ordinary | 04 | 03 | 486.0, 243.0, 708.0, 481.5 | 0.00 | 661.2, 293.0, 708.9, 325.0 | 16.98 | badge |
+| 960 × 540 | Ordinary | 01 | 02 | 399.0, 291.0, 620.0, 526.0 | 42.54 | 508.2, 265.0, 544.6, 297.0 | 18.35 | badge |
+| 960 × 540 | Ordinary | 01 | 03 | 394.1, 19.2, 620.9, 244.5 | 0.00 | 552.6, 265.0, 600.3, 297.0 | 16.56 | badge |
+| 960 × 540 | Ordinary | 01 | 04 | 419.4, 240.7, 645.0, 478.8 | 0.00 | 608.3, 265.0, 655.9, 297.0 | 16.56 | badge |
+| 960 × 540 | Ordinary | 02 | 01 | 399.0, 291.9, 619.8, 522.8 | 43.43 | 496.8, 265.0, 544.6, 297.0 | 18.29 | badge |
+| 960 × 540 | Ordinary | 02 | 03 | 399.0, 21.2, 620.6, 240.6 | 0.00 | 552.4, 265.0, 600.3, 297.0 | 16.57 | badge |
+| 960 × 540 | Ordinary | 02 | 04 | 423.0, 245.4, 645.0, 472.9 | 0.00 | 608.1, 265.0, 655.9, 297.0 | 16.57 | badge |
+| 960 × 540 | Ordinary | 03 | 01 | 399.0, 297.6, 621.0, 524.1 | 49.16 | 507.9, 265.0, 555.8, 297.0 | 16.57 | badge |
+| 960 × 540 | Ordinary | 03 | 02 | 399.0, 17.8, 620.5, 250.8 | 0.00 | 563.6, 265.0, 600.3, 297.0 | 16.57 | badge |
+| 960 × 540 | Ordinary | 03 | 04 | 423.0, 251.9, 644.0, 473.9 | 3.42 | 608.0, 265.0, 655.9, 297.0 | 16.57 | badge |
+| 960 × 540 | Ordinary | 04 | 01 | 400.0, 297.4, 620.9, 518.9 | 49.00 | 508.0, 265.0, 555.8, 297.0 | 16.56 | badge |
+| 960 × 540 | Ordinary | 04 | 02 | 399.0, 16.7, 621.0, 249.2 | 0.00 | 563.7, 265.0, 600.3, 297.0 | 16.56 | badge |
+| 960 × 540 | Ordinary | 04 | 03 | 423.0, 241.9, 644.9, 476.0 | 0.00 | 608.2, 265.0, 655.9, 297.0 | 16.56 | badge |
+| 900 × 650 | Ordinary | 01 | 02 | 616.5, 49.3, 844.4, 284.0 | 6.77 | 628.0, 283.9, 664.5, 316.0 | 18.26 | badge |
+| 900 × 650 | Ordinary | 01 | 03 | 395.0, 16.4, 617.0, 241.9 | 0.00 | 672.5, 283.9, 720.1, 316.0 | 62.73 | badge |
+| 900 × 650 | Ordinary | 01 | 04 | 391.4, 25.5, 870.0, 476.4 | 0.00 | 728.1, 283.9, 775.8, 316.0 | 118.39 | badge |
+| 900 × 650 | Ordinary | 02 | 01 | 623.0, 73.1, 844.0, 307.0 | 13.28 | 623.0, 48.2, 844.0, 316.0 | 18.26 | heading, badge |
+| 900 × 650 | Ordinary | 02 | 03 | 395.0, 20.0, 616.5, 240.2 | 0.00 | 395.0, 18.7, 731.3, 316.0 | 35.53 | heading, badge |
+| 900 × 650 | Ordinary | 02 | 04 | 646.8, 14.6, 869.0, 245.3 | 37.05 | 647.0, 147.9, 869.0, 316.0 | 37.26 | heading, badge |
+| 900 × 650 | Ordinary | 03 | 01 | 623.0, 81.4, 845.0, 308.9 | 13.28 | 628.0, 284.0, 675.7, 316.0 | 18.26 | badge |
+| 900 × 650 | Ordinary | 03 | 02 | 395.0, 16.1, 616.7, 253.3 | 0.00 | 683.7, 284.0, 720.1, 316.0 | 73.92 | badge |
+| 900 × 650 | Ordinary | 03 | 04 | 647.0, 23.3, 867.5, 246.7 | 37.29 | 728.1, 284.0, 775.8, 316.0 | 118.39 | badge |
+| 900 × 650 | Ordinary | 04 | 01 | 624.1, 78.1, 844.9, 305.0 | 14.29 | 628.0, 283.8, 675.7, 316.0 | 18.29 | badge |
+| 900 × 650 | Ordinary | 04 | 02 | 394.9, 12.8, 617.0, 251.0 | 0.00 | 683.7, 283.8, 720.1, 316.0 | 73.95 | badge |
+| 900 × 650 | Ordinary | 04 | 03 | 647.0, 10.9, 869.0, 249.1 | 37.20 | 728.1, 283.8, 775.8, 316.0 | 118.42 | badge |
+| 800 × 500 | Ordinary | 01 | 02 | 20.0, 32.0, 236.2, 246.1 | 220.42 | 20.0, 32.0, 236.2, 246.1 | 220.45 | Fixed |
+| 800 × 500 | Ordinary | 01 | 03 | 20.0, 260.0, 236.0, 473.8 | 222.65 | 20.0, 260.0, 236.0, 473.8 | 222.66 | Fixed |
+| 800 × 500 | Ordinary | 01 | 04 | 176.0, 20.0, 392.0, 233.8 | 64.62 | 176.0, 20.0, 392.0, 233.8 | 64.63 | Fixed |
+| 800 × 500 | Ordinary | 02 | 01 | 20.0, 20.0, 236.0, 233.8 | 220.56 | 20.0, 20.0, 236.0, 233.8 | 220.56 | Fixed |
+| 800 × 500 | Ordinary | 02 | 03 | 20.0, 260.0, 236.0, 473.8 | 222.60 | 20.0, 260.0, 236.0, 473.8 | 222.60 | Fixed |
+| 800 × 500 | Ordinary | 02 | 04 | 176.0, 247.7, 392.0, 461.8 | 66.96 | 176.0, 247.7, 392.0, 461.8 | 66.96 | Fixed |
+| 800 × 500 | Ordinary | 03 | 01 | 20.0, 20.0, 236.0, 233.8 | 220.64 | 20.0, 20.0, 236.0, 233.8 | 220.64 | Fixed |
+| 800 × 500 | Ordinary | 03 | 02 | 20.0, 248.0, 236.0, 461.8 | 221.37 | 20.0, 248.0, 236.0, 461.8 | 221.38 | Fixed |
+| 800 × 500 | Ordinary | 03 | 04 | 176.0, 260.0, 392.0, 473.8 | 71.27 | 176.0, 260.0, 392.0, 473.8 | 71.28 | Fixed |
+| 800 × 500 | Ordinary | 04 | 01 | 20.0, 20.0, 236.0, 233.8 | 220.65 | 20.0, 20.0, 236.0, 233.8 | 220.65 | Fixed |
+| 800 × 500 | Ordinary | 04 | 02 | 20.0, 248.0, 236.0, 461.8 | 221.39 | 20.0, 248.0, 236.0, 461.8 | 221.39 | Fixed |
+| 800 × 500 | Ordinary | 04 | 03 | 176.0, 260.0, 392.0, 473.8 | 71.29 | 175.9, 259.8, 392.0, 473.8 | 71.27 | Fixed |
+| 641 × 481 | Ordinary | 01 | 02 | 28.0, 16.0, 244.0, 230.1 | 115.71 | 28.0, 16.0, 244.0, 230.1 | 115.71 | Fixed |
+| 641 × 481 | Ordinary | 01 | 03 | 28.0, 243.7, 244.0, 457.8 | 117.91 | 28.0, 243.7, 244.0, 457.8 | 117.91 | Fixed |
+| 641 × 481 | Ordinary | 01 | 04 | 16.0, 244.0, 232.0, 457.8 | 129.74 | 16.0, 244.0, 232.0, 457.8 | 129.74 | Fixed |
+| 641 × 481 | Ordinary | 02 | 01 | 28.0, 16.0, 244.0, 229.8 | 115.71 | 28.0, 16.0, 244.0, 229.8 | 115.71 | Fixed |
+| 641 × 481 | Ordinary | 02 | 03 | 28.0, 244.0, 244.0, 457.8 | 117.95 | 28.0, 244.0, 244.0, 457.8 | 117.95 | Fixed |
+| 641 × 481 | Ordinary | 02 | 04 | 16.0, 244.0, 232.0, 457.8 | 129.74 | 16.0, 244.0, 232.0, 457.8 | 129.74 | Fixed |
+| 641 × 481 | Ordinary | 03 | 01 | 28.0, 16.0, 244.0, 229.8 | 115.72 | 28.0, 16.0, 244.0, 229.8 | 115.72 | Fixed |
+| 641 × 481 | Ordinary | 03 | 02 | 28.0, 244.0, 244.0, 457.8 | 117.96 | 28.0, 244.0, 244.0, 457.8 | 117.96 | Fixed |
+| 641 × 481 | Ordinary | 03 | 04 | 16.0, 244.0, 232.0, 457.8 | 129.75 | 16.0, 244.0, 232.0, 457.8 | 129.75 | Fixed |
+| 641 × 481 | Ordinary | 04 | 01 | 28.0, 16.0, 244.0, 229.8 | 115.74 | 28.0, 16.0, 244.0, 229.8 | 115.74 | Fixed |
+| 641 × 481 | Ordinary | 04 | 02 | 28.0, 244.0, 244.0, 457.8 | 117.98 | 28.0, 244.0, 244.0, 457.8 | 117.98 | Fixed |
+| 641 × 481 | Ordinary | 04 | 03 | 16.0, 244.0, 232.0, 457.8 | 129.77 | 16.0, 244.0, 232.0, 457.8 | 129.77 | Fixed |
+| 1440 × 900 | Reduced | 01 | 02 | 552.7, 138.7, 768.7, 352.5 | 53.55 | 552.7, 138.7, 768.7, 352.5 | 53.55 | current |
+| 1440 × 900 | Reduced | 01 | 03 | 583.0, 372.0, 799.0, 585.8 | 23.22 | 583.0, 372.0, 799.0, 585.8 | 23.22 | current |
+| 1440 × 900 | Reduced | 01 | 04 | 1003.0, 624.0, 1219.0, 837.8 | 213.75 | 1003.0, 624.0, 1219.0, 837.8 | 213.75 | current |
+| 1440 × 900 | Reduced | 02 | 01 | 550.6, 200.1, 766.6, 413.9 | 55.65 | 550.6, 200.1, 766.6, 413.9 | 55.65 | current |
+| 1440 × 900 | Reduced | 02 | 03 | 775.0, 564.0, 991.0, 777.8 | 150.29 | 775.0, 564.0, 991.0, 777.8 | 150.29 | current |
+| 1440 × 900 | Reduced | 02 | 04 | 1015.0, 612.0, 1231.0, 825.8 | 204.57 | 1015.0, 612.0, 1231.0, 825.8 | 204.57 | current |
+| 1440 × 900 | Reduced | 03 | 01 | 550.6, 491.8, 766.6, 705.7 | 95.90 | 550.6, 491.8, 766.6, 705.7 | 95.90 | current |
+| 1440 × 900 | Reduced | 03 | 02 | 659.9, 36.0, 875.9, 249.8 | 36.15 | 659.9, 35.2, 875.9, 249.0 | 36.99 | full |
+| 1440 × 900 | Reduced | 03 | 04 | 1003.0, 636.0, 1219.0, 849.8 | 225.57 | 1003.0, 636.0, 1219.0, 849.8 | 225.57 | current |
+| 1440 × 900 | Reduced | 04 | 01 | 565.0, 340.4, 781.0, 554.2 | 41.25 | 565.0, 340.4, 781.0, 554.2 | 41.25 | current |
+| 1440 × 900 | Reduced | 04 | 02 | 659.9, 47.6, 875.9, 261.5 | 24.54 | 659.9, 35.2, 875.9, 249.0 | 36.99 | full |
+| 1440 × 900 | Reduced | 04 | 03 | 775.0, 576.0, 991.0, 789.8 | 162.29 | 775.0, 576.0, 991.0, 789.8 | 162.29 | current |
+| 1280 × 720 | Reduced | 01 | 02 | 491.8, 63.9, 707.8, 277.8 | 29.09 | 491.8, 63.9, 707.8, 277.8 | 29.09 | current |
+| 1280 × 720 | Reduced | 01 | 03 | 495.0, 296.0, 711.0, 509.8 | 25.94 | 495.0, 296.0, 711.0, 509.8 | 25.94 | current |
+| 1280 × 720 | Reduced | 01 | 04 | 663.0, 464.0, 879.0, 677.8 | 132.93 | 663.0, 478.3, 879.0, 692.1 | 147.23 | full |
+| 1280 × 720 | Reduced | 02 | 01 | 447.0, 120.1, 663.0, 333.9 | 73.94 | 447.0, 120.1, 663.0, 333.9 | 73.94 | current |
+| 1280 × 720 | Reduced | 02 | 03 | 651.0, 452.0, 867.0, 665.8 | 120.93 | 651.0, 452.0, 867.0, 665.8 | 120.93 | current |
+| 1280 × 720 | Reduced | 02 | 04 | 663.0, 32.0, 879.0, 245.8 | 0.00 | 451.1, 302.4, 667.1, 516.2 | 69.80 | full |
+| 1280 × 720 | Reduced | 03 | 01 | 447.0, 263.0, 663.0, 476.9 | 73.94 | 447.0, 263.0, 663.0, 476.9 | 73.94 | current |
+| 1280 × 720 | Reduced | 03 | 02 | 495.0, 32.0, 711.0, 245.8 | 25.94 | 495.0, 32.0, 711.0, 245.8 | 25.94 | current |
+| 1280 × 720 | Reduced | 03 | 04 | 651.0, 464.0, 867.0, 677.8 | 132.93 | 651.0, 464.0, 867.0, 677.8 | 132.93 | current |
+| 1280 × 720 | Reduced | 04 | 01 | 491.8, 263.0, 707.8, 476.9 | 29.09 | 491.8, 263.0, 707.8, 476.9 | 29.09 | current |
+| 1280 × 720 | Reduced | 04 | 02 | 495.0, 32.0, 711.0, 245.8 | 25.94 | 495.0, 32.0, 711.0, 245.8 | 25.94 | current |
+| 1280 × 720 | Reduced | 04 | 03 | 651.0, 464.0, 867.0, 677.8 | 132.93 | 651.0, 464.0, 867.0, 677.8 | 132.93 | current |
+| 1024 × 768 | Reduced | 01 | 02 | 417.0, 482.0, 633.0, 695.8 | 129.10 | 417.0, 482.0, 633.0, 695.8 | 129.10 | current |
+| 1024 × 768 | Reduced | 01 | 03 | 405.0, 26.0, 621.0, 239.8 | 4.39 | 405.0, 26.0, 621.0, 157.3 | 86.95 | heading |
+| 1024 × 768 | Reduced | 01 | 04 | 405.0, 254.0, 621.0, 467.8 | 0.00 | 469.7, 370.0, 685.7, 501.3 | 17.10 | heading |
+| 1024 × 768 | Reduced | 02 | 01 | 405.0, 482.0, 621.0, 695.8 | 129.10 | 405.0, 482.0, 621.0, 695.8 | 129.10 | current |
+| 1024 × 768 | Reduced | 02 | 03 | 405.0, 26.0, 621.0, 239.8 | 4.39 | 405.0, 26.0, 621.0, 157.3 | 86.95 | heading |
+| 1024 × 768 | Reduced | 02 | 04 | 405.0, 254.0, 621.0, 467.8 | 0.00 | 468.9, 370.0, 684.9, 501.3 | 17.10 | heading |
+| 1024 × 768 | Reduced | 03 | 01 | 405.0, 482.0, 621.0, 695.8 | 129.10 | 405.0, 482.0, 621.0, 695.8 | 129.10 | current |
+| 1024 × 768 | Reduced | 03 | 02 | 405.0, 26.0, 621.0, 239.8 | 4.39 | 405.0, 26.0, 621.0, 157.3 | 86.95 | heading |
+| 1024 × 768 | Reduced | 03 | 04 | 405.0, 254.0, 621.0, 467.8 | 0.00 | 468.9, 370.0, 684.9, 501.3 | 17.10 | heading |
+| 1024 × 768 | Reduced | 04 | 01 | 405.0, 482.0, 621.0, 695.8 | 129.10 | 405.0, 482.0, 621.0, 695.8 | 129.10 | current |
+| 1024 × 768 | Reduced | 04 | 02 | 405.0, 26.0, 621.0, 239.8 | 4.39 | 405.0, 26.0, 621.0, 157.3 | 86.95 | heading |
+| 1024 × 768 | Reduced | 04 | 03 | 405.0, 254.0, 621.0, 467.8 | 0.00 | 468.9, 370.0, 684.9, 501.3 | 17.10 | heading |
+| 1024 × 600 | Reduced | 01 | 02 | 405.0, 350.0, 621.0, 563.8 | 74.15 | 553.2, 293.0, 589.6, 325.0 | 17.15 | badge |
+| 1024 × 600 | Reduced | 01 | 03 | 405.0, 26.0, 621.0, 239.8 | 0.00 | 597.6, 293.0, 645.3, 325.0 | 17.15 | badge |
+| 1024 × 600 | Reduced | 01 | 04 | 477.0, 254.0, 693.0, 467.8 | 0.00 | 653.3, 293.0, 700.9, 325.0 | 17.15 | badge |
+| 1024 × 600 | Reduced | 02 | 01 | 405.0, 350.0, 621.0, 563.8 | 74.15 | 542.0, 293.0, 589.6, 325.0 | 17.15 | badge |
+| 1024 × 600 | Reduced | 02 | 03 | 405.0, 26.0, 621.0, 239.8 | 0.00 | 597.6, 293.0, 645.3, 325.0 | 17.15 | badge |
+| 1024 × 600 | Reduced | 02 | 04 | 477.0, 254.0, 693.0, 467.8 | 0.00 | 653.3, 293.0, 700.9, 325.0 | 17.15 | badge |
+| 1024 × 600 | Reduced | 03 | 01 | 405.0, 350.0, 621.0, 563.8 | 74.15 | 553.2, 293.0, 600.8, 325.0 | 17.15 | badge |
+| 1024 × 600 | Reduced | 03 | 02 | 405.0, 26.0, 621.0, 239.8 | 0.00 | 608.8, 293.0, 645.3, 325.0 | 17.15 | badge |
+| 1024 × 600 | Reduced | 03 | 04 | 477.0, 254.0, 693.0, 467.8 | 0.00 | 653.3, 293.0, 700.9, 325.0 | 17.15 | badge |
+| 1024 × 600 | Reduced | 04 | 01 | 405.0, 350.0, 621.0, 563.8 | 74.15 | 553.2, 293.0, 600.8, 325.0 | 17.15 | badge |
+| 1024 × 600 | Reduced | 04 | 02 | 405.0, 26.0, 621.0, 239.8 | 0.00 | 608.8, 293.0, 645.3, 325.0 | 17.15 | badge |
+| 1024 × 600 | Reduced | 04 | 03 | 477.0, 254.0, 693.0, 467.8 | 0.00 | 653.3, 293.0, 700.9, 325.0 | 17.15 | badge |
+| 960 × 540 | Reduced | 01 | 02 | 402.0, 300.0, 618.0, 513.8 | 51.70 | 508.2, 265.0, 544.6, 297.0 | 18.55 | badge |
+| 960 × 540 | Reduced | 01 | 03 | 402.0, 24.0, 618.0, 237.8 | 0.00 | 552.6, 265.0, 600.3, 297.0 | 16.70 | badge |
+| 960 × 540 | Reduced | 01 | 04 | 426.0, 252.0, 642.0, 465.8 | 3.70 | 608.3, 265.0, 655.9, 297.0 | 16.70 | badge |
+| 960 × 540 | Reduced | 02 | 01 | 402.0, 300.0, 618.0, 513.8 | 51.70 | 497.0, 265.0, 544.6, 297.0 | 18.55 | badge |
+| 960 × 540 | Reduced | 02 | 03 | 402.0, 24.0, 618.0, 237.8 | 0.00 | 552.6, 265.0, 600.3, 297.0 | 16.70 | badge |
+| 960 × 540 | Reduced | 02 | 04 | 426.0, 252.0, 642.0, 465.8 | 3.70 | 608.3, 265.0, 655.9, 297.0 | 16.70 | badge |
+| 960 × 540 | Reduced | 03 | 01 | 402.0, 300.0, 618.0, 513.8 | 51.70 | 508.2, 265.0, 555.8, 297.0 | 16.70 | badge |
+| 960 × 540 | Reduced | 03 | 02 | 402.0, 24.0, 618.0, 237.8 | 0.00 | 563.8, 265.0, 600.3, 297.0 | 16.70 | badge |
+| 960 × 540 | Reduced | 03 | 04 | 426.0, 252.0, 642.0, 465.8 | 3.70 | 608.3, 265.0, 655.9, 297.0 | 16.70 | badge |
+| 960 × 540 | Reduced | 04 | 01 | 402.0, 300.0, 618.0, 513.8 | 51.70 | 508.2, 265.0, 555.8, 297.0 | 16.70 | badge |
+| 960 × 540 | Reduced | 04 | 02 | 402.0, 24.0, 618.0, 237.8 | 0.00 | 563.8, 265.0, 600.3, 297.0 | 16.70 | badge |
+| 960 × 540 | Reduced | 04 | 03 | 426.0, 252.0, 642.0, 465.8 | 3.70 | 608.3, 265.0, 655.9, 297.0 | 16.70 | badge |
+| 900 × 650 | Reduced | 01 | 02 | 626.0, 59.0, 842.0, 272.8 | 16.39 | 628.0, 58.9, 844.0, 190.2 | 24.69 | heading |
+| 900 × 650 | Reduced | 01 | 03 | 398.0, 23.0, 614.0, 236.8 | 0.00 | 398.0, 23.0, 614.0, 154.3 | 52.40 | heading |
+| 900 × 650 | Reduced | 01 | 04 | 398.0, 251.0, 614.0, 464.8 | 0.00 | 628.0, 184.7, 844.0, 316.0 | 18.39 | heading |
+| 900 × 650 | Reduced | 02 | 01 | 626.0, 83.0, 842.0, 296.8 | 16.39 | 628.0, 83.0, 844.0, 214.3 | 18.39 | heading |
+| 900 × 650 | Reduced | 02 | 03 | 398.0, 23.0, 614.0, 236.8 | 0.00 | 398.0, 23.0, 614.0, 154.3 | 52.40 | heading |
+| 900 × 650 | Reduced | 02 | 04 | 650.0, 23.0, 866.0, 236.8 | 40.39 | 650.0, 182.7, 866.0, 314.0 | 40.39 | heading |
+| 900 × 650 | Reduced | 03 | 01 | 626.0, 83.0, 842.0, 296.8 | 16.39 | 628.0, 83.0, 844.0, 214.3 | 18.39 | heading |
+| 900 × 650 | Reduced | 03 | 02 | 398.0, 23.0, 614.0, 236.8 | 0.00 | 398.0, 23.0, 614.0, 154.3 | 52.40 | heading |
+| 900 × 650 | Reduced | 03 | 04 | 650.0, 23.0, 866.0, 236.8 | 40.39 | 650.0, 182.7, 866.0, 314.0 | 40.39 | heading |
+| 900 × 650 | Reduced | 04 | 01 | 626.0, 83.0, 842.0, 296.8 | 16.39 | 628.0, 83.0, 844.0, 214.3 | 18.39 | heading |
+| 900 × 650 | Reduced | 04 | 02 | 398.0, 23.0, 614.0, 236.8 | 0.00 | 398.0, 23.0, 614.0, 154.3 | 52.40 | heading |
+| 900 × 650 | Reduced | 04 | 03 | 650.0, 23.0, 866.0, 236.8 | 40.39 | 650.0, 182.7, 866.0, 314.0 | 40.39 | heading |
+| 800 × 500 | Reduced | 01 | 02 | 20.0, 32.0, 236.0, 245.8 | 220.79 | 20.0, 32.0, 236.0, 245.8 | 220.79 | Fixed |
+| 800 × 500 | Reduced | 01 | 03 | 20.0, 260.0, 236.0, 473.8 | 222.84 | 20.0, 260.0, 236.0, 473.8 | 222.84 | Fixed |
+| 800 × 500 | Reduced | 01 | 04 | 176.0, 20.0, 392.0, 233.8 | 64.79 | 176.0, 20.0, 392.0, 233.8 | 64.79 | Fixed |
+| 800 × 500 | Reduced | 02 | 01 | 20.0, 20.0, 236.0, 233.8 | 220.79 | 20.0, 20.0, 236.0, 233.8 | 220.79 | Fixed |
+| 800 × 500 | Reduced | 02 | 03 | 20.0, 260.0, 236.0, 473.8 | 222.84 | 20.0, 260.0, 236.0, 473.8 | 222.84 | Fixed |
+| 800 × 500 | Reduced | 02 | 04 | 176.0, 248.0, 392.0, 461.8 | 67.29 | 176.0, 248.0, 392.0, 461.8 | 67.29 | Fixed |
+| 800 × 500 | Reduced | 03 | 01 | 20.0, 20.0, 236.0, 233.8 | 220.79 | 20.0, 20.0, 236.0, 233.8 | 220.79 | Fixed |
+| 800 × 500 | Reduced | 03 | 02 | 20.0, 248.0, 236.0, 461.8 | 221.54 | 20.0, 248.0, 236.0, 461.8 | 221.54 | Fixed |
+| 800 × 500 | Reduced | 03 | 04 | 176.0, 260.0, 392.0, 473.8 | 71.47 | 176.0, 260.0, 392.0, 473.8 | 71.47 | Fixed |
+| 800 × 500 | Reduced | 04 | 01 | 20.0, 20.0, 236.0, 233.8 | 220.79 | 20.0, 20.0, 236.0, 233.8 | 220.79 | Fixed |
+| 800 × 500 | Reduced | 04 | 02 | 20.0, 248.0, 236.0, 461.8 | 221.54 | 20.0, 248.0, 236.0, 461.8 | 221.54 | Fixed |
+| 800 × 500 | Reduced | 04 | 03 | 176.0, 260.0, 392.0, 473.8 | 71.47 | 176.0, 260.0, 392.0, 473.8 | 71.47 | Fixed |
+| 641 × 481 | Reduced | 01 | 02 | 28.0, 16.0, 244.0, 229.8 | 115.87 | 28.0, 16.0, 244.0, 229.8 | 115.87 | Fixed |
+| 641 × 481 | Reduced | 01 | 03 | 28.0, 244.0, 244.0, 457.8 | 118.13 | 28.0, 244.0, 244.0, 457.8 | 118.13 | Fixed |
+| 641 × 481 | Reduced | 01 | 04 | 16.0, 244.0, 232.0, 457.8 | 129.92 | 16.0, 244.0, 232.0, 457.8 | 129.92 | Fixed |
+| 641 × 481 | Reduced | 02 | 01 | 28.0, 16.0, 244.0, 229.8 | 115.87 | 28.0, 16.0, 244.0, 229.8 | 115.87 | Fixed |
+| 641 × 481 | Reduced | 02 | 03 | 28.0, 244.0, 244.0, 457.8 | 118.13 | 28.0, 244.0, 244.0, 457.8 | 118.13 | Fixed |
+| 641 × 481 | Reduced | 02 | 04 | 16.0, 244.0, 232.0, 457.8 | 129.92 | 16.0, 244.0, 232.0, 457.8 | 129.92 | Fixed |
+| 641 × 481 | Reduced | 03 | 01 | 28.0, 16.0, 244.0, 229.8 | 115.87 | 28.0, 16.0, 244.0, 229.8 | 115.87 | Fixed |
+| 641 × 481 | Reduced | 03 | 02 | 28.0, 244.0, 244.0, 457.8 | 118.13 | 28.0, 244.0, 244.0, 457.8 | 118.13 | Fixed |
+| 641 × 481 | Reduced | 03 | 04 | 16.0, 244.0, 232.0, 457.8 | 129.92 | 16.0, 244.0, 232.0, 457.8 | 129.92 | Fixed |
+| 641 × 481 | Reduced | 04 | 01 | 28.0, 16.0, 244.0, 229.8 | 115.87 | 28.0, 16.0, 244.0, 229.8 | 115.87 | Fixed |
+| 641 × 481 | Reduced | 04 | 02 | 28.0, 244.0, 244.0, 457.8 | 118.13 | 28.0, 244.0, 244.0, 457.8 | 118.13 | Fixed |
+| 641 × 481 | Reduced | 04 | 03 | 16.0, 244.0, 232.0, 457.8 | 129.92 | 16.0, 244.0, 232.0, 457.8 | 129.92 | Fixed |
+
+### Ordinary-motion end frames
+
+| Viewport | Open passage | WebP bytes |
+| --- | ---: | ---: |
+| 1024 × 768 | 02 | [80,072](r2-finish-dimmed-02-1024x768.webp) |
+| 1280 × 720 | 02 | [91,568](r2-finish-dimmed-02-1280x720.webp) |
+| 1440 × 900 | 02 | [105,210](r2-finish-dimmed-02-1440x900.webp) |
+| 900 × 650 | 02 | [54,656](r2-finish-dimmed-02-900x650.webp) |
+| 960 × 540 | 02 | [53,804](r2-finish-dimmed-02-960x540.webp) |
+| 1440 × 900 | 03 | [109,552](r2-finish-dimmed-03-1440x900.webp) |
+| 1280 × 720 | 04 | [87,864](r2-finish-dimmed-04-1280x720.webp) |
+| 1440 × 900 | 04 | [102,892](r2-finish-dimmed-04-1440x900.webp) |

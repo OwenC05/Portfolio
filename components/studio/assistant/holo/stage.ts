@@ -12,6 +12,7 @@
  * transforms are written only when their values change.
  */
 import type { AnchorChannel, AssistantAnchors } from '@/lib/studio-anchors'
+import { arrangeDimmed, type DimmedMetrics, type DimmedSeat } from './dimmed'
 import {
   COMPACT_QUERY,
   SHORT_QUERY,
@@ -69,6 +70,8 @@ interface CardMotion {
   rank: number
   w: number
   h: number
+  paintW: number
+  paintH: number
   x: number
   y: number
   vx: number
@@ -76,6 +79,10 @@ interface CardMotion {
   scale: number
   vs: number
   opacity: number
+  fx: number
+  fy: number
+  metrics: DimmedMetrics | null
+  seat: DimmedSeat | null
   /** Launch order among the cards that arrived together. */
   order: number
   /** When hits arrived; the launch delay counts from here. */
@@ -177,6 +184,7 @@ export function createHoloStage({
   let modeDecided = false
   let decidedAt = 0
   let orbitFits = true
+  let badgeRowView: Viewport | null = null
   let placed = false
   let pendingMode: { mode: HoloMode; since: number } | null = null
   let lastTime = 0
@@ -260,6 +268,7 @@ export function createHoloStage({
     cards.forEach((card) => {
       card.el.style.transform = ''
       card.el.style.opacity = ''
+      delete card.el.dataset.dimmedPlace
     })
     rethrowLater(error)
   }
@@ -316,10 +325,67 @@ export function createHoloStage({
       const rect = chatEl.getBoundingClientRect()
       sheetBox = { x: rect.left, y: rect.top, w: rect.width, h: rect.height }
     } else sheetBox = null
+    // Measure the original card even while its excerpt or title is hidden. Restore
+    // the visible form before paint so the existing orbit and open passage keep
+    // exactly the same input sizes as they have with full cards.
+    const others = items.filter(card => card.el.dataset.dimmed === 'true' &&
+      state.generationEnabled && !view.compact && !view.short && state.selectedKey !== null)
+    const saved = others.map(card => card.el.dataset.dimmedPlace)
+    for (const card of others) delete card.el.dataset.dimmedPlace
     cards.forEach((card) => {
       card.w = card.el.offsetWidth
       card.h = card.el.offsetHeight
+      card.paintW = card.w
+      card.paintH = card.h
+      if (card.el.dataset.expanded === 'true' && state.generationEnabled) readOpenSize(card)
+      card.metrics = null
     })
+    const size = (el: HTMLElement) => {
+      const style = win.getComputedStyle(el)
+      return { w: parseFloat(style.width), h: parseFloat(style.height) }
+    }
+    const faces = others.map(({ el }) => {
+      const full = size(el), bounds = el.getBoundingClientRect()
+      const scale = bounds.width / full.w || 1
+      const button = el.querySelector('button')!
+      const style = win.getComputedStyle(button)
+      const border = win.getComputedStyle(el)
+      const padding = {
+        left: parseFloat(style.paddingLeft) + parseFloat(border.borderLeftWidth),
+        top: parseFloat(style.paddingTop) + parseFloat(border.borderTopWidth),
+        right: parseFloat(style.paddingRight) + parseFloat(border.borderRightWidth),
+        bottom: parseFloat(style.paddingBottom) + parseFloat(border.borderBottomWidth),
+      }
+      const [number, title] = Array.from(button.children)
+      const ink: Box[] = []
+      for (const span of [number, title]) {
+        const range = el.ownerDocument.createRange()
+        range.selectNodeContents(span)
+        const clip = span.getBoundingClientRect()
+        const lines = span === number && el.dataset.cited === 'true' ? [clip] : Array.from(range.getClientRects())
+        for (const line of lines) {
+          const x = Math.max(clip.left, line.left), y = Math.max(clip.top, line.top)
+          const w = Math.min(clip.right, line.right) - x, h = Math.min(clip.bottom, line.bottom) - y
+          if (w > 0 && h > 0) ink.push({x: (x - bounds.left) / scale, y: (y - bounds.top) / scale, w: w / scale, h: h / scale})
+        }
+      }
+      return { full, ink, padding }
+    })
+    for (const card of others) card.el.dataset.dimmedPlace = 'heading'
+    const headings = others.map(card => size(card.el))
+    for (const card of others) card.el.dataset.dimmedPlace = 'badge'
+    const badges = others.map(card => size(card.el))
+    others.forEach((card, i) => {
+      card.metrics = { ...faces[i], heading: headings[i], badge: badges[i] }
+      if (saved[i]) card.el.dataset.dimmedPlace = saved[i]
+      else delete card.el.dataset.dimmedPlace
+    })
+  }
+
+  function readOpenSize(card: CardMotion) {
+    const style = win.getComputedStyle(card.el)
+    card.paintW = parseFloat(style.width)
+    card.paintH = parseFloat(style.height)
   }
 
   function scan() {
@@ -349,6 +415,7 @@ export function createHoloStage({
         rank: Number(el.dataset.rank) || 1,
         w: el.offsetWidth,
         h: el.offsetHeight,
+        paintW: el.offsetWidth, paintH: el.offsetHeight,
         x: NaN,
         y: NaN,
         vx: 0,
@@ -356,6 +423,7 @@ export function createHoloStage({
         scale: 1,
         vs: 0,
         opacity: 0,
+        fx: 0, fy: 0, metrics: null, seat: null,
         born,
         drawFrom: born + 60,
         wx: NaN,
@@ -570,10 +638,13 @@ export function createHoloStage({
     }
     // A short window's stack lets headings wrap to two lines only while the stack still fits.
     setData('holoHeadingLines', String(layout.headingLines))
+    const openSizeChanged = writtenPx.get('--focus-w') !== layout.focus.w || writtenPx.get('--focus-max-h') !== layout.focus.maxH
     setPx('--focus-w', layout.focus.w)
     setPx('--focus-max-h', layout.focus.maxH)
     if (layout.focus.belowHead) setData('passageBelow', 'true')
     else if (stage.dataset.passageBelow) delete stage.dataset.passageBelow
+    if (openSizeChanged && expanded >= 0 && state.generationEnabled && items[expanded].el.dataset.expanded === 'true')
+      readOpenSize(items[expanded])
 
     const origin = layout.origin && orbitRobot ? threadOrigin(orbitRobot, liveTip) : null
     let busy = false
@@ -598,7 +669,7 @@ export function createHoloStage({
       }
       if (now < card.born) {
         busy = true
-        writeCard(card, 0, 0)
+        card.fx = card.fy = 0
         continue
       }
       if (motion) {
@@ -636,8 +707,11 @@ export function createHoloStage({
         fx = 3 * Math.sin((2 * Math.PI * seconds) / 7.3 + phase * 1.3)
         busy = true
       }
-      writeCard(card, fx, fy)
+      card.fx = fx
+      card.fy = fy
     }
+    placeDimmed(expanded, chat)
+    for (const card of items) writeCard(card)
     let avoid: Box | null = null
     if (layout.avoid) {
       liveAvoid.x = layout.avoid.x + shift.x
@@ -650,10 +724,45 @@ export function createHoloStage({
     if (busy || pendingMode || !modeDecided || !placed) schedule()
   }
 
-  function writeCard(card: CardMotion, fx: number, fy: number) {
-    const x = Math.round((card.x - card.w / 2 + fx) * 100)
-    const y = Math.round((card.y - card.h / 2 + fy) * 100)
-    const s = Math.round(card.scale * 1e4)
+  function placeDimmed(expanded: number, chat: Box | null) {
+    for (const card of items) card.seat = null
+    if (expanded >= 0 && chat && mode === 'orbit' && state.generationEnabled && !view.compact) {
+      const others = items.filter((_, i) => i !== expanded)
+      if (others.length && others.every(card => card.metrics)) {
+        const face = items[expanded]
+        // Use the same transform origin and scale as the browser, including the
+        // last fraction of the launch spring after the open passage has settled.
+        const bounds = (card: CardMotion, w: number, h: number) => ({
+          x: card.x - card.w / 2 + card.fx + (1 - card.scale) * w / 2,
+          y: card.y - card.h / 2 + card.fy + (1 - card.scale) * h / 2,
+          w: w * card.scale, h: h * card.scale,
+        })
+        const open = bounds(face, face.paintW, face.paintH)
+        const sources = others.map(card => ({
+          ...card.metrics!, box: bounds(card, card.metrics!.full.w, card.metrics!.full.h), scale: card.scale,
+          z: card.el.firstElementChild === stage.ownerDocument.activeElement ? 6 : 2,
+        }))
+        const seats = arrangeDimmed(view, chat, open, sources, badgeRowView === view)
+        const target = lastLayout!.boxes[expanded]
+        // Once a settled passage needs the row, keep its buttons available to
+        // a reader moving a pointer or focus. A spring crossing during opening
+        // must not decide the presentation for the settled passage.
+        if (seats[0].place === 'badge' && Math.abs(open.x - target.x) < 1 && Math.abs(open.y - target.y) < 1)
+          badgeRowView = view
+        others.forEach((card, i) => { if (seats[i].place !== 'current') card.seat = seats[i] })
+      }
+    }
+    for (const card of items) {
+      if (card.seat) {
+        if (card.el.dataset.dimmedPlace !== card.seat.place) card.el.dataset.dimmedPlace = card.seat.place
+      } else if (card.el.dataset.dimmedPlace) delete card.el.dataset.dimmedPlace
+    }
+  }
+
+  function writeCard(card: CardMotion) {
+    const x = Math.round((card.seat?.box.x ?? (card.x - card.w / 2 + card.fx)) * 100)
+    const y = Math.round((card.seat?.box.y ?? (card.y - card.h / 2 + card.fy)) * 100)
+    const s = card.seat ? 10000 : Math.round(card.scale * 1e4)
     if (x !== card.wx || y !== card.wy || s !== card.ws) {
       card.wx = x
       card.wy = y
@@ -685,6 +794,7 @@ export function createHoloStage({
         threadBox.y = card.y - (card.h * s) / 2
         threadBox.w = card.w * s
         threadBox.h = card.h * s
+        if (card.seat) Object.assign(threadBox, card.seat.box)
         // Routed around the robot's head and body, never across its face.
         const curve = threadPath(origin, threadBox, avoid)
         if (curve) {
@@ -767,6 +877,16 @@ export function createHoloStage({
 
   return {
     update(next) {
+      if (next.selectedKey !== state.selectedKey || next.writtenAnswer !== state.writtenAnswer)
+        badgeRowView = null
+      // Continue the usual spring from the position the visitor actually saw.
+      if (next.selectedKey !== state.selectedKey) for (const card of items) {
+        if (!card.seat) continue
+        const { x, y, w, h } = card.seat.box
+        card.x = x + w / 2
+        card.y = y + h / 2
+        card.vx = card.vy = 0
+      }
       if (next.writtenAnswer !== state.writtenAnswer || next.generationEnabled !== state.generationEnabled) lastLayout = null
       state = next
       run(() => {

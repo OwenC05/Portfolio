@@ -800,10 +800,6 @@
   z-index: 6;
 }
 
-.stage[data-passage-below='true'] .card[data-expanded='true'] > .cardFace {
-  flex: none;
-}
-
 .card[data-dimmed='true'] {
   border-color: var(--holo-dim-border);
   box-shadow: 0 1rem 2.4rem var(--holo-dim-shadow);
@@ -823,6 +819,10 @@
   border-radius: inherit;
   background: transparent;
   text-align: left;
+}
+
+.stage[data-passage-below='true'] .card[data-expanded='true'] > .cardFace {
+  flex: none;
 }
 
 .cardFace:hover .numeral {
@@ -914,6 +914,28 @@
 
 .card[data-expanded='true'] .excerpt {
   display: none;
+}
+
+.card[data-dimmed='true'][data-dimmed-place='heading'] .excerpt,
+.card[data-dimmed='true'][data-dimmed-place='badge'] .cardFace > :not(.numeral) {
+  display: none;
+}
+
+.card[data-dimmed='true'][data-dimmed-place='badge'] {
+  width: max-content;
+  border: 0;
+  border-radius: var(--holo-cite-radius);
+}
+
+.card[data-dimmed='true'][data-dimmed-place='badge'] .cardFace {
+  display: block;
+  width: max-content;
+  min-height: 0;
+  padding: 0;
+}
+
+.card[data-dimmed='true'][data-dimmed-place='badge'] .numeral {
+  display: block;
 }
 
 .passage {

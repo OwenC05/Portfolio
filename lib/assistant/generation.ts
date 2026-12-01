@@ -224,12 +224,24 @@ export function messageRequest(question: string, hits: RetrievalHit[], model: Wr
   }
 }
 
-interface ReplyMetrics {
+export interface ReplyDebug {
   stopReason: string | null
-  validated: boolean
-  rejection: ReplyRejection | StopRejection | null
   usage: { input_tokens: number; output_tokens: number } | null
+  outcome: 'generated' | 'abstained' | 'refused'
+  rejection: ReplyRejection | StopRejection | null
+  repairs: ReplyRepair[]
+  reply: string | null
+  replyTruncated?: true
 }
+
+interface ReplyMetrics extends ReplyDebug {
+  validated: boolean
+}
+
+const knownStops = {
+  end_turn: true, max_tokens: true, stop_sequence: true, tool_use: true, pause_turn: true,
+  refusal: true, model_context_window_exceeded: true,
+} satisfies Record<Anthropic.StopReason, true>
 
 function isBillingError(error: APIError): boolean {
   const message = typeof error.apiMessage === 'string' ? error.apiMessage : error.message.replace(/^\d{3}\s+/, '')
@@ -250,6 +262,8 @@ export async function generate(
   timeoutMs = GENERATION_TIMEOUT_MS,
   onReply?: (metrics: ReplyMetrics) => void
 ): Promise<AssistantAnswer> {
+  let attempted = false
+  let metrics: ReplyMetrics | undefined
   const deadline = new AbortController()
   const timer = setTimeout(() => deadline.abort(), timeoutMs)
   try {
@@ -257,7 +271,8 @@ export async function generate(
       apiKey: config.apiKey, authToken: null, baseURL: config.baseURL,
       // SDK 1.x defaults to Bearer auth. Use the API's alternative key header exactly once.
       defaultHeaders: { authorization: null, 'x-api-key': config.apiKey },
-      maxRetries: 0, timeout: timeoutMs, fetch: fetcher,
+      maxRetries: 0, timeout: timeoutMs,
+      fetch: (input, init) => { attempted = true; return fetcher(input, init) },
       fetchOptions: { redirect: 'error' }, logLevel: 'off',
     })
     const message = await client.messages.create(messageRequest(question, hits, config.model), {
@@ -267,16 +282,24 @@ export async function generate(
     const usage = Number.isSafeInteger(input_tokens) && input_tokens >= 0 &&
       Number.isSafeInteger(output_tokens) && output_tokens >= 0 ? { input_tokens, output_tokens } : null
     const stop = message.stop_reason
-    const text = stop === 'end_turn' && Array.isArray(message.content)
-      ? message.content.find((block) => block.type === 'text')?.text : undefined
-    const result = typeof text === 'string' ? validateReply(text, hits, config.model) : null
-    const accepted = result && result.outcome !== 'refused' ? result.answer : null
+    const block = Array.isArray(message.content) ? message.content.find(b => b?.type === 'text') : undefined
+    const text = typeof block?.text === 'string' ? block.text : null
     const stopKind = stop === 'refusal' || stop === 'max_tokens' ? stop : 'unexpected-stop'
-    const rejection = stop === 'end_turn'
-      ? result?.outcome === 'refused' ? result.rejection : result ? null : 'no-text'
-      : stopKind
-    onReply?.({ stopReason: stop ?? null, validated: Boolean(accepted), usage, rejection })
-    if (accepted) return accepted
+    const result: ReplyValidation | { outcome: 'refused'; rejection: StopRejection } =
+      stop === 'end_turn' && text !== null ? validateReply(text, hits, config.model) :
+        { outcome: 'refused', rejection: stop === 'end_turn' ? 'no-text' : stopKind }
+    // A credential or a complete policy echoed by a broken upstream is never diagnostic content.
+    const privateEcho = text !== null && [config.apiKey, SOURCE_POLICY, JSON.stringify(SOURCE_POLICY).slice(1, -1)]
+      .some(secret => text.includes(secret))
+    metrics = {
+      stopReason: stop == null ? null : Object.hasOwn(knownStops, stop) ? stop : 'unexpected-stop',
+      usage, outcome: result.outcome, validated: result.outcome !== 'refused',
+      rejection: result.outcome === 'refused' ? result.rejection : null,
+      repairs: result.outcome === 'refused' ? [] : result.repairs,
+      reply: text === null || privateEcho ? null : text.slice(0, 12000),
+      ...(text !== null && text.length > 12000 ? { replyTruncated: true } : {}),
+    }
+    if (result.outcome !== 'refused') return result.answer
     return failure(hits, 'invalid-output', stop === 'end_turn' ? 'invalid-output' : stopKind)
   } catch (error) {
     if (signal.aborted) return failure(hits, 'cancelled', 'cancelled')
@@ -297,5 +320,8 @@ export async function generate(
     return failure(hits, 'provider-error', 'provider-error')
   } finally {
     clearTimeout(timer)
+    if (attempted) onReply?.(metrics ?? {
+      stopReason: null, usage: null, outcome: 'refused', rejection: null, repairs: [], reply: null, validated: false,
+    })
   }
 }

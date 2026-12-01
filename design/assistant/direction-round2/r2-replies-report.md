@@ -57,3 +57,11 @@ The two targeted files passed 60 of 60, exit 0. In `backend.test.cjs`, the old r
 ## 4. The source policy
 
 Installed the coordinator’s supplied text verbatim. Its UTF-8 SHA-256 is `548cfad9ff27c030590dd9dd217711d6101a7611bd44832cc085d183b67aa0a0`. In `backend.test.cjs`, the old final-sentence comparison now checks the supplied wording about length and third person and pins the full policy digest. The existing independent 2,000-character hard limit and the three complete SDK request fixtures remain in force. The four targeted policy and request tests passed, exit 0. These checks establish the request contents. How a model follows the new wording still requires the owner’s preview evaluation.
+
+## 5. Preview and local reply diagnostics
+
+The server sends an extra sibling of `answer` only for the literal header `x-assistant-debug: reply`, on a Vercel preview or off Vercel with the local setting exactly `true`. The object contains the stop, bounded usage, outcome, rejection, repairs and first text block. A block over 12,000 characters is cut and marked. SDK errors after a transport attempt have an empty diagnostic with a refused outcome. A local no-match or disabled switch has no diagnostic. Raw content echoing the configured key, the full system policy or a protected request credential is withheld. Thinking blocks, upstream headers and arbitrary stop strings never enter the diagnostic.
+
+At a frozen clock, the handler’s response headers matched and removing the one serialized debug key reproduced the entire ordinary NDJSON byte for byte. A production fixture with the local switch on and the debug header set reproduced the ordinary bytes directly. Missing or different headers, other Vercel environments and nonliteral local settings also passed. These were injected transports on this machine.
+
+A test passed against the existing page parser and run owner before the endpoint change. An answer event with extra diagnostics parsed successfully. Every component-facing snapshot omitted the field and private marker, and the page request omitted the debug header. `events.ts` required no edit. The reply, backend and written-evaluation test files passed 90 of 90, exit 0. The existing private metrics equality in `backend.test.cjs` now pins the additional outcome, repairs and raw text beside the original usage, stop and validation checks.

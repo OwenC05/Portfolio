@@ -214,3 +214,112 @@ for (const [name, makeReply, mode, quotes] of [
     assert.ok(answer.citations.every(c => c.quote.length >= 12 && events[1].hits.some(h => h.chunkId === c.chunkId && h.text.includes(c.quote))))
   })
 }
+
+test('the page parses a debug answer event and gives only the public answer to components', async () => {
+  const { parseAssistantEvent } = load(path.join(root, 'lib/assistant/events.ts'))
+  const { createAssistantRunOwner } = load(path.join(root, 'lib/assistant/run-transport.ts'))
+  const plain = await exchange(([p]) => envelope(raw({ citations: [citation(p.chunkId)] })))
+  const marker = 'raw-reply-only-for-preview'
+  const lines = plain.events.map(e => JSON.stringify(e.type === 'answer' ? { ...e, debug: { reply: marker } } : e))
+  assert.deepEqual(parseAssistantEvent(lines.at(-2)).answer, plain.answerEvent.answer)
+  const snapshots = []
+  const ended = Promise.withResolvers()
+  const owner = createAssistantRunOwner({ generationEnabled: true, fetcher: async (_url, init) => {
+    assert.equal(new Headers(init.headers).has('x-assistant-debug'), false)
+    return new Response(lines.join('\n') + '\n')
+  }, onChange(snapshot) {
+    snapshots.push(snapshot)
+    if (['done', 'error'].includes(snapshot.run.phase)) ended.resolve(snapshot)
+  } })
+  try {
+    owner.actions.submit(publicQuestion)
+    const last = await ended.promise
+    assert.equal(last.run.phase, 'done')
+    assert.deepEqual(last.run.answer, plain.answerEvent.answer)
+    assert.ok(!JSON.stringify(snapshots).includes(marker))
+    assert.ok(!JSON.stringify(snapshots).includes('"debug"'))
+  } finally { owner.dispose() }
+})
+
+test('preview and opted-in local diagnostics add exactly one key; the production bytes are identical', async t => {
+  t.mock.method(Date, 'now', () => 10000)
+  const make = ([p]) => envelope(raw({ citations: [citation(p.chunkId)] }))
+  const base = await exchange(make)
+  for (const [env, header, allowed] of [
+    [{ VERCEL: '1', VERCEL_ENV: 'preview' }, 'reply', true],
+    [{ VERCEL: '1', VERCEL_ENV: 'preview' }, undefined, false],
+    [{ VERCEL: '1', VERCEL_ENV: 'production', ASSISTANT_DEBUG_REPLIES: 'true' }, 'reply', false],
+    [{ VERCEL: '1', VERCEL_ENV: 'production' }, undefined, false],
+    [{ VERCEL: '1', VERCEL_ENV: 'development', ASSISTANT_DEBUG_REPLIES: 'true' }, 'reply', false],
+    [{ ASSISTANT_DEBUG_REPLIES: 'true' }, 'reply', true],
+    [{ ASSISTANT_DEBUG_REPLIES: 'true' }, undefined, false],
+    [{ ASSISTANT_DEBUG_REPLIES: 'true' }, 'other', false],
+    [{ ASSISTANT_DEBUG_REPLIES: 'TRUE' }, 'reply', false],
+    [{ VERCEL_ENV: 'preview' }, 'reply', false],
+  ]) {
+    const result = await exchange(make, { env: { ...settings, ...env }, headers: header ? { 'x-assistant-debug': header } : {} })
+    assert.equal(result.calls, 1)
+    assert.deepEqual([...result.response.headers], [...base.response.headers])
+    if (!allowed) { assert.equal(result.wire, base.wire); continue }
+    const debug = result.answerEvent.debug
+    assert.deepEqual(debug, { stopReason: 'end_turn', usage: { input_tokens: 812, output_tokens: 233 }, outcome: 'generated',
+      rejection: null, repairs: [], reply: raw({ citations: [citation(result.events[1].hits[0].chunkId)] }) })
+    const publicBytes = result.wire.replace(',"debug":' + JSON.stringify(debug), '')
+    assert.equal(publicBytes, base.wire)
+  }
+})
+
+test('diagnostics report actual raw text, repairs, truncation and no-reply attempts; no call means no debug', async () => {
+  const opts = { env: { ...settings, ASSISTANT_DEBUG_REPLIES: 'true' }, headers: { 'x-assistant-debug': 'reply' } }
+  const ask = async msg => (await exchange(() => msg, opts)).answerEvent
+  const declined = raw({ abstain: true, answer: 'model-only explanation', citations: [] })
+  const { debug, answer } = await ask(envelope(declined))
+  assert.equal(debug.reply, declined)
+  assert.equal(debug.outcome, 'abstained')
+  assert.deepEqual(debug.repairs, ['abstention-content-ignored'])
+  assert.equal(answer.mode, 'abstained')
+  const fixed = await exchange(([p]) => envelope(raw({ citations: [citation(p.chunkId, "Owen's typing project"), citation(p.chunkId)] })), opts)
+  assert.deepEqual(fixed.answerEvent.debug.repairs, ['quote-typography-folded', 'repeated-passage-dropped'])
+  for (const [body, reason, diagnosticText] of [
+    [envelope('x'.repeat(12001)), 'too-large', 'x'.repeat(12000)],
+    [envelope('x'.repeat(12000)), 'not-json', 'x'.repeat(12000)],
+    [envelope('partial', { stop_reason: 'max_tokens' }), 'max_tokens', 'partial'],
+    [envelope('declined', { stop_reason: 'refusal' }), 'refusal', 'declined'],
+    [envelope('', { content: [{ type: 'thinking', thinking: 'private' }] }), 'no-text', null],
+    [envelope('', { stop_reason: 'stop_sequence' }), 'unexpected-stop', ''],
+  ]) {
+    const { debug, answer } = await ask(body)
+    assert.equal(debug.outcome, 'refused')
+    assert.equal(debug.rejection, reason)
+    assert.equal(debug.reply, diagnosticText)
+    assert.deepEqual(debug.repairs, [])
+    assert.equal(Object.hasOwn(debug, 'replyTruncated'), reason === 'too-large')
+    if (reason === 'too-large') assert.equal(debug.replyTruncated, true)
+    assert.equal(answer.fallbackReason, 'invalid-output')
+  }
+  const errored = await ask(Response.json({ error: { message: 'private upstream error' } }, { status: 401 }))
+  assert.deepEqual(errored.debug, { stopReason: null, usage: null, outcome: 'refused', rejection: null, repairs: [], reply: null })
+  assert.equal(errored.answer.fallbackReason, 'authentication-error')
+  for (const options of [{ ...opts, question: 'subatomic galaxies' }, { ...opts, env: { ...opts.env, ASSISTANT_GENERATION_ENABLED: 'false' } }]) {
+    const result = await exchange(() => assert.fail('no call expected'), options)
+    assert.equal(result.calls, 0)
+    assert.equal(Object.hasOwn(result.answerEvent, 'debug'), false)
+  }
+})
+
+test('diagnostics exclude the key, request credentials, system policy and thinking blocks', async () => {
+  const { SOURCE_POLICY } = load(path.join(root, 'lib/assistant/generation.ts'))
+  const secretHeader = 'private-bypass-sentinel'
+  const opts = { env: { ...settings, VERCEL: '1', VERCEL_ENV: 'preview' },
+    headers: { 'x-assistant-debug': 'reply', 'x-vercel-protection-bypass': secretHeader } }
+  for (const sensitive of [secretHeader, settings.ANTHROPIC_API_KEY, SOURCE_POLICY, JSON.stringify(SOURCE_POLICY)]) {
+    const result = await exchange(() => envelope(sensitive), opts)
+    assert.equal(result.answerEvent.debug.reply, null)
+    assert.ok(!JSON.stringify(result.answerEvent.debug).includes(sensitive))
+  }
+  const hidden = 'private-thinking-sentinel'
+  const result = await exchange(() => envelope('', { stop_reason: 'arbitrary-private-stop', content: [{ type: 'thinking', thinking: hidden }] }), opts)
+  assert.equal(result.answerEvent.debug.stopReason, 'unexpected-stop')
+  for (const s of [settings.ANTHROPIC_API_KEY, secretHeader, 'x-vercel-protection-bypass', SOURCE_POLICY, hidden, 'arbitrary-private-stop'])
+    assert.ok(!JSON.stringify(result.answerEvent.debug).includes(s))
+})

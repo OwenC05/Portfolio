@@ -4,6 +4,7 @@ import {
   generationConfig,
   generationUnavailableReason,
   sourcesAnswer,
+  type ReplyDebug,
 } from './generation'
 import { MAX_QUESTION_CHARS, retrieve } from './retrieval'
 import type { AssistantEvent } from './types'
@@ -150,7 +151,7 @@ export function createAssistantHandler(options: {
     const encoder = new TextEncoder()
     const stream = new ReadableStream<Uint8Array>({
       async start(output) {
-        const send = (event: AssistantEvent) => {
+        const send = (event: AssistantEvent & { debug?: ReplyDebug }) => {
           if (!controller.signal.aborted)
             output.enqueue(encoder.encode(JSON.stringify(event) + '\n'))
         }
@@ -165,6 +166,7 @@ export function createAssistantHandler(options: {
             durationMs: Date.now() - retrievalStarted,
           })
           const config = generationConfig(env)
+          let debug: ReplyDebug | undefined
           let answer = sourcesAnswer(
             hits,
             config ? undefined : generationUnavailableReason(env)
@@ -172,16 +174,28 @@ export function createAssistantHandler(options: {
           if (config && hits.length && !controller.signal.aborted) {
             send({ type: 'generation' })
             console.info('[assistant] Written answer requested:', config.model)
+            const showReply = request.headers.get('x-assistant-debug') === 'reply' &&
+              (env.VERCEL === '1' ? env.VERCEL_ENV === 'preview' : env.ASSISTANT_DEBUG_REPLIES === 'true')
             answer = await generate(
               question,
               hits,
               config,
               controller.signal,
-              options.fetcher
+              options.fetcher,
+              undefined,
+              ({ validated: _validated, ...details }) => {
+                if (!showReply) return
+                const protectedHeaders = ['authorization', 'cookie', 'x-api-key', 'x-vercel-protection-bypass']
+                const privateEcho = protectedHeaders.some(name => {
+                  const value = request.headers.get(name)
+                  return value && details.reply?.includes(value)
+                })
+                debug = privateEcho ? { ...details, reply: null } : details
+              }
             )
             if (answer.mode !== 'sources') answer = { ...answer, model: PUBLIC_MODEL_LABEL }
           }
-          send({ type: 'answer', answer })
+          send({ type: 'answer', answer, ...(debug && { debug }) })
           send({ type: 'done', durationMs: Date.now() - started })
         } finally {
           request.signal.removeEventListener('abort', abort)

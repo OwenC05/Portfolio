@@ -607,6 +607,6 @@ test('evaluation keeps bounded token counts on invalid output and rejects missin
       async () => Response.json({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'invalid' }], usage }),
       1000, metrics => seen.push(metrics))
     assert.equal(answer.fallbackReason, 'invalid-output')
-    assert.deepEqual(seen, [{ stopReason: 'end_turn', validated: false, rejection: 'not-json', usage: usage?.input_tokens === 20 ? usage : null }])
+    assert.deepEqual(seen, [{ stopReason: 'end_turn', validated: false, outcome: 'refused', rejection: 'not-json', repairs: [], reply: 'invalid', usage: usage?.input_tokens === 20 ? usage : null }])
   }
 })

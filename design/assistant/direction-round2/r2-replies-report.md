@@ -53,3 +53,7 @@ The new reply suite exercises these model inputs directly and through the real h
 The folding examples exercise both quotation styles, all seven named dashes and minus, ellipses in either direction, Unicode spaces, whitespace runs, trimming and one outer pair of quote marks. Boundary offsets map matches back to original characters. A match ending partway through an expanded ellipsis, a changed word, a case change, additional punctuation and two outer pairs all fail. The size checks also apply to the restored span. A good repeat followed by an invented quote from that passage still refuses the whole reply.
 
 The two targeted files passed 60 of 60, exit 0. In `backend.test.cjs`, the old repeated-ID refusal now requires the generated answer to contain exactly the single-reply citation. The other rejection cases are retained.
+
+## 4. The source policy
+
+Installed the coordinator’s supplied text verbatim. Its UTF-8 SHA-256 is `548cfad9ff27c030590dd9dd217711d6101a7611bd44832cc085d183b67aa0a0`. In `backend.test.cjs`, the old final-sentence comparison now checks the supplied wording about length and third person and pins the full policy digest. The existing independent 2,000-character hard limit and the three complete SDK request fixtures remain in force. The four targeted policy and request tests passed, exit 0. These checks establish the request contents. How a model follows the new wording still requires the owner’s preview evaluation.

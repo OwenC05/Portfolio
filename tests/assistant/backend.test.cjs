@@ -557,7 +557,10 @@ test('an unlisted model and a missing model have no substitute', () => {
 })
 
 test('the three-sentence third-person policy keeps the independent hard length limit', () => {
-  assert.ok(SOURCE_POLICY.endsWith('Keep the answer to at most three short sentences, under 600 characters, and citations to at most four. Write about Owen in the third person, in plain sentences.'))
+  assert.ok(SOURCE_POLICY.includes('at most three short sentences, under 600 characters'))
+  assert.ok(SOURCE_POLICY.includes('Write about Owen in the third person.'))
+  assert.equal(require('node:crypto').createHash('sha256').update(SOURCE_POLICY).digest('hex'),
+    '548cfad9ff27c030590dd9dd217711d6101a7611bd44832cc085d183b67aa0a0')
   assert.equal(validateReply(JSON.stringify({ ...reply, answer: 'a'.repeat(2000) }), hits, config.model).outcome, 'generated')
   assert.equal(validateReply(JSON.stringify({ ...reply, answer: 'a'.repeat(2001) }), hits, config.model).rejection, 'answer-too-long')
 })

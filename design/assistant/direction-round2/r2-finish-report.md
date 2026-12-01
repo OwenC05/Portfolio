@@ -515,3 +515,68 @@ The lifecycle visibility case launches a second isolated Chrome. All three profi
 ## 7. Final verification
 
 The first switch-on run on 8dbfb4f caught a fixture that did not trigger desktop scrolling. At 1440 × 900 the original long question measured 472.91 px tall. The first answer line began at 508.89 px in a 587 px panel body, so it was already visible at scrollTop 0. The assertion requires the panel to scroll partway to show the first line. The good-answer fixture now uses wide words within the question length limit. A focused browser probe measured a 944.64 px question, scrollTop 419 of 671 px and a visible first line at 561.63 px. The original scroll, focus, citation and typography assertions all passed on that probe. Only this fixture input changed.
+
+### Three consecutive browser runs
+
+The final executable revision is `33d57a6`. It differs from `8dbfb4f` only in the written “good” question and this report. Lifecycle, smoke and arrival used a private copy of the switch-off production build `D2eot53J6TcmaggtLI-xY` on port 4335. All 145 copied runtime and public files matched their source bytes. The SHA-256 of the sorted path, length and file-hash manifest was `1a4aa3306abeaac51cdac469d2c440e5307a149d0340a7b43fdec9b295df134f`. Those three scripts and their inputs are identical across both revisions. The three switch-off runs also preceded the fixture edit. Their only Studio case uses the “off” question, whose bytes are identical. The switch-on, layout and configuration repetitions ran from the committed fixture edit.
+
+Each cell gives passed/total, process exit code and elapsed seconds. The two older scripts used `ORCA_BIN=./scripts/studio-browser-chrome.mjs`, a private page and a separate evidence directory for every run.
+
+| Browser command | Run 1 | Run 2 | Run 3 |
+| --- | --- | --- | --- |
+| `node scripts/verify-studio-assistant-lifecycle.mjs private <directory>` | 183/183 · 0 · 137 s | 183/183 · 0 · 134 s | 183/183 · 0 · 133 s |
+| `node scripts/verify-studio-assistant-browser.mjs private <directory>` | 46/46 · 0 · 25 s | 46/46 · 0 · 25 s | 46/46 · 0 · 26 s |
+| `node scripts/verify-studio-answers-browser.mjs --off` | 4/4 · 0 · 12 s | 4/4 · 0 · 11 s | 4/4 · 0 · 11 s |
+| `node scripts/verify-studio-answers-browser.mjs --on` | 38/38 · 0 · 201 s | 38/38 · 0 · 201 s | 38/38 · 0 · 200 s |
+| `node scripts/verify-studio-answers-browser.mjs --layout` | 85/85 · 0 · 371 s | 85/85 · 0 · 365 s | 85/85 · 0 · 363 s |
+| `node scripts/verify-studio-answers-browser.mjs --config` | 8/8 · 0 · 73 s | 8/8 · 0 · 75 s | 8/8 · 0 · 73 s |
+| `node scripts/verify-studio-arrival-browser.mjs --runs=1 --url=http://127.0.0.1:4335/` | 19/19 · 0 · 69 s | 19/19 · 0 · 63 s | 19/19 · 0 · 59 s |
+
+The answers totals count logged viewport cases. Each switch-on run covered a workbench submission and 18 Studio outcomes at both 1440 × 900 and 390 × 844. The original citation controls, focus, copy, live-region, type and scroll assertions ran inside those cases. Switch-on recorded 36, 35 and 36 requests to the loopback fixture. Every switch-off run recorded zero. Each configuration run built both the missing-key and unlisted-model cases and recorded zero requests in both. The asset boundary check inspected 41 static assets and four prerendered HTML/RSC files per build variant. Each arrival run covered the legacy redirect, seven desktop modes, nine phone modes and the two natural-visit reloads.
+
+Each layout run measured 64 open passages and 144 dimmed cards in orbit, with 81 samples per opening. All three also verified the 960 × 540 badge controls in ordinary and reduced motion. Each made 38 fixture requests across the three layout variants.
+
+| Layout run | Minimum open-card gap | Minimum orbit dimmed-card gap | Longest observed sampling interval |
+| --- | ---: | ---: | ---: |
+| 1 | 16.97 px | 16.56 px | 118.9 ms |
+| 2 | 16.93 px | 16.56 px | 107.3 ms |
+| 3 | 16.90 px | 16.56 px | 102.7 ms |
+
+### Final command matrix
+
+Both the first matrix on `8dbfb4f` and the final matrix on `33d57a6` passed all seven commands. The table records the final run with written answers off on Node 24.21.0.
+
+| Command | Exit | Elapsed | Result |
+| --- | ---: | ---: | --- |
+| `npm run typecheck` | 0 | 6 s | Generated route types and zero TypeScript diagnostics. |
+| `npm run lint` | 0 | 3 s | Zero ESLint warnings and errors. Next printed its `next lint` deprecation notice. |
+| CI Studio command in section 1 with `--test-concurrency=1` | 0 | 108 s | 280 passed, 0 failed, 0 skipped. |
+| `npm run test:assistant` | 0 | 16 s | 246 passed, 0 failed, 0 skipped. |
+| `npm run eval:assistant` | 0 | 1 s | 17/17 retrieval fixtures passed, supported-topic recall at four was 1.00. |
+| `npm run build` | 0 | 25 s | 15/15 static pages. Build ID `ST4uizOZCRhCcBQ5FHHbr`. Browserslist reported the age of its local data. |
+| `node .github/scripts/measure-studio-js-budget.mjs` | 0 | 3 s | 30 all-route scripts, 1,746,955 bytes raw, 513,143 gzip, 436,142 Brotli. |
+
+Compared with the branch baseline in section 1, the total grew by 8,502 bytes raw, 3,220 gzip and 2,820 Brotli. The budget configuration is unchanged.
+
+### Written answers off against 8d9e433
+
+The reference was the join lane’s capture of production build `us4B7Ho1mw7fX63r4md1k`. The candidate was the final switch-off build `ST4uizOZCRhCcBQ5FHHbr`. Its capture used the reference script with one import change to launch this branch’s private Chrome. The original capture convention masks elapsed time in text and omits inline style. Both runs recorded the empty panel, source results, an open passage and no match at 1440 × 900 and 390 × 844.
+
+All eight chat-panel DOM subtrees matched exactly, including every captured attribute and text node. The entire surrounding results tree also matched in element names, nesting, child order and text. All four requests matched in path, method, content type and exact JSON body. The two questions per viewport were “What has Owen worked on at LexisNexis?” and “Which submarines explored Neptune?”. The comparison exited 0. The two independently projected records, containing those trees and requests, were each 37,522 bytes with SHA-256 `2dc032cc33f7ff8150dbe9fec3005cb4b481481afd94b7341b91ec431bc49efb`.
+
+An additional strict comparison of every attribute across the entire surrounding stage exited 1. The raw files have different hashes. All differences were outside the chat panel. There were 32 per-run ID values on source cards and their buttons, two SVG thread states, six SVG path values and one stage-mode value. On the phone’s source-results frame the reference recorded `orbit` and the candidate recorded `fallback`. Both captured `fallback` in the empty state and `orbit` with the passage open. Capture proceeds as soon as the result status appears and the stage writes its frame state separately. The retained comparison lists every differing attribute.
+
+### Assertions, network and cleanup
+
+In this second dispatch the existing open-card assertion gained the dimmed-card requirements. The lifecycle assertion still requires four rendered cards after retrieval and now waits for the next render. The desktop scroll assertion uses a question long enough to exercise it. Every earlier assertion remains in force. The preceding dispatch’s two desktop token replacements, added compact assertions and replacement of the single-frame open-card measure are documented in sections 1 and 2.
+
+For this dispatch the Node preload rejected non-loopback connections and DNS lookups, logged actual Messages sends, disabled Next telemetry and loaded the verified font responses from disk. Chrome disabled background networking, used no proxy and could resolve only loopback targets. The audit logged 390 Messages requests to `127.0.0.1:4334` and 28 to the local fixture on `127.0.0.1:4338` during earlier geometry probes. It recorded zero blocked attempts. No request from verification reached `api.anthropic.com` or a `vercel.app` address. Written variants used only the fixture credential and stub, with zero model calls.
+
+All 67 recorded Chrome profiles were absent at shutdown. Ports 4333–4338 had zero listeners. The private runtime copy, duplicate screenshots and temporary profile parent were removed. The two directories below remain for local inspection.
+
+| Location | Files | Bytes | Contents |
+| --- | ---: | ---: | --- |
+| `%TEMP%\portfolio-r2-finish-second-ebd86f` | 177 | 3,323,151 | Commands, logs, geometry and network receipts, per-run check JSON and the switch-off capture. |
+| This worktree’s `.next` | 198 | 169,199,093 | Final switch-off production build, including its caches. |
+
+The first worker’s scratch directory and its junctions remain in place as requested. Its size at handoff appears in section 4. This dispatch committed the dimmed-card change in `b783a09`, the private verifier wiring in `8dbfb4f` and the long-question fixture in `33d57a6`. The final commit adds these verification receipts. All tracked changes stayed in the assigned files. This completes the checks listed as outstanding in section 4.

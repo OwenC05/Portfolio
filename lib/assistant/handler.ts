@@ -184,6 +184,8 @@ export function createAssistantHandler(options: {
               options.fetcher,
               undefined,
               ({ validated: _validated, ...details }) => {
+                const { stopReason, usage, outcome, rejection, repairs } = details
+                console.info(`[assistant] Written answer reply: stop=${stopReason ?? 'none'} input=${usage?.input_tokens ?? 'none'} output=${usage?.output_tokens ?? 'none'} outcome=${outcome} rejection=${rejection ?? 'none'} repairs=${repairs.join(',') || 'none'}`)
                 if (!showReply) return
                 const protectedHeaders = ['authorization', 'cookie', 'x-api-key', 'x-vercel-protection-bypass']
                 const privateEcho = protectedHeaders.some(name => {

@@ -189,6 +189,7 @@ for (const model of ['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5']
 
 test('network, malformed and other provider failures retain sources and expose only safe log kinds', async (t) => {
   const warnings = t.mock.method(console, 'warn', () => {})
+  const info = t.mock.method(console, 'info', () => {})
   const json = (body, status = 200) => async () => Response.json(body, { status })
   for (const [diagnostic, reason, fetcher] of [
     ['connection', 'provider-error', async () => { throw new Error(config.apiKey) }],
@@ -207,6 +208,16 @@ test('network, malformed and other provider failures retain sources and expose o
     assert.equal(answer.fallbackReason, reason)
     assert.deepEqual(warnings.mock.calls.at(-1).arguments, ['[assistant] Written answer unavailable:', diagnostic])
     assert.ok(!JSON.stringify(answer).includes(config.apiKey))
+    const start = info.mock.callCount()
+    await (await handler({ env: settings, fetcher })(request({ question: 'Python benchmark' }))).text()
+    const logs = info.mock.calls.slice(start).map(call => call.arguments)
+    assert.equal(logs.length, 2)
+    assert.deepEqual(logs[0], ['[assistant] Written answer requested:', config.model])
+    assert.equal(logs[1].length, 1)
+    assert.match(logs[1][0], /^\[assistant\] Written answer reply: stop=(?:end_turn|stop_sequence|none) input=none output=none outcome=refused rejection=(?:none|no-text|unexpected-stop|no-citations|answer-too-long) repairs=none$/)
+    assert.deepEqual(warnings.mock.calls.at(-1).arguments, ['[assistant] Written answer unavailable:', diagnostic])
+    for (const secret of [config.apiKey, 'Python benchmark', hits[0].text, reply.answer, SOURCE_POLICY])
+      assert.ok(!JSON.stringify([logs, warnings.mock.calls.at(-1).arguments]).includes(secret))
   }
 })
 
@@ -398,7 +409,11 @@ test('missing configuration and credentials retain reasons through the endpoint 
   assert.equal(fallback.citations[0].quote, hits[0].text)
 })
 
-test('configured generation emits its stage and validated answer; stream cancellation aborts fetch', async () => {
+test('configured generation emits its stage and validated answer; stream cancellation aborts fetch', async t => {
+  const cancellationLogged = Promise.withResolvers()
+  t.mock.method(console, 'info', message => {
+    if (message.includes('outcome=refused')) cancellationLogged.resolve()
+  })
   const env = {
     ASSISTANT_GENERATION_ENABLED: 'true',
     ASSISTANT_MODEL: config.model,
@@ -428,6 +443,7 @@ test('configured generation emits its stage and validated answer; stream cancell
   })(request({ question: 'Python' }))
   await fetching.promise
   await stream.body.cancel()
+  await cancellationLogged.promise
   assert.equal(aborted, true)
 })
 
@@ -462,7 +478,14 @@ for (const [scenario, expectedMode] of [
       assert.ok(!Object.hasOwn(publicAnswer, 'model'))
       assert.deepEqual(publicAnswer.citations, sourcesAnswer(hits).citations)
     } else assert.equal(publicAnswer.model, 'an AI model')
-    assert.deepEqual(info.mock.calls.map(call => call.arguments), [['[assistant] Written answer requested:', model]])
+    const outcome = expectedMode === 'sources' ? 'refused' : expectedMode
+    const stop = error ? 'none' : 'end_turn'
+    const rejection = outcome === 'refused' && !error ? 'names-model' : 'none'
+    const repairs = scenario === 'declined' ? 'abstention-content-ignored' : 'none'
+    assert.deepEqual(info.mock.calls.map(call => call.arguments), [
+      ['[assistant] Written answer requested:', model],
+      [`[assistant] Written answer reply: stop=${stop} input=none output=none outcome=${outcome} rejection=${rejection} repairs=${repairs}`],
+    ])
     assert.ok(!JSON.stringify(warnings.mock.calls.map(call => call.arguments)).includes(settings.ANTHROPIC_API_KEY))
   })
 }

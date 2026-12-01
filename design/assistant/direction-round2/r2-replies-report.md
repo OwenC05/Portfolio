@@ -65,3 +65,17 @@ The server sends an extra sibling of `answer` only for the literal header `x-ass
 At a frozen clock, the handler’s response headers matched and removing the one serialized debug key reproduced the entire ordinary NDJSON byte for byte. A production fixture with the local switch on and the debug header set reproduced the ordinary bytes directly. Missing or different headers, other Vercel environments and nonliteral local settings also passed. These were injected transports on this machine.
 
 A test passed against the existing page parser and run owner before the endpoint change. An answer event with extra diagnostics parsed successfully. Every component-facing snapshot omitted the field and private marker, and the page request omitted the debug header. `events.ts` required no edit. The reply, backend and written-evaluation test files passed 90 of 90, exit 0. The existing private metrics equality in `backend.test.cjs` now pins the additional outcome, repairs and raw text beside the original usage, stop and validation checks.
+
+## 6. Server logging
+
+One reply line follows each attempted model call. Its values come from the SDK stop allow-list, checked nonnegative integer counts, validation codes and the repair list. A missing count is printed as `none`. The request still logs the configured model and the existing failure warning still logs its fixed kind. The following lines were captured from the focused test run:
+
+```text
+[assistant] Written answer reply: stop=end_turn input=812 output=233 outcome=generated rejection=none repairs=quote-typography-folded
+[assistant] Written answer reply: stop=end_turn input=812 output=233 outcome=abstained rejection=none repairs=abstention-content-ignored
+[assistant] Written answer reply: stop=end_turn input=812 output=233 outcome=refused rejection=not-json repairs=none
+```
+
+The existing safe-log test now sends its failure fixtures through the handler and checks the complete line against allowed values. It also excludes the question, passage, model answer, credential and policy text. The public-identity tests now require both the original request log and the exact reply line. A first focused run exposed a cancellation log arriving during the following test (63 of 64 passed). The existing cancellation assertion now waits for the pending request’s refusal log before checking its abort. The two focused files then passed 64 of 64, exit 0.
+
+Eight further in-memory substitutions each triggered their named assertion: bypassing either final quote-length check, permitting a missing span, permitting a fifth distinct passage, reinstating the blanket name ban, requiring content on an abstention, retaining repeated passages and accepting a quote after all folded searches failed. These exercised the final repair implementation with the same child-process procedure as section 2.

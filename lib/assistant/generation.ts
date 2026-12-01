@@ -292,7 +292,7 @@ export async function generate(
     const privateEcho = text !== null && [config.apiKey, SOURCE_POLICY, JSON.stringify(SOURCE_POLICY).slice(1, -1)]
       .some(secret => text.includes(secret))
     metrics = {
-      stopReason: stop == null ? null : Object.hasOwn(knownStops, stop) ? stop : 'unexpected-stop',
+      stopReason: stop == null ? null : typeof stop === 'string' && Object.hasOwn(knownStops, stop) ? stop : 'unexpected-stop',
       usage, outcome: result.outcome, validated: result.outcome !== 'refused',
       rejection: result.outcome === 'refused' ? result.rejection : null,
       repairs: result.outcome === 'refused' ? [] : result.repairs,

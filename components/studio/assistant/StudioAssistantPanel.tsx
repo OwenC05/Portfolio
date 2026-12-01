@@ -144,9 +144,9 @@ export function statusLines(run: RunState, generationEnabled = false): { main: s
         run.totalMs === undefined
           ? 'Response received'
           : `Finished in ${fmtMs(run.totalMs)}`
-      const label = run.answer && MODE_LABEL[run.answer.mode]
-      const mode = label ? ` · ${label}` : ''
       const declined = generationEnabled && count > 0 && run.answer?.mode === 'abstained'
+      const label = declined ? 'no answer' : run.answer && MODE_LABEL[run.answer.mode]
+      const mode = label ? ` · ${label}` : ''
       return {
         main: declined
           ? WRITTEN_COPY.declined

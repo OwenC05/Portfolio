@@ -86,3 +86,7 @@ The note now reads “Check each claim against the numbered passages.” Both fo
 ### 5.4. Phone reading position
 
 On arrival the scrolling area aligns the first answer paragraph 10 CSS px below its top. Short answers reserve enough space below to reach that position. The phone browser assertion now measures the inset to within one CSS pixel. The desktop retains the first-line and intermediate-scroll checks. Setting `scrollTop` uses the area's existing instant scroll behavior, with no focus or live-region change.
+
+### 5.5. Declined answers
+
+A declined written answer retains its heading and now ends the timing line with “no answer”. The CPU assertion requires the complete updated status and the browser checks its heading and ending. Source search retains its original “not supported” label.

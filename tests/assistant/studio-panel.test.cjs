@@ -1556,7 +1556,7 @@ test('a model abstention with hits keeps every passage and offers contact', () =
   m.ev({ type: 'answer', answer: { mode: 'abstained', text: 'Unused model words', citations: [] } })
   m.ev({ type: 'done', durationMs: 9 })
   m.render()
-  assert.equal(status(m), 'No answer in these sources Finished in 9 ms · not supported.')
+  assert.equal(status(m), 'No answer in these sources Finished in 9 ms · no answer.')
   assert.equal(m.text(m.find((n) => n.props.className === 'note')[0]), 'These passages do not establish an answer, so the assistant will not guess.')
   assert.equal(m.find((n) => n.props.className === 'contact').length, 1)
   assert.equal(items(m).length, 4)

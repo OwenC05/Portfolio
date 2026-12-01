@@ -299,7 +299,7 @@ async function checkPage(browser, width, height, enabled, pace, offReason) {
           if (mode === 'abstain') {
             assert.equal(answer.mode, 'abstained')
             assert.ok(hits.length > 0)
-            assert.match(ui.status, /^No answer in these sources /)
+            assert.match(ui.status, /^No answer in these sources Finished in .+ · no answer\.$/)
             assert.deepEqual(ui.notes, ['These passages do not establish an answer, so the assistant will not guess.'])
           } else if (mode === 'empty') {
             assert.equal(answer.fallbackReason, 'no-sources')

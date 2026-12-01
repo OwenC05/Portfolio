@@ -51,12 +51,47 @@ test('when three original-width headings cannot fit, the badges share one clear,
     ink: [{ x: 16, y: 51.39, w: 114, h: 19 }], padding: cardPadding, scale: 1, z: 2 }))
   const seats = arrangeDimmed(view, panel, open, cards)
   const head = L.desktopHead(view)
+  const body = L.desktopBody(view)
   for (const [i, { box, place }] of seats.entries()) {
     assert.equal(place, 'badge')
     assert.equal(box.w, cards[i].badge.w)
-    assert.equal(box.y, head.y + head.h + 16)
+    assert.equal(box.y, body.glowBottom)
+    assert.ok(box.y >= head.y + head.h + 16 && !L.overlaps(box, body))
     assert.ok(!L.overlaps(box, open) && !L.overlaps(box, panel))
     if (i) assert.ok(Math.abs(box.x - seats[i-1].box.x - seats[i-1].box.w - 8) < 1e-8)
+  }
+})
+
+test('a full card can leave the torso without shortening its face', () => {
+  const view = { w: 1024, h: 768 }, body = L.desktopBody(view)
+  const full = { w: 216, h: 214 }, box = { x: 478, y: 370, ...full }
+  const card = { box, full, heading: { w: 216, h: 131 }, badge: { w: 48, h: 32 },
+    ink: [], padding: cardPadding, scale: 1, z: 2 }
+  const panel = { x: 61, y: 100, w: 320, h: 640 }, open = { x: 715, y: 66, w: 280, h: 535 }
+  const [seat] = arrangeDimmed(view, panel, open, [card])
+  assert.ok(L.overlaps(box, body))
+  assert.equal(seat.place, 'full')
+  assert.ok(!L.overlaps(seat.box, body) && !L.overlaps(seat.box, open) && !L.overlaps(seat.box, panel))
+  assert.ok(seat.box.y + full.h <= view.h - 16)
+})
+
+test('a full face keeps its form when the only full-size space crosses the torso', () => {
+  const view = { w: 960, h: 540 }, head = L.desktopHead(view), body = L.desktopBody(view)
+  const full = { w: 915, h: 240 }
+  const card = { box: { x: 20, y: head.y + head.h + 16, ...full }, full,
+    heading: { w: 216, h: 131 }, badge: { w: 48, h: 32 }, ink: [], padding: cardPadding, scale: 1, z: 2 }
+  const [seat] = arrangeDimmed(view, { x: 20, y: 20, w: 320, h: 120 }, { x: 660, y: 20, w: 280, h: 120 }, [card])
+  assert.equal(seat.place, 'current')
+  assert.deepEqual(seat.box, card.box)
+  assert.ok(L.overlaps(seat.box, body))
+})
+
+test('neutral slots project from the desktop framing and the settled rig dimensions', () => {
+  // Independently projected mesh centres with idle movement off.
+  for (const [w, h, visorY, trayY] of [[1440, 900, 355.90, 534.33], [1280, 720, 284.72, 427.78],
+    [1024, 768, 303.72, 455.53], [960, 540, 213.54, 320.83], [900, 650, 257.05, 385.61]]) {
+    const {head, tray} = L.desktopRestRobot({w, h})
+    assert.ok(Math.abs(head.y - visorY) < 0.03 && Math.abs(tray.y - trayY) < 0.03)
   }
 })
 

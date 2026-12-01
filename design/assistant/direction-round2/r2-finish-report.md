@@ -600,3 +600,27 @@ For stiffness 150 and damping 17, the stage’s semi-implicit Euler spring peaks
 | 900 × 650 | 04 | 432.20 px | 58.70 px | 0.05 px | full → heading → badge → heading → badge |
 
 At both 960 × 540 and 1024 × 600, all three dimmed cards moved twice under reduced motion on every opening. The new checks count transitions between painted full, heading and badge forms. A full card that changes between its own place and another full-size place retains its form. No existing assertion was replaced or removed.
+
+## 9. A neutral orbit slot for each passage
+
+The first one-decision implementation passed all 11 focused motion cases. Five ordinary-motion geometry cases still failed. The tail of the spring could travel just past a seat into a neighbouring card or briefly disturb the 8 px badge spacing. A card now stops on each axis at the first crossing of its resting edge. Until contact it uses the existing 150/17 spring, with the existing 1/120 s substeps and 50 ms frame cap. The closing movement uses the original spring back to the live orbit.
+
+That first implementation also put dimmed 04 at (451, 303) with 02 open at 1280 × 720. The reviewed image put it near (449, 340). The coordinator clarified that every window must use the orbit slot at the robot’s neutral point. The same side, order and form should stay within about 20 px of a reviewed frame. Any larger difference goes back for visual judgment with its actual position and a full frame. He also confirmed that the hold stills should show the moving robot and threads, with identical card positions.
+
+The stage now solves the open passage and its sibling slots from the desktop camera’s authored focus, eye and lens. On the rendered robot with idle motion off, the sources pose raises the visor by 0.01235 projected scene units from the focus and puts the tray 0.53822 units below the visor. Their centres lie within one pixel of the vertical focus axis at the five measured sizes. A regression test independently checks the resulting heights against those mesh projections to 0.03 px. The current window’s lens scale converts these dimensions to CSS pixels. The placement has no viewport-specific positions, fixture text or source IDs.
+
+Opening, replacing the answer or resizing measures the final panel and the open passage after its width and text wrapping take effect. Each dimmed card keeps its clear neutral slot or chooses a full face, heading or numbered row. Within a form the solver prefers space clear of the body, then distance to the neutral slot. Both faces’ numbers and title lines are protected when focus changes their stacking order. When no body-clear full-size space exists a card can still cover the torso at full size. The ordered badge row first tries the space below the base light. The stage caches the decision and uses the live robot to draw the threads. Its handoff from the painted corner preserves the position through a change in card size. A change of form cross-fades the old and new glass for 180 ms. Only the incoming button is interactive or present in the accessibility tree. Reduced motion puts it directly in its seat.
+
+### Robot measurements
+
+The browser projected the vertices of the torso, cap, collar and both mittens and the four vertices of the base-light quad over four seconds per opening. The table gives the union across the four starting-build openings and both motion settings. All numbers are viewport CSS pixels. The placement envelope rounds outward around the shared camera focus, using viewport height as the lens scale. The body spans −0.086 to +0.092 heights horizontally and +0.049 to +0.165 vertically. The bottom of the light is at +0.210 heights.
+
+| Viewport | Torso and arms, left / top / right / bottom | Lowest light edge |
+| --- | --- | ---: |
+| 1440 × 900 | 817.28 / 406.29 / 973.74 / 505.20 | 545.89 |
+| 1280 × 720 | 732.94 / 325.11 / 858.68 / 404.42 | 437.05 |
+| 1024 × 768 | 570.77 / 346.58 / 703.48 / 430.74 | 465.36 |
+| 960 × 540 | 549.71 / 243.83 / 644.01 / 303.32 | 327.79 |
+| 900 × 650 | 503.69 / 293.35 / 616.13 / 364.59 | 393.89 |
+
+The neutral-position probe passed all 43 cases it collected. All four cards moved 0.00 px after settling in each of 14 measured openings. This included ordinary-motion passage 02 at 1366 × 768, 1536 × 864 and 1920 × 1080. The exploratory process later exited 1 when its reduced-motion 1366 × 768 visit timed out opening Ask, before a passage was opened there. The final scoped layout and stage tests passed 49/49. The one replaced assertion had pinned the badge row to the chest, 16 px below the head. Its replacement requires the measured base-light floor, the head gap and torso clearance. The original spacing, order, form and panel checks remain.

@@ -8,7 +8,14 @@ async function watchOpening(face) {
   const positions = () => cards.map(el => {
     const {x, y} = el.getBoundingClientRect()
     const place = el.dataset.dimmedPlace || 'current'
-    return {x, y, place, form: place === 'current' ? 'full' : place}
+    const old = el.previousElementSibling
+    let blend = null
+    if (old?.inert && old.getAttribute('aria-hidden') === 'true') {
+      const duration = (node, id) => node.getAnimations().find(a => a.id === id)?.effect.getTiming().duration
+      blend = { out: duration(old, 'passage-form-out'), in: duration(el, 'passage-form-in'),
+        mixed: [el, old].every(node => { const opacity = +getComputedStyle(node).opacity; return opacity > 0 && opacity < 1 }) }
+    }
+    return {x, y, place, form: place === 'current' ? 'full' : place, blend}
   })
   const frame = () => new Promise(done => requestAnimationFrame(done))
   // Exercise an opening from the returned orbit, including its actual incoming velocity.
@@ -27,6 +34,7 @@ async function watchOpening(face) {
   ticket = requestAnimationFrame(sample)
   face.addEventListener('click', () => {
     clickTime = performance.now()
+    window.__openingClick = clickTime
     frames.push(previous, {time: last.time, cards: positions()})
   }, {capture: true, once: true})
   window.__finishOpening = () => {
@@ -59,8 +67,11 @@ function openingMotion({clickTime, frames}, settled, open, reduced) {
       if (before.time >= settled) after = Math.max(after, move)
       excess = Math.max(excess, move - bound)
     }
-    return {rank: i + 1, end, forms, largest, excess, after, moves,
-      passed: (reduced || excess === 0) && (i === open || (forms.length <= 2 && after <= 0.5 && (!reduced || moves <= 1)))}
+    const blends = frames.flatMap(f => f.cards[i].blend ? [f.cards[i].blend] : [])
+    const fadeOK = reduced ? !blends.length : forms.length === 1 ||
+      blends.some(b => b.mixed && b.out >= 150 && b.out <= 200 && b.in === b.out)
+    return {rank: i + 1, end, forms, largest, excess, after, moves, fadeOK,
+      passed: fadeOK && (reduced || excess === 0) && (i === open || (forms.length <= 2 && after <= 0.5 && (!reduced || moves <= 1)))}
   })
   return {samples: frames.length - 1, holdMs: frames.at(-1).time - settled, cards}
 }
@@ -209,7 +220,7 @@ async function measureOpenCard() {
     reduced: matchMedia('(prefers-reduced-motion: reduce)').matches}
 }
 
-export async function checkWrittenLayout({ layout, width, height, read, click, send, until }) {
+export async function checkWrittenLayout({ layout, width, height, read, click, send, until, onFilmFrame }) {
   const length = layout.mode === 'layout-long' ? 527 : 303
   const ranks = length === 527 ? ['01', '03', '04'] : ['01']
   const record = (name, passed, detail) => {
@@ -262,15 +273,51 @@ export async function checkWrittenLayout({ layout, width, height, read, click, s
   if (length !== 527 || width === 390) return
   const names = await read("[...document.querySelectorAll('[data-holo-card] button')].map(b => b.getAttribute('aria-label'))")
   const faceAt = index => `document.querySelectorAll('[data-holo-card] button[data-hit-key]')[${index}]`
+  const review = layout.motion === 'no-preference' && process.env.STUDIO_SETTLED_STILLS_DIR
+  async function saveReview(dest, name, bytes) {
+    assert.ok(bytes.length < 300_000, 'review still size')
+    await mkdir(dest, { recursive: true })
+    await writeFile(join(dest, name + '.webp'), bytes)
+  }
+  async function holdStill(settled, delay, label) {
+    await read(`new Promise(done => setTimeout(done, ${settled + delay} - performance.now()))`)
+    const boxes = await read("[...document.querySelectorAll('[data-holo-card]')].map(el=>el.getBoundingClientRect().toJSON())")
+    const shot = await send('Page.captureScreenshot', {format: 'webp', quality: 78, fromSurface: true})
+    await saveReview(review, 'r2-finish3-hold-1024x768-' + label, Buffer.from(shot.data, 'base64'))
+    return boxes
+  }
+  // Use compositor timestamps to select the frame the visitor could actually see
+  // at each offset, including the frame already on screen at the moment of the click.
+  async function startGlide() {
+    const film = []
+    onFilmFrame(({metadata, data}) => { film.push({time: metadata.timestamp * 1000, data}) })
+    await send('Page.startScreencast', {format: 'jpeg', quality: 94, everyNthFrame: 1})
+    await until(() => film.length, 'first compositor frame before the click')
+    return async clickTime => {
+      await send('Page.stopScreencast')
+      onFilmFrame(undefined)
+      const sharp = (await import('sharp')).default
+      const offsets = []
+      for (const delay of [0, 120, 250, 500]) {
+        const frame = film.findLast(f => f.time <= clickTime + delay)
+        assert.ok(frame, 'compositor frame at ' + delay)
+        const bytes = await sharp(Buffer.from(frame.data, 'base64')).webp({quality: 78}).toBuffer()
+        await saveReview(review, 'r2-finish3-glide-1440x900-' + delay, bytes)
+        offsets.push({delay, frameMs: Math.round(frame.time - clickTime)})
+      }
+      assert.ok(new Set(offsets.map(o => o.frameMs)).size === 4, 'four distinct presented samples')
+      console.log('GLIDE ' + JSON.stringify(offsets))
+    }
+  }
   async function dimmedStill(index) {
-    const dest = process.env.STUDIO_DIMMED_STILLS_DIR
+    const dest = review || process.env.STUDIO_DIMMED_STILLS_DIR
     const cards = { '1440x900': [1, 2, 3], '1280x720': [1, 3], '1024x768': [1], '900x650': [1], '960x540': [1] }
     if (!dest || layout.motion !== 'no-preference' || !cards[`${width}x${height}`]?.includes(index)) return
     const shot = await send('Page.captureScreenshot', { format: 'webp', quality: 78, fromSurface: true })
     const bytes = Buffer.from(shot.data, 'base64')
     assert.ok(bytes.length < 300_000, 'dimmed card still size')
     await mkdir(dest, { recursive: true })
-    await writeFile(join(dest, `r2-finish-dimmed-0${index + 1}-${width}x${height}.webp`), bytes)
+    await writeFile(join(dest, `${review ? 'r2-finish3' : 'r2-finish'}-dimmed-0${index + 1}-${width}x${height}.webp`), bytes)
   }
   async function still(when) {
     const dest = process.env.STUDIO_PASSAGE_STILLS_DIR
@@ -285,11 +332,19 @@ export async function checkWrittenLayout({ layout, width, height, read, click, s
     const face = faceAt(index)
     await read(face + '.focus({preventScroll:true})')
     await read('(' + watchOpening + ')(' + face + ')')
+    const finishGlide = review && width === 1440 && index === 1 ? await startGlide() : null
     await key('Enter', 13)
     await until(() => read(face + ".getAttribute('aria-expanded') === 'true'"), 'opened card ' + (index + 1))
     const settled = await read('(' + waitForOpenCard + ')()')
+    if (finishGlide) await finishGlide(await read('performance.timeOrigin + window.__openingClick'))
+    const holds = review && width === 1024 && height === 768 && index === 1
+      ? Promise.all([holdStill(settled, 1000, 'a'), holdStill(settled, 3000, 'b')]) : null
     if (index === 1) await still('start')
     const trace = await read('(' + measureOpenCard + ')()')
+    if (holds) {
+      const [first, second] = await holds
+      assert.deepEqual(first, second, 'all four full-frame card rectangles are identical at one and three seconds')
+    }
     const frames = await read('new Promise(done => requestAnimationFrame(() => done(window.__finishOpening())))')
     const motion = openingMotion(frames, settled, index, trace.reduced)
     record('motion ' + (index + 1), motion.cards.every(card => card.passed), motion)
@@ -316,6 +371,20 @@ export async function checkWrittenLayout({ layout, width, height, read, click, s
       (fixed || (trace.otherCards.length === 3 && trace.otherCards.every(other => other.clear &&
         other.name === names[Number(other.rank) - 1] && other.name.startsWith('Source ' + other.rank + ' of ')))) &&
       trace.modes.length === 1 && trace.modes[0] === (fixed ? 'fallback' : 'orbit'), trace)
+    if (width === 1024 && height === 768 && index === 1) {
+      const resting = "[...document.querySelectorAll('[data-holo-card]')].map(el => {const r=el.getBoundingClientRect(); return [el.dataset.dimmedPlace||'current',r.x,r.y]})"
+      const before = await read(resting)
+      await read(faceAt(3) + '.focus({preventScroll:true})')
+      await read('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))')
+      assert.deepEqual(await read(resting), before, 'focus holds every seat')
+      const resize = (w, h) => send('Emulation.setDeviceMetricsOverride', {width: w, height: h, deviceScaleFactor: 1, mobile: false})
+      await resize(960, 540)
+      await until(() => read("document.querySelectorAll('[data-holo-card][data-dimmed-place=badge]').length === 3"), 'resize chooses a badge row')
+      await resize(width, height)
+      await until(async () => JSON.stringify(await read(resting)) === JSON.stringify(before), 'resize restores the neutral composition')
+      await read(face + '.focus({preventScroll:true})')
+      record('focus and resize', true, {rest: before})
+    }
     await key('Escape', 27)
     await until(() => read(face + ".getAttribute('aria-expanded') === 'false'"), 'closed passage')
   }

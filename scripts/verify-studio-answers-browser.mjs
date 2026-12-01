@@ -164,9 +164,14 @@ async function checkPage(browser, width, height, enabled, pace, offReason, layou
     const { targetId } = await browser.send('Target.createTarget', { url: 'about:blank', browserContextId })
     const { sessionId } = await browser.send('Target.attachToTarget', { targetId, flatten: true })
     const send = (m, p) => browser.send(m, p, sessionId)
+    let receiveFrame
     const errors = [], responses = [], finished = new Set()
     browser.listen(({ method, params, sessionId: sid }) => {
       if (sid !== sessionId) return
+      if (method === 'Page.screencastFrame') {
+        receiveFrame?.(params)
+        void send('Page.screencastFrameAck', {sessionId: params.sessionId})
+      }
       if (method === 'Runtime.exceptionThrown') errors.push(params.exceptionDetails.exception?.description || params.exceptionDetails.text)
       if (method === 'Runtime.consoleAPICalled' && params.type === 'error') errors.push(params.args.map((a) => a.value || a.description).join(' '))
       if (method === 'Log.entryAdded' && params.entry.level === 'error') errors.push(params.entry.text)
@@ -253,7 +258,8 @@ async function checkPage(browser, width, height, enabled, pace, offReason, layou
       : 'This searches Owen’s published portfolio sources and shows the matching passages beside the robot. It does not write an answer.')
     if (layout) {
       await pace()
-      await checkWrittenLayout({ layout, width, height, read, click, send, until })
+      await checkWrittenLayout({ layout, width, height, read, click, send, until,
+        onFilmFrame: handler => { receiveFrame = handler } })
       assert.deepEqual(errors, [])
       return
     }
@@ -532,6 +538,17 @@ if (option === '--layout') {
   for (const [mode, motion] of [['layout-long', 'no-preference'], ['layout-long', 'reduce'], ['layout-short', 'reduce']])
     await verify(true, false, {}, 'disabled', { mode, motion, samples })
   for (const sample of samples) assert.ok(sample.passed, JSON.stringify(sample))
+  const movement = samples.filter(s => s.name.startsWith('motion '))
+  for (const ordinary of movement.filter(s => s.motion === 'no-preference')) {
+    const reduced = movement.find(s => s.motion === 'reduce' && s.width === ordinary.width &&
+      s.height === ordinary.height && s.name === ordinary.name)
+    for (const [i, card] of ordinary.detail.cards.entries()) {
+      const a = card.end, b = reduced.detail.cards[i].end
+      assert.ok(a.form === b.form && Math.hypot(a.x - b.x, a.y - b.y) <= 0.1,
+        `neutral seat at ${ordinary.width}x${ordinary.height} ${ordinary.name}, rank ${card.rank}: ${JSON.stringify({a,b})}`)
+    }
+  }
+  console.log('Matched neutral positions and forms in both motion settings for ' + movement.length / 2 + ' openings')
   console.log(samples.length + ' written layout checks passed')
 } else if (option === '--config') {
   await verify(false, true, { ASSISTANT_GENERATION_ENABLED: 'true', ANTHROPIC_API_KEY: '' }, 'missing-credential')

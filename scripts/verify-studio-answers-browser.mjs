@@ -280,7 +280,7 @@ async function checkPage(browser, width, height, enabled, pace, offReason) {
             'answer arrival preserves question-field focus')
           assert.equal(answer.citations.length, 2)
           assert.deepEqual(ui.text, answer.text.split('\n\n'))
-          assert.equal(ui.from, 'From')
+          assert.equal(ui.from, `From ${answer.citations.length} of ${hits.length} passages`)
           assert.equal(ui.contact, false)
           assert.deepEqual(ui.notes, ['Written by an AI model from the numbered passages. Check each claim against them.'])
           assert.equal(ui.status, `Written answer from ${answer.citations.length} of ${hits.length} passages.`)
@@ -328,7 +328,7 @@ async function checkPage(browser, width, height, enabled, pace, offReason) {
 }
 
 async function checkCitations({ state, read, send, click, hits, answer, width }) {
-  const indices = answer.citations.map((cite) => hits.findIndex((h) => h.chunkId === cite.chunkId))
+  const indices = answer.citations.map((cite) => hits.findIndex((h) => h.chunkId === cite.chunkId)).sort((a, b) => a - b)
   const settled = await until(async () => {
     const s = await state()
     const painted = s.chips.every((chip, n) => {
@@ -341,7 +341,7 @@ async function checkCitations({ state, read, send, click, hits, answer, width })
   assert.deepEqual(settled.chips.map((c) => c.number), indices.map((i) => String(i + 1).padStart(2, '0')))
   assert.deepEqual(settled.cards.map((c) => c.cited), hits.map((_, i) => String(indices.includes(i))))
   for (const [n, i] of indices.entries()) {
-    const c = settled.chips[n], card = settled.cards[i], cite = answer.citations[n]
+    const c = settled.chips[n], card = settled.cards[i], cite = answer.citations.find(item => item.chunkId === hits[i].chunkId)
     const cardLabel = card.name.replace(/^Source \d+ of \d+: /, '').replace(/, quoted in the answer$/, '')
     assert.ok(card.name.endsWith(', quoted in the answer'))
     assert.equal(c.name, 'Source ' + (i + 1) + ': ' + cardLabel)

@@ -74,3 +74,7 @@ The `/work` check inserted a normal HTML link to the shared fragment and clicked
 ### 5.1. The answer leads
 
 The visible retrieval heading and timing line give way to the answer. The existing status stays in the accessibility tree with the exact cited and retrieved counts. The panel and browser assertions now require that sentence and the clipped status position within the element order. The browser also checks the requested 16/25 px desktop and 15/23.25 px phone type. The switch-off status and its existing snapshot assertions keep their original form.
+
+### 5.2. Source numbers
+
+The From row gives the cited and retrieved counts and lists chips by the original card number. In the CPU fixture the reply still cites 03 before 01. The assertions now require 01, 03 on screen and verify the quote against the clicked passage ID. The browser checks count, order, focus, controls and exact highlighted text against the response.

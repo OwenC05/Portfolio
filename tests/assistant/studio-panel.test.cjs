@@ -1481,7 +1481,7 @@ test('off rejects a generated stream and leaves the existing error structure', (
   assert.doesNotMatch(m.allText(), /Never show this|Written by an AI/)
 })
 
-test('written answers preserve plain paragraphs, citation order, exact highlights and focus', () => {
+test('written answers preserve plain paragraphs, order chips by passage rank and keep exact highlights and focus', () => {
   const m = mount({ generationEnabled: true })
   const hits = m.hits(4).map((hit) => ({ ...hit, text: 'Before ' + hit.text + ' after.' }))
   retrieved(m, hits)
@@ -1504,13 +1504,13 @@ test('written answers preserve plain paragraphs, citation order, exact highlight
   assert.ok(m.text(live[1]).includes(paragraphs.join('')))
   assert.deepEqual(m.find((n) => n.type === 'p' && paragraphs.includes(m.text(n))).map(m.text), paragraphs)
   assert.equal(m.find((n) => n.props.dangerouslySetInnerHTML).length, 0)
-  assert.equal(m.text(m.find((n) => n.props.className === 'label')[0]), 'From')
+  assert.equal(m.text(m.find((n) => n.props.className === 'label')[0]), 'From 2 of 4 passages')
   assert.deepEqual(m.find((n) => n.props.className === 'note').map(m.text), ['Written by an AI model from the numbered passages. Check each claim against them.'])
   assert.equal(m.find((n) => n.props.className === 'contact').length, 0)
   assert.deepEqual(items(m).map((n) => n.props['data-cited']), [true, false, true, false])
   const chips = () => m.find((n) => n.type === 'button' && n.props.className === 'cite')
-  assert.deepEqual(chips().map(m.text), ['03', '01'])
-  for (const [position, i] of [2, 0].entries()) {
+  assert.deepEqual(chips().map(m.text), ['01', '03'])
+  for (const [position, i] of [0, 2].entries()) {
     const label = `Title ${i + 1}, Heading ${i + 1}`
     assert.equal(cards(m)[i].props['aria-label'], `Source ${i + 1} of 4: ${label}, quoted in the answer`)
     assert.equal(chips()[position].props['aria-label'], `Source ${i + 1}: ${label}`)
@@ -1522,7 +1522,7 @@ test('written answers preserve plain paragraphs, citation order, exact highlight
     assert.equal(chips()[position].props['aria-expanded'], true)
     assert.equal(cards(m)[i].props['aria-expanded'], true)
     assert.equal(passage(m)[0].props.id, chips()[position].props['aria-controls'])
-    assert.equal(m.text(m.find((n) => n.type === 'mark')[0]), citations[position].quote)
+    assert.equal(m.text(m.find((n) => n.type === 'mark')[0]), citations.find(c => c.chunkId === hits[i].chunkId).quote)
     assert.equal(m.text(m.find((n) => n.props.className === 'passageText')[0]), hits[i].text)
     chips()[position].props.onClick()
     m.render()

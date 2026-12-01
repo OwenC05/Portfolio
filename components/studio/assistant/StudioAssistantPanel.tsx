@@ -254,7 +254,7 @@ export default function StudioAssistantPanel({
   const citations = written?.citations.flatMap((citation) => {
     const view = run.hits.find(({ hit }) => hit.chunkId === citation.chunkId && hit.sourceId === citation.sourceId)
     return view ? [{ view, quote: citation.quote }] : []
-  })
+  }).sort((a, b) => a.view.rank - b.view.rank)
   const answerRef = useRef<HTMLDivElement>(null)
   const selected = run.selectedKey
   const busy = BUSY.indexOf(run.phase) !== -1
@@ -586,7 +586,7 @@ export default function StudioAssistantPanel({
                     ))}
                   </div>
                   <div className={styles.citeRow}>
-                    <span className={styles.label}>{WRITTEN_COPY.from}</span>
+                    <span className={styles.label}>{WRITTEN_COPY.from} {citations?.length} of {run.hits.length} passages</span>
                     {citations?.map(({ view }) => (
                       <button
                         key={view.key}

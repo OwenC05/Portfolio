@@ -38,3 +38,18 @@ The failing test was “written-answer typography, plate, quote and motion use t
 | names-model | “Claude helped Owen.” with no supporting passage | Skip the answer-word guard. |
 
 The tests also cover Claude and Anthropic separately, both names in one answer, an uncited supporting passage, inflected words, no text block, empty text, provider refusal, output cap and another stop reason. In `backend.test.cjs`, former null/direct-answer assertions now inspect the refusal or acceptance and its answer. Existing invalid inputs and public fallback checks are retained. The token-count assertion now expects the additional private rejection code. This commit still uses the old handling of abstention content and repeated quotes until task 3.
+
+## 3. Form repairs
+
+The new reply suite exercises these model inputs directly and through the real handler with an injected SDK transport. The handler emits retrieval-start, retrieval, generation, answer and done once each. Its public answer uses “an AI model”. Every accepted test case checks that each quote is an exact substring of the cited passage, is at least 12 characters long and has a unique passage ID.
+
+| Model reply | Accepted public result | Repair recorded |
+| --- | --- | --- |
+| Abstention with an empty answer and empty citations | The site’s contact message and zero citations | None |
+| Abstention with a private explanation or citations | The same contact message and zero citations | `abstention-content-ignored` |
+| Two different exact quotes from one passage | The factual answer and the first quote, in its original position | `repeated-passage-dropped` |
+| Straight apostrophe in `Owen's typing project` | The passage’s own `Owen’s typing project` | `quote-typography-folded` |
+
+The folding examples exercise both quotation styles, all seven named dashes and minus, ellipses in either direction, Unicode spaces, whitespace runs, trimming and one outer pair of quote marks. Boundary offsets map matches back to original characters. A match ending partway through an expanded ellipsis, a changed word, a case change, additional punctuation and two outer pairs all fail. The size checks also apply to the restored span. A good repeat followed by an invented quote from that passage still refuses the whole reply.
+
+The two targeted files passed 60 of 60, exit 0. In `backend.test.cjs`, the old repeated-ID refusal now requires the generated answer to contain exactly the single-reply citation. The other rejection cases are retained.

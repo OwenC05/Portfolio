@@ -109,11 +109,13 @@ test('citation validation rejects unknown IDs, invented quotes, empty references
         },
       ],
     },
-    { ...reply, citations: [reply.citations[0], reply.citations[0]] },
     { ...reply, answer: '<script>alert(1)</script>' },
   ]) {
     assert.equal(validateReply(JSON.stringify(bad), hits, config.model).outcome, 'refused')
   }
+  const twice = validateReply(JSON.stringify({ ...reply, citations: [reply.citations[0], reply.citations[0]] }), hits, config.model)
+  assert.equal(twice.outcome, 'generated')
+  assert.deepEqual(twice.answer.citations, validateReply(JSON.stringify(reply), hits, config.model).answer.citations)
   assert.equal(validateReply('not JSON', hits, config.model).rejection, 'not-json')
   const abstained = validateReply(
     JSON.stringify({

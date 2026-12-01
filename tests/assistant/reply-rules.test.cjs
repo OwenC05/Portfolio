@@ -108,3 +108,109 @@ test('non-end stops and missing text have distinct codes and the same public fal
     assert.equal(metrics.validated, false)
   }
 })
+
+test('canonical and annotated abstentions both return only the site message', () => {
+  const canonical = accepted(raw({ abstain: true, answer: '', citations: [] }), [first], 'abstained')
+  assert.deepEqual(canonical.repairs, [])
+  assert.deepEqual(canonical.answer.citations, [])
+  for (const props of [
+    { answer: '', citations: [citation()] },
+    { answer: ' ', citations: [] },
+    { answer: 'https://example.test ' + 'x'.repeat(2100), citations: [citation('not-sent', 'x')] },
+  ]) {
+    const repaired = accepted(raw({ abstain: true, ...props }), [first], 'abstained')
+    assert.deepEqual(repaired.answer, canonical.answer)
+    assert.deepEqual(repaired.repairs, ['abstention-content-ignored'])
+  }
+  assert.equal(validateReply(raw({ abstain: true, answer: '', citations: [{ quote }] }), [first], model).rejection, 'wrong-shape')
+})
+
+test('each repeated passage keeps its first quote after validating every supplied quote', () => {
+  const next = citation('p1', 'Each session has its own entry.')
+  const repaired = accepted(raw({ citations: [citation(), next, citation('p2'), ...Array(9).fill(next)] }), five)
+  assert.deepEqual(repaired.answer.citations.map(({ chunkId, quote }) => ({ chunkId, quote })), [citation(), citation('p2')])
+  assert.deepEqual(repaired.repairs, ['repeated-passage-dropped'])
+  assert.equal(validateReply(raw({ citations: [citation(), next, citation('p1', 'Each session has a different entry.')] }),
+    five, model).rejection, 'quote-not-in-passage')
+  accepted(raw({ citations: five.slice(0, 4).map(h => citation(h.chunkId)).concat(next) }), five)
+})
+
+test('typographic repairs recover the exact span and preserve case, words, punctuation and ellipsis boundaries', () => {
+  const dash = '\u2010\u2011\u2012\u2013\u2014\u2015\u2212'
+  const examples = [
+    ['Owen’s typing project', "Owen's typing project"],
+    ['‘Quoted’ and “quoted”', "'Quoted' and \"quoted\""],
+    ['Owen says “try”', '  "Owen says "try""  '],
+    ['Owen writes daily', '‘Owen writes daily’'],
+    ['a\u00a0long\u2009practice\n\tentry', 'a long practice entry'],
+    ['Three… more days', 'Three... more days'],
+    ['Three... more days', 'Three… more days'],
+    ...Array.from(dash, char => ['practice' + char + 'session', 'practice-session']),
+    ['😀 practice\u2014again', '😀 practice-again'],
+    ['trim this phrase', '  trim this phrase  '],
+  ]
+  for (const [source, supplied] of examples) {
+    const repaired = accepted(raw({ citations: [citation('p1', supplied)] }), [hit('p1', 'Before: ' + source + ' After.')])
+    assert.equal(repaired.answer.citations[0].quote, source)
+    assert.deepEqual(repaired.repairs, ['quote-typography-folded'])
+  }
+  const exact = '“Owen’s daily practice”'
+  const unchanged = accepted(raw({ citations: [citation('p1', exact)] }), [hit('p1', exact)])
+  assert.equal(unchanged.answer.citations[0].quote, exact)
+  assert.deepEqual(unchanged.repairs, [])
+  for (const [source, supplied] of [
+    ['Owen’s daily practice', "owen's daily practice"],
+    ['Owen’s daily practice', "Owen's weekly practice"],
+    ['Owen’s daily practice.', "Owen's daily practice!"],
+    ['practice notes…', 'practice notes..'],
+    ['…practice notes', '..practice notes'],
+    ['practice wraps', '“‘practice wraps’”'],
+  ]) assert.equal(validateReply(raw({ citations: [citation('p1', supplied)] }), [hit('p1', source)], model).rejection, 'quote-not-in-passage')
+  assert.equal(validateReply(raw({ citations: [citation('p1', '"12345678901"')] }), [hit('p1', '12345678901')], model).rejection, 'quote-too-short')
+  assert.equal(validateReply(raw({ citations: [citation('p1', 'start and finish')] }), [hit('p1', 'start' + ' '.repeat(1200) + 'and finish')], model).rejection, 'quote-too-long')
+})
+
+const { createAssistantHandler } = load(path.join(root, 'lib/assistant/handler.ts'))
+const record = { id: 'typing', slug: 'typing', title: 'Typing project', publication: 'published', tags: ['typing'],
+  sections: [{ id: 'practice', heading: 'Practice', text }] }
+const publicQuestion = 'What is the typing project?'
+const envelope = (reply, overrides = {}) => ({ stop_reason: 'end_turn', usage: { input_tokens: 812, output_tokens: 233 },
+  content: [{ type: 'text', text: reply }], ...overrides })
+
+async function exchange(makeMessage, { env = settings, headers = {}, question = publicQuestion } = {}) {
+  let calls = 0
+  const handler = createAssistantHandler({ records: [record], href: () => '/work/typing', env, fetcher: async (_url, init) => {
+    calls++
+    const { passages } = JSON.parse(JSON.parse(init.body).messages[0].content)
+    const message = makeMessage(passages)
+    return message instanceof Response ? message : Response.json(message)
+  } })
+  const response = await handler(new Request('https://portfolio.test/api/assistant', { method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: 'https://portfolio.test', ...headers },
+    body: JSON.stringify({ question }) }))
+  const wire = await response.text()
+  const events = wire.trimEnd().split('\n').map(JSON.parse)
+  return { calls, wire, events, answerEvent: events.find(e => e.type === 'answer'), response }
+}
+
+for (const [name, makeReply, mode, quotes] of [
+  ['empty abstention', () => ({ abstain: true, answer: '', citations: [] }), 'abstained', []],
+  ['cited abstention', id => ({ abstain: true, answer: 'Private decline.', citations: [citation(id)] }), 'abstained', []],
+  ['two quotes', id => ({ ...normal, citations: [citation(id), citation(id, 'Each session has its own entry.')] }), 'generated', [quote]],
+  ['straight apostrophe', id => ({ ...normal, citations: [citation(id, "Owen's typing project")] }), 'generated', ['Owen’s typing project']],
+]) {
+  test('public handler events for ' + name, async () => {
+    const { calls, events, answerEvent } = await exchange(([p]) => envelope(JSON.stringify(makeReply(p.chunkId))))
+    assert.equal(calls, 1)
+    assert.deepEqual(events.map(e => e.type), ['retrieval-start', 'retrieval', 'generation', 'answer', 'done'])
+    assert.deepEqual(Object.keys(answerEvent), ['type', 'answer'])
+    const { answer } = answerEvent
+    assert.equal(answer.mode, mode)
+    assert.equal(answer.model, 'an AI model')
+    assert.equal(answer.text, mode === 'abstained'
+      ? 'The published sources do not establish an answer to this question. Please contact Owen for more information.' : normal.answer)
+    assert.deepEqual(answer.citations.map(c => c.quote), quotes)
+    assert.equal(new Set(answer.citations.map(c => c.chunkId)).size, answer.citations.length)
+    assert.ok(answer.citations.every(c => c.quote.length >= 12 && events[1].hits.some(h => h.chunkId === c.chunkId && h.text.includes(c.quote))))
+  })
+}

@@ -37,9 +37,10 @@ export type ReplyRejection =
   | 'too-large' | 'not-json' | 'wrong-shape' | 'empty-answer' | 'answer-too-long'
   | 'markup-or-link' | 'no-citations' | 'unknown-passage' | 'quote-too-short'
   | 'quote-too-long' | 'quote-not-in-passage' | 'too-many-citations' | 'names-model'
+export type ReplyRepair = 'abstention-content-ignored' | 'repeated-passage-dropped' | 'quote-typography-folded'
 type StopRejection = 'refusal' | 'max_tokens' | 'unexpected-stop' | 'no-text'
 type ReplyValidation =
-  | { outcome: 'generated' | 'abstained'; answer: AssistantAnswer }
+  | { outcome: 'generated' | 'abstained'; answer: AssistantAnswer; repairs: ReplyRepair[] }
   | { outcome: 'refused'; rejection: ReplyRejection }
 
 interface ModelReply {
@@ -61,6 +62,44 @@ function isReply(value: unknown): value is ModelReply {
       typeof c.chunkId === 'string' && typeof c.quote === 'string')
 }
 
+const typography: Record<string, string> = {
+  '‘': "'", '’': "'", '“': '"', '”': '"', '…': '...',
+  '\u2010': '-', '\u2011': '-', '\u2012': '-', '\u2013': '-',
+  '\u2014': '-', '\u2015': '-', '\u2212': '-',
+}
+
+function foldTypography(text: string, boundaries?: number[]): string {
+  let folded = ''
+  for (const match of text.matchAll(/\s+|./gsu)) {
+    const token = match[0]
+    folded += /^\s/.test(token) ? ' ' : typography[token] ?? token
+    // Leave holes inside an expanded ellipsis. Only whole original characters can bound a quote.
+    if (boundaries) boundaries[folded.length] = match.index + token.length
+  }
+  return folded
+}
+
+function passageQuote(text: string, quote: string): string | null {
+  if (text.includes(quote)) return quote
+  let needle = foldTypography(quote).trim()
+  if ((needle.startsWith('"') && needle.endsWith('"')) || (needle.startsWith("'") && needle.endsWith("'")))
+    needle = needle.slice(1, -1).trim()
+  if (!needle) return null
+
+  const boundaries = [0]
+  const folded = foldTypography(text, boundaries)
+  let outsideLength: string | null = null
+  for (let i = folded.indexOf(needle); i >= 0; i = folded.indexOf(needle, i + 1)) {
+    const start = boundaries[i]
+    const end = boundaries[i + needle.length]
+    if (start === undefined || end === undefined) continue
+    const original = text.slice(start, end)
+    if (original.trim().length >= 12 && original.length <= 1200) return original
+    outsideLength ??= original
+  }
+  return outsideLength
+}
+
 /** Mechanical reference validation only: this does not establish semantic grounding. */
 export function validateReply(raw: string, hits: RetrievalHit[], model: string): ReplyValidation {
   if (raw.length > 12000) return { outcome: 'refused', rejection: 'too-large' }
@@ -71,43 +110,51 @@ export function validateReply(raw: string, hits: RetrievalHit[], model: string):
     return { outcome: 'refused', rejection: 'not-json' }
   }
   if (!isReply(reply)) return { outcome: 'refused', rejection: 'wrong-shape' }
-  if (!reply.answer.trim()) return { outcome: 'refused', rejection: 'empty-answer' }
-  if (reply.answer.length > 2000) return { outcome: 'refused', rejection: 'answer-too-long' }
   if (reply.abstain) {
-    if (reply.citations.length) return { outcome: 'refused', rejection: 'wrong-shape' }
-    return { outcome: 'abstained', answer: {
+    const repairs: ReplyRepair[] = reply.answer.length || reply.citations.length ? ['abstention-content-ignored'] : []
+    return { outcome: 'abstained', repairs, answer: {
       mode: 'abstained',
       text: 'The published sources do not establish an answer to this question. Please contact Owen for more information.',
       citations: [],
     } }
   }
+  if (!reply.answer.trim()) return { outcome: 'refused', rejection: 'empty-answer' }
+  if (reply.answer.length > 2000) return { outcome: 'refused', rejection: 'answer-too-long' }
   if (/<[^>]+>|https?:\/\/|\]\(/i.test(reply.answer))
     return { outcome: 'refused', rejection: 'markup-or-link' }
   if (!reply.citations.length) return { outcome: 'refused', rejection: 'no-citations' }
 
-  const matched: { hit: RetrievalHit; quote: string }[] = []
+  const matched: { hit: RetrievalHit; supplied: string; quote: string | null }[] = []
   for (const { chunkId, quote } of reply.citations) {
     const hit = hits.find(item => item.chunkId === chunkId)
     if (!hit) return { outcome: 'refused', rejection: 'unknown-passage' }
-    matched.push({ hit, quote })
+    matched.push({ hit, supplied: quote, quote: passageQuote(hit.text, quote) })
   }
-  if (matched.some(({ quote }) => quote.trim().length < 12))
+  if (matched.some(({ supplied, quote }) => supplied.trim().length < 12 || (quote !== null && quote.trim().length < 12)))
     return { outcome: 'refused', rejection: 'quote-too-short' }
-  if (matched.some(({ quote }) => quote.length > 1200))
+  if (matched.some(({ supplied, quote }) => supplied.length > 1200 || (quote !== null && quote.length > 1200)))
     return { outcome: 'refused', rejection: 'quote-too-long' }
-  if (matched.some(({ hit, quote }) => !hit.text.includes(quote)))
-    return { outcome: 'refused', rejection: 'quote-not-in-passage' }
-  const distinct = new Set(matched.map(({ hit }) => hit.chunkId))
-  if (distinct.size > 4) return { outcome: 'refused', rejection: 'too-many-citations' }
-  if (distinct.size !== matched.length) return { outcome: 'refused', rejection: 'wrong-shape' }
+
+  const repairs = new Set<ReplyRepair>()
+  const seen = new Set<string>()
+  const citations: AssistantAnswer['citations'] = []
+  for (const { hit: { sourceId, chunkId, title, href }, supplied, quote } of matched) {
+    if (quote === null) return { outcome: 'refused', rejection: 'quote-not-in-passage' }
+    if (quote !== supplied) repairs.add('quote-typography-folded')
+    if (seen.has(chunkId)) {
+      repairs.add('repeated-passage-dropped')
+      continue
+    }
+    seen.add(chunkId)
+    citations.push({ sourceId, chunkId, title, href, quote })
+  }
+  if (seen.size > 4) return { outcome: 'refused', rejection: 'too-many-citations' }
   const answerText = reply.answer
   if ([/\bclaude\b/i, /\banthropic\b/i].some(word =>
     word.test(answerText) && !matched.some(({ hit }) => word.test(hit.text))))
     return { outcome: 'refused', rejection: 'names-model' }
 
-  const citations = matched.map(({ hit: { sourceId, chunkId, title, href }, quote }) =>
-    ({ sourceId, chunkId, title, href, quote }))
-  return { outcome: 'generated', answer: { mode: 'generated', text: answerText, citations, model } }
+  return { outcome: 'generated', repairs: [...repairs], answer: { mode: 'generated', text: answerText, citations, model } }
 }
 
 interface GenerationConfig {

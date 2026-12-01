@@ -947,11 +947,14 @@ test('opened written citations leave the phone sheet and short-window controls i
 test('written-answer typography, plate, quote and motion use the specified tokens', () => {
   const token = (name) => declared(css, '.stage', '--holo-' + name)
   for (const [name, value] of Object.entries({
-    'answer-size': '0.9375rem', 'answer-leading': '1.55', 'answer-time': '180ms', uncited: '0.72',
+    'answer-size': '1rem', 'answer-leading': '1.5625', 'answer-time': '180ms', uncited: '0.72',
     'cite-target': '44px', 'cite-height': '1.5rem', 'cite-width': '1.75rem', 'cite-padding': '0 0.4rem',
     'cite-radius': '6px', 'cite-size': '0.75rem', 'cite-weight': '600', 'cite-tracking': '0.04em',
     'plate-padding': '0 0.35rem', 'quote-radius': '2px',
   })) assert.equal(token(name), value, name)
+  const phone = block(`@media ${L.COMPACT_QUERY} {`)
+  assert.equal(declared(phone, '.stage', '--holo-answer-size'), '0.9375rem')
+  assert.equal(declared(phone, '.stage', '--holo-answer-leading'), '1.55')
   const own = (selector, prop) => declared(css.replace(/,\s*\n\s*/g, ', '), selector, prop)
   assert.equal(own('.answerText', 'color'), 'var(--holo-text)')
   assert.equal(own('.answerText', 'font-size'), 'var(--holo-answer-size)')

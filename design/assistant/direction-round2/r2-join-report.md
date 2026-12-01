@@ -47,3 +47,7 @@ The switch-off comparison captured the live panel at 1440 × 900 and 390 × 844,
 ## 2. Browser routes
 
 The arrival verifier defaults to `/` and checks the legacy response once, without following it. The production server returned `307` with `Location` equal to `/?entry=project&next=%2Fwork`. The answer verifier navigates directly to `/` and scans the home page's prerendered HTML and RSC files alongside both `/ask` files and every static asset. Both scripts passed `node --check`. All previous secret and server-SDK assertions still apply to the same four types of prerendered artifacts.
+
+## 3. Escape on a phone
+
+On close, `StudioExperience.tsx` lines 365–383 now observe the room's existing robot-visibility attribute if the original phone opener is hidden behind the tag. As the full-width button reappears it takes focus, provided the visitor has kept focus on the returning control or the document body and no panel has reopened. The effect disconnects on cleanup. The browser smoke run on production build `l4kCVewdM_J5f4q0cl3it` passed **46/46**, exit 0. At both 390 × 844 and 320 × 844, both pointer and Tab/Enter ended on the original `button[aria-haspopup=dialog]` with accessible name “Ask about Owen’s work” after Escape. The desktop return remained on the tag. The experience unit suite passed 28/28. The smoke assertions, CSS and visible content were unchanged.

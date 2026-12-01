@@ -20,6 +20,7 @@ import type {
 } from '@/lib/assistant/run-state'
 import type { AnchorChannel } from '@/lib/studio-anchors'
 import { studioProfile } from '@/lib/studio-content'
+import { COMPACT_QUERY } from '@/lib/studio-layout'
 import { cardLabels, cardName } from './card-labels'
 import { createHoloStage, type HoloStage, type StageState } from './holo/stage'
 import styles from './assistant.module.css'
@@ -79,10 +80,9 @@ const WRITTEN_COPY = {
   hint: 'Written by an AI model · from sources only',
   send: 'Ask',
   generating: 'Writing an answer…',
-  mode: 'written answer',
   from: 'From',
   quoted: ', quoted in the answer',
-  note: 'Written by an AI model from the numbered passages. Check each claim against them.',
+  note: 'Check each claim against the numbered passages.',
   unavailable: 'A written answer is not available right now.',
   declined: 'No answer in these sources',
   declinedNote: 'These passages do not establish an answer, so the assistant will not guess.',
@@ -112,6 +112,9 @@ const pad = (n: number) => String(n).padStart(2, '0')
  */
 export function statusLines(run: RunState, generationEnabled = false): { main: string; meta: string } {
   const count = run.hits.length
+  if (generationEnabled && run.answer?.mode === 'generated') {
+    return { main: `Written answer from ${run.answer.citations.length} of ${count} passages.`, meta: '' }
+  }
   switch (run.phase) {
     case 'idle':
       // The intro already says what Ask does; nothing to announce yet.
@@ -141,11 +144,9 @@ export function statusLines(run: RunState, generationEnabled = false): { main: s
         run.totalMs === undefined
           ? 'Response received'
           : `Finished in ${fmtMs(run.totalMs)}`
-      const label = run.answer && (generationEnabled && run.answer.mode === 'generated'
-        ? WRITTEN_COPY.mode
-        : MODE_LABEL[run.answer.mode])
-      const mode = label ? ` · ${label}` : ''
       const declined = generationEnabled && count > 0 && run.answer?.mode === 'abstained'
+      const label = declined ? 'no answer' : run.answer && MODE_LABEL[run.answer.mode]
+      const mode = label ? ` · ${label}` : ''
       return {
         main: declined
           ? WRITTEN_COPY.declined
@@ -254,7 +255,7 @@ export default function StudioAssistantPanel({
   const citations = written?.citations.flatMap((citation) => {
     const view = run.hits.find(({ hit }) => hit.chunkId === citation.chunkId && hit.sourceId === citation.sourceId)
     return view ? [{ view, quote: citation.quote }] : []
-  })
+  }).sort((a, b) => a.view.rank - b.view.rank)
   const answerRef = useRef<HTMLDivElement>(null)
   const selected = run.selectedKey
   const busy = BUSY.indexOf(run.phase) !== -1
@@ -285,10 +286,17 @@ export default function StudioAssistantPanel({
   useLayoutEffect(() => {
     const region = answerRef.current
     const body = region?.parentElement
-    if (!written || !region || !body || body.scrollHeight <= body.clientHeight) return
+    if (!written || !region || !body) return
+    const line = region.querySelector('p')
+    if (line && typeof window !== 'undefined' && window.matchMedia?.(COMPACT_QUERY).matches) {
+      // A short answer also needs enough space below it to scroll the question away.
+      region.style.setProperty('--answer-body-height', `${body.clientHeight}px`)
+      body.scrollTop += line.getBoundingClientRect().top - body.getBoundingClientRect().top - 10
+      return () => { region.style.removeProperty('--answer-body-height') }
+    }
+    if (body.scrollHeight <= body.clientHeight) return
     const top = region.getBoundingClientRect().top
     const bounds = body.getBoundingClientRect()
-    const line = region.querySelector('p')
     const lineHeight = line ? parseFloat(getComputedStyle(line).lineHeight) : 0
     if (top < bounds.top) body.scrollTop += top - bounds.top
     else if (top + lineHeight > bounds.bottom)
@@ -563,7 +571,7 @@ export default function StudioAssistantPanel({
           )}
 
           <p
-            className={styles.status}
+            className={written ? styles.srOnly : styles.status}
             role="status"
             aria-live="polite"
             data-searching={searching}
@@ -586,7 +594,7 @@ export default function StudioAssistantPanel({
                     ))}
                   </div>
                   <div className={styles.citeRow}>
-                    <span className={styles.label}>{WRITTEN_COPY.from}</span>
+                    <span className={styles.label}>{WRITTEN_COPY.from} {citations?.length} of {run.hits.length} passages</span>
                     {citations?.map(({ view }) => (
                       <button
                         key={view.key}

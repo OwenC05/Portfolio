@@ -154,6 +154,18 @@ scenario('Keyboard source navigation complete', () => {
 const ids = ['dissertation', 'copilot', 'typeforge']
 const sameHeading = (a, b) => 1 - Math.abs(a.reduce((sum, v, i) => sum + v * b[i], 0)) < 1e-8
 function view(id) { return read(project => window.__studioView(project), id) }
+function restingHeading(id) {
+  read(() => { window.__qaHeading = null })
+  waitFor(`(() => {
+    const heading = window.__studioView(${JSON.stringify(id)}).heading
+    if (!heading) return false
+    const signature = JSON.stringify(heading)
+    const now = performance.now()
+    if (window.__qaHeading?.signature !== signature) window.__qaHeading = { signature, since: now }
+    return now - window.__qaHeading.since >= 120
+  })()`, 'Visitor camera heading stopped moving')
+  return view(id).heading
+}
 function projectState(id, variant, address) {
   return read(({ id, variant, address }) => {
     const dialog = document.querySelector('dialog:modal')
@@ -325,11 +337,11 @@ function chooseReadingForVisit() {
 
 function sheetFlow(variant, width, height, layout) {
   prepare('', width, height)
+  const start = restingHeading(ids[0])
   if (variant === 'screen') chooseReadingForVisit()
   const address = base + '/'
-  const start = view(ids[0]).heading
   keyControl('button', /^Look right$/)
-  const heading = view(ids[0]).heading
+  const heading = restingHeading(ids[0])
   assert.ok(!sameHeading(start, heading), 'Visitor chose a non-default heading')
   read(() => { window.__qaSheet = document.querySelector('dialog') })
   const prefix = layout === 'screen' ? 'screen' : layout + ' rail'
@@ -371,7 +383,7 @@ for (const variant of ['rail', 'screen']) {
     if (variant === 'screen') chooseReadingForVisit()
     const address = base + '/'
     keyControl('button', /^Look left$/)
-    const heading = view('dissertation').heading
+    const heading = restingHeading('dissertation')
     read(() => { window.__qaSheet = document.querySelector('dialog') })
     for (const close of ['Close', 'Back']) {
       const name = variant + ' monitor ' + close
@@ -427,6 +439,38 @@ scenario('A fresh project URL opens beside its monitor', () => {
   assertProject('Hard navigation to a project', 'copilot', 'rail', base + '/')
   const top = read(() => document.querySelector('#studio canvas').getBoundingClientRect().top)
   check('Hard navigation keeps the room at the viewport origin', Math.abs(top) <= 2, top)
+})
+
+function checkProjectRoom(label) {
+  waitFor(() => document.querySelector('[data-arrival=settled] dialog:modal article[data-project=copilot]') &&
+    document.querySelector('#studio canvas')?.dataset.studioLoopMode, 'Project and room ready')
+  const room = read(() => {
+    const canvas = document.querySelector('#studio canvas')
+    return { top: canvas.getBoundingClientRect().top, mode: canvas.dataset.studioLoopMode,
+      drawn: Number(canvas.dataset.studioRenderCount), visible: document.visibilityState }
+  })
+  check(label, Math.abs(room.top) <= 2 && room.mode !== 'suspended' && room.drawn > 0 &&
+    room.visible === 'visible', room)
+}
+
+scenario('Opening a project from a scrolled page keeps its room in view', () => {
+  prepare()
+  read(() => window.scrollTo({ top: 180, behavior: 'instant' }))
+  waitFor(() => window.scrollY === 180, 'Partially scrolled room')
+  const click = shortcut('copilot')
+  check('Project shortcut receives a trusted pointer on a scrolled page', click.hit, click)
+  checkProjectRoom('Project shortcut on a scrolled page pins the visible room')
+  key('Escape')
+  waitFor(() => !document.querySelector('dialog').open, 'Project closed')
+  check('Closing the scrolled shortcut restores its document position', read(() => window.scrollY) === 180)
+
+  prepare()
+  const contact = pointer('#studio nav[aria-label="Studio sections"] a[href="#contact"]')
+  waitFor(() => location.hash === '#contact' && document.querySelector('#studio canvas').getBoundingClientRect().bottom < 0,
+    'Contact navigation scrolled the entire room out of view')
+  check('The Contact link reaches the section below the room', contact.hit, contact)
+  call('goto', '--url', base + '/#project-copilot')
+  checkProjectRoom('Project address opened from Contact restores the visible room')
 })
 
 scenario('Reduced motion switches the sheet immediately', () => {

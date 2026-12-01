@@ -5,7 +5,12 @@ import { pathToFileURL } from 'node:url'
 export const STUB_BASE_URL = 'http://127.0.0.1:4334'
 const errors = { 400: 'invalid_request_error', 401: 'authentication_error', 402: 'billing_error',
   403: 'permission_error', 404: 'not_found_error', 429: 'rate_limit_error', 500: 'api_error', 529: 'overloaded_error' }
-const modes = ['good', 'thinking', 'abstain', 'refusal', 'max-tokens', 'invalid-json', 'bad-quote',
+// Coordinator-written layout specimens, keyed to their published LexisNexis passages.
+const layouts = {
+  'layout-long': { text: 'Owen worked at LexisNexis Risk Solutions as a Data Scientist on industrial placement from July 2025 to August 2026, and has continued there as an AI engineering contractor since. By his own account he worked on two fraud-model optimisations, analysed financial data with Python, SQL and Snowflake, and built a demonstration of an AI workflow that was taken forward as a funded internal pilot. He also reports responsibility for ML tooling, including making LightGBM rule mining faster and easier for the team’s data scientists.', sections: ['role', 'pilot', 'tooling'] },
+  'layout-short': { text: 'Owen worked at LexisNexis Risk Solutions as a Data Scientist on industrial placement from July 2025 to August 2026, and has continued there as an AI engineering contractor since. By his own account he worked on two fraud-model optimisations and on financial-data analysis with Python, SQL and Snowflake.', sections: ['role'] },
+}
+const modes = ['good', 'thinking', 'abstain', 'refusal', 'max-tokens', 'invalid-json', 'bad-quote', ...Object.keys(layouts),
   'low-balance', 'timeout', ...Object.keys(errors)]
 const fixtureError = (status, type, message) => ({ status, body: { type: 'error', error: { type, message } } })
 
@@ -29,6 +34,17 @@ export function stubResponse(request, defaultMode = 'good') {
   const reply = mode === 'abstain' || !citations.length
     ? { answer: 'The passages do not establish this.', abstain: true, citations: [] }
     : { answer: citations.map(({ quote }) => quote).join('\n\n'), abstain: false, citations }
+  if (Object.hasOwn(layouts, mode)) {
+    const layout = layouts[mode]
+    reply.answer = layout.text
+    reply.abstain = false
+    reply.citations = layout.sections.map(section => {
+      const passage = passages.find(p => p.chunkId === `lexisnexis:lexisnexis-${section}:0`)
+      const quote = passage?.text.match(/^.*?[.!?](?=\s|$)/s)?.[0]
+      if (!quote) throw new Error('Layout fixture needs its published opening sentence')
+      return { chunkId: passage.chunkId, quote }
+    })
+  }
   if (mode === 'bad-quote' && citations.length) reply.citations[0].quote = 'This invented fixture quote is absent from the portfolio.'
   const text = mode === 'invalid-json' ? 'This fixture is not JSON.' : JSON.stringify(reply)
   // Valid-looking text also exercises the stop-reason check on refusals and clipped replies.

@@ -1481,7 +1481,7 @@ test('off rejects a generated stream and leaves the existing error structure', (
   assert.doesNotMatch(m.allText(), /Never show this|Written by an AI/)
 })
 
-test('written answers preserve plain paragraphs, citation order, exact highlights and focus', () => {
+test('written answers preserve plain paragraphs, order chips by passage rank and keep exact highlights and focus', () => {
   const m = mount({ generationEnabled: true })
   const hits = m.hits(4).map((hit) => ({ ...hit, text: 'Before ' + hit.text + ' after.' }))
   retrieved(m, hits)
@@ -1493,10 +1493,10 @@ test('written answers preserve plain paragraphs, citation order, exact highlight
   m.ev({ type: 'answer', answer: { mode: 'generated', text: paragraphs.join('\r\n \r\n'), citations } })
   m.ev({ type: 'done', durationMs: 1800 })
   m.render()
-  assert.equal(status(m), 'Found 4 matching sources Finished in 1.8 s · written answer.')
+  assert.equal(status(m), 'Written answer from 2 of 4 passages.')
   const childClasses = (name) => m.find((n) => n.props.className === name)[0].props.children
     .flat(Infinity).filter((child) => child && typeof child === 'object').map((child) => child.props.className)
-  assert.deepEqual(childClasses('chatBody'), ['bubble', 'status', 'answerRegion'])
+  assert.deepEqual(childClasses('chatBody'), ['bubble', 'srOnly', 'answerRegion'])
   assert.deepEqual(childClasses('answerBlock'), ['answerText', 'citeRow', 'note'])
   const live = m.find((n) => n.props['aria-live'] === 'polite')
   assert.equal(live.length, 2)
@@ -1504,13 +1504,13 @@ test('written answers preserve plain paragraphs, citation order, exact highlight
   assert.ok(m.text(live[1]).includes(paragraphs.join('')))
   assert.deepEqual(m.find((n) => n.type === 'p' && paragraphs.includes(m.text(n))).map(m.text), paragraphs)
   assert.equal(m.find((n) => n.props.dangerouslySetInnerHTML).length, 0)
-  assert.equal(m.text(m.find((n) => n.props.className === 'label')[0]), 'From')
-  assert.deepEqual(m.find((n) => n.props.className === 'note').map(m.text), ['Written by an AI model from the numbered passages. Check each claim against them.'])
+  assert.equal(m.text(m.find((n) => n.props.className === 'label')[0]), 'From 2 of 4 passages')
+  assert.deepEqual(m.find((n) => n.props.className === 'note').map(m.text), ['Check each claim against the numbered passages.'])
   assert.equal(m.find((n) => n.props.className === 'contact').length, 0)
   assert.deepEqual(items(m).map((n) => n.props['data-cited']), [true, false, true, false])
   const chips = () => m.find((n) => n.type === 'button' && n.props.className === 'cite')
-  assert.deepEqual(chips().map(m.text), ['03', '01'])
-  for (const [position, i] of [2, 0].entries()) {
+  assert.deepEqual(chips().map(m.text), ['01', '03'])
+  for (const [position, i] of [0, 2].entries()) {
     const label = `Title ${i + 1}, Heading ${i + 1}`
     assert.equal(cards(m)[i].props['aria-label'], `Source ${i + 1} of 4: ${label}, quoted in the answer`)
     assert.equal(chips()[position].props['aria-label'], `Source ${i + 1}: ${label}`)
@@ -1522,7 +1522,7 @@ test('written answers preserve plain paragraphs, citation order, exact highlight
     assert.equal(chips()[position].props['aria-expanded'], true)
     assert.equal(cards(m)[i].props['aria-expanded'], true)
     assert.equal(passage(m)[0].props.id, chips()[position].props['aria-controls'])
-    assert.equal(m.text(m.find((n) => n.type === 'mark')[0]), citations[position].quote)
+    assert.equal(m.text(m.find((n) => n.type === 'mark')[0]), citations.find(c => c.chunkId === hits[i].chunkId).quote)
     assert.equal(m.text(m.find((n) => n.props.className === 'passageText')[0]), hits[i].text)
     chips()[position].props.onClick()
     m.render()
@@ -1556,7 +1556,7 @@ test('a model abstention with hits keeps every passage and offers contact', () =
   m.ev({ type: 'answer', answer: { mode: 'abstained', text: 'Unused model words', citations: [] } })
   m.ev({ type: 'done', durationMs: 9 })
   m.render()
-  assert.equal(status(m), 'No answer in these sources Finished in 9 ms · not supported.')
+  assert.equal(status(m), 'No answer in these sources Finished in 9 ms · no answer.')
   assert.equal(m.text(m.find((n) => n.props.className === 'note')[0]), 'These passages do not establish an answer, so the assistant will not guess.')
   assert.equal(m.find((n) => n.props.className === 'contact').length, 1)
   assert.equal(items(m).length, 4)

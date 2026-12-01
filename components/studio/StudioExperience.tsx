@@ -309,6 +309,15 @@ export default function StudioExperience({
     if (!dialog) return
     if (enhanced && panel.kind !== 'none') {
       releaseScroll.current ??= lockPanelScroll(document, window)
+      if (panel.kind === 'project') {
+        // Frame the room even when the visitor opened a fragment from further down
+        // the document. The lock still restores their original scroll on release.
+        const roomTop = document.getElementById('studio')?.getBoundingClientRect().top
+        if (roomTop) {
+          const body = document.body.style
+          body.setProperty('top', `${parseFloat(body.getPropertyValue('top')) - roomTop}px`)
+        }
+      }
       try {
         if (!dialog.open) {
           // Root owns Ask's return-focus policy. Letting showModal remember an
@@ -362,10 +371,26 @@ export default function StudioExperience({
       heading?.scrollIntoView({ block: 'start', behavior: 'instant' })
     } else if (previous && returnFocusOnClose.current) {
       if (previous.kind === 'assistant') {
-        const target = [askInvoker.current, robotTagRef.current, askEntryRef.current]
+        const opener = askInvoker.current
+        const target = [opener, robotTagRef.current, askEntryRef.current]
           .find((el) => el?.isConnected && !el.hidden && el.offsetParent !== null)
         const entry = target ?? document.getElementById('studio')
         entry?.focus({ preventScroll: true })
+        if (opener && opener === askEntryRef.current && target === robotTagRef.current && target !== opener) {
+          // Ask framed the robot. The phone opener returns when the tag leaves the shot.
+          const room = document.getElementById('studio')
+          if (!room) return
+          const observer = new MutationObserver(() => {
+            if (opener.offsetParent === null) return
+            observer.disconnect()
+            if (panelIntent.current.kind === 'none' &&
+              (document.activeElement === entry || document.activeElement === document.body)) {
+              opener.focus({ preventScroll: true })
+            }
+          })
+          observer.observe(room, { attributes: true, attributeFilter: ['data-robot-in-view'] })
+          return () => observer.disconnect()
+        }
       } else {
         restoreFocus()
       }

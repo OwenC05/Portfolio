@@ -1505,7 +1505,7 @@ test('written answers preserve plain paragraphs, order chips by passage rank and
   assert.deepEqual(m.find((n) => n.type === 'p' && paragraphs.includes(m.text(n))).map(m.text), paragraphs)
   assert.equal(m.find((n) => n.props.dangerouslySetInnerHTML).length, 0)
   assert.equal(m.text(m.find((n) => n.props.className === 'label')[0]), 'From 2 of 4 passages')
-  assert.deepEqual(m.find((n) => n.props.className === 'note').map(m.text), ['Written by an AI model from the numbered passages. Check each claim against them.'])
+  assert.deepEqual(m.find((n) => n.props.className === 'note').map(m.text), ['Check each claim against the numbered passages.'])
   assert.equal(m.find((n) => n.props.className === 'contact').length, 0)
   assert.deepEqual(items(m).map((n) => n.props['data-cited']), [true, false, true, false])
   const chips = () => m.find((n) => n.type === 'button' && n.props.className === 'cite')

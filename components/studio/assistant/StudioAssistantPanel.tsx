@@ -81,7 +81,7 @@ const WRITTEN_COPY = {
   generating: 'Writing an answer…',
   from: 'From',
   quoted: ', quoted in the answer',
-  note: 'Written by an AI model from the numbered passages. Check each claim against them.',
+  note: 'Check each claim against the numbered passages.',
   unavailable: 'A written answer is not available right now.',
   declined: 'No answer in these sources',
   declinedNote: 'These passages do not establish an answer, so the assistant will not guess.',

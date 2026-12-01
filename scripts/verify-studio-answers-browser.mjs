@@ -282,7 +282,7 @@ async function checkPage(browser, width, height, enabled, pace, offReason) {
           assert.deepEqual(ui.text, answer.text.split('\n\n'))
           assert.equal(ui.from, `From ${answer.citations.length} of ${hits.length} passages`)
           assert.equal(ui.contact, false)
-          assert.deepEqual(ui.notes, ['Written by an AI model from the numbered passages. Check each claim against them.'])
+          assert.deepEqual(ui.notes, ['Check each claim against the numbered passages.'])
           assert.equal(ui.status, `Written answer from ${answer.citations.length} of ${hits.length} passages.`)
           assert.deepEqual(ui.answerType, width === 390 ? [15, 23.25] : [16, 25])
           assert.ok(ui.firstLineVisible, 'first answer line is visible before any chip interaction')

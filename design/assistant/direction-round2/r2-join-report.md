@@ -78,3 +78,7 @@ The visible retrieval heading and timing line give way to the answer. The existi
 ### 5.2. Source numbers
 
 The From row gives the cited and retrieved counts and lists chips by the original card number. In the CPU fixture the reply still cites 03 before 01. The assertions now require 01, 03 on screen and verify the quote against the clicked passage ID. The browser checks count, order, focus, controls and exact highlighted text against the response.
+
+### 5.3. Disclosure
+
+The note now reads “Check each claim against the numbered passages.” Both former full-string assertions require the new sentence. The existing form hint retains the AI disclosure and its own exact-string assertion.

@@ -68,3 +68,9 @@ A visitor could reproduce the original 959 px displacement. At 1440 × 900, scro
 | Chrome session restore | 0 px, on-demand | 0 px, on-demand |
 
 The `/work` check inserted a normal HTML link to the shared fragment and clicked it with the browser pointer. Session restore closed the owned browser and relaunched it with its original profile and `--restore-last-session`. The project URL and an original session-storage marker returned before the probe navigated anywhere. Measurements were taken after the modal opened and the camera settled. In `StudioExperience.tsx` the project opening now aligns the fixed body's offset to the room, leaving the original scroll position available to the lock's release function. The five new lifecycle assertions passed on the repaired build, including restoration of the 180 px scroll position on close. The 28 experience tests passed. No scene code changed.
+
+## 5. The written answer
+
+### 5.1. The answer leads
+
+The visible retrieval heading and timing line give way to the answer. The existing status stays in the accessibility tree with the exact cited and retrieved counts. The panel and browser assertions now require that sentence and the clipped status position within the element order. The browser also checks the requested 16/25 px desktop and 15/23.25 px phone type. The switch-off status and its existing snapshot assertions keep their original form.

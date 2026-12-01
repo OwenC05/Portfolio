@@ -116,6 +116,7 @@ function inspect() {
     title: chat.querySelector('h2 [aria-hidden]').textContent,
     intro: body.querySelector('p:first-child')?.textContent,
     status: chat.querySelector('[role="status"]').textContent,
+    answerType: text && [parseFloat(style(text).fontSize), parseFloat(style(text).lineHeight)],
     hint: chat.querySelector('form p').textContent,
     send: chat.querySelector('[type="submit"]').textContent,
     text: text ? [...text.parentElement.children].map((p) => p.textContent) : [],
@@ -269,7 +270,8 @@ async function checkPage(browser, width, height, enabled, pace, offReason) {
         if (['good', 'thinking', 'abstain'].includes(mode)) assert.equal(answer.model, 'an AI model')
         else assert.ok(!Object.hasOwn(answer, 'model'))
         assert.equal(events.some((e) => e.type === 'generation'), enabled && hits.length > 0)
-        await until(async () => /Finished in /.test((await state()).status), mode + ' final status')
+        const expectedStatus = answer.mode === 'generated' ? /^Written answer from / : /Finished in /
+        await until(async () => expectedStatus.test((await state()).status), mode + ' final status')
         const ui = await state()
         assert.deepEqual(ui.cards.map((c) => c.key), hits.map((h) => [h.sourceId, h.chunkId]))
         if (mode === 'good' || mode === 'thinking') {
@@ -281,7 +283,8 @@ async function checkPage(browser, width, height, enabled, pace, offReason) {
           assert.equal(ui.from, 'From')
           assert.equal(ui.contact, false)
           assert.deepEqual(ui.notes, ['Written by an AI model from the numbered passages. Check each claim against them.'])
-          assert.match(ui.status, /^Found \d+ matching sources Finished in .+ · written answer\.$/)
+          assert.equal(ui.status, `Written answer from ${answer.citations.length} of ${hits.length} passages.`)
+          assert.deepEqual(ui.answerType, width === 390 ? [15, 23.25] : [16, 25])
           assert.ok(ui.firstLineVisible, 'first answer line is visible before any chip interaction')
           if (mode === 'good') assert.ok(ui.scrolls && ui.scrollTop > 0 && ui.scrollTop < ui.scrollMax,
             'long question reveals the first line without jumping to the bottom')

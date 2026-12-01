@@ -1493,10 +1493,10 @@ test('written answers preserve plain paragraphs, citation order, exact highlight
   m.ev({ type: 'answer', answer: { mode: 'generated', text: paragraphs.join('\r\n \r\n'), citations } })
   m.ev({ type: 'done', durationMs: 1800 })
   m.render()
-  assert.equal(status(m), 'Found 4 matching sources Finished in 1.8 s · written answer.')
+  assert.equal(status(m), 'Written answer from 2 of 4 passages.')
   const childClasses = (name) => m.find((n) => n.props.className === name)[0].props.children
     .flat(Infinity).filter((child) => child && typeof child === 'object').map((child) => child.props.className)
-  assert.deepEqual(childClasses('chatBody'), ['bubble', 'status', 'answerRegion'])
+  assert.deepEqual(childClasses('chatBody'), ['bubble', 'srOnly', 'answerRegion'])
   assert.deepEqual(childClasses('answerBlock'), ['answerText', 'citeRow', 'note'])
   const live = m.find((n) => n.props['aria-live'] === 'polite')
   assert.equal(live.length, 2)

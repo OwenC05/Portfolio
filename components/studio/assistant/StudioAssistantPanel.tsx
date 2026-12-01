@@ -79,7 +79,6 @@ const WRITTEN_COPY = {
   hint: 'Written by an AI model · from sources only',
   send: 'Ask',
   generating: 'Writing an answer…',
-  mode: 'written answer',
   from: 'From',
   quoted: ', quoted in the answer',
   note: 'Written by an AI model from the numbered passages. Check each claim against them.',
@@ -112,6 +111,9 @@ const pad = (n: number) => String(n).padStart(2, '0')
  */
 export function statusLines(run: RunState, generationEnabled = false): { main: string; meta: string } {
   const count = run.hits.length
+  if (generationEnabled && run.answer?.mode === 'generated') {
+    return { main: `Written answer from ${run.answer.citations.length} of ${count} passages.`, meta: '' }
+  }
   switch (run.phase) {
     case 'idle':
       // The intro already says what Ask does; nothing to announce yet.
@@ -141,9 +143,7 @@ export function statusLines(run: RunState, generationEnabled = false): { main: s
         run.totalMs === undefined
           ? 'Response received'
           : `Finished in ${fmtMs(run.totalMs)}`
-      const label = run.answer && (generationEnabled && run.answer.mode === 'generated'
-        ? WRITTEN_COPY.mode
-        : MODE_LABEL[run.answer.mode])
+      const label = run.answer && MODE_LABEL[run.answer.mode]
       const mode = label ? ` · ${label}` : ''
       const declined = generationEnabled && count > 0 && run.answer?.mode === 'abstained'
       return {
@@ -563,7 +563,7 @@ export default function StudioAssistantPanel({
           )}
 
           <p
-            className={styles.status}
+            className={written ? styles.srOnly : styles.status}
             role="status"
             aria-live="polite"
             data-searching={searching}

@@ -106,8 +106,8 @@
 .stage {
   --holo-uncited: 0.72;
   --holo-answer-time: 180ms;
-  --holo-answer-size: 0.9375rem;
-  --holo-answer-leading: 1.55;
+  --holo-answer-size: 1rem;
+  --holo-answer-leading: 1.5625;
   --holo-answer-gap: 0.5rem;
   --holo-cite-target: 44px;
   --holo-cite-height: 1.5rem;
@@ -990,6 +990,8 @@
 /* Mirrors COMPACT_QUERY in lib/studio-layout.ts exactly; a test fails if they drift. */
 @media (max-width: 640px), (max-aspect-ratio: 9/10) {
   .stage {
+    --holo-answer-size: 0.9375rem;
+    --holo-answer-leading: 1.55;
     /* Two columns fit inside the 10px margins with a 14px gap, even at 320px. */
     --card-w: min(9.5rem, calc((100vw - 34px) / 2));
   }

@@ -8,6 +8,8 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { createStubServer, STUB_BASE_URL } from './assistant-stub-claude.mjs'
+import { observeScene } from './studio-browser-helpers.mjs'
+import { checkWrittenLayout } from './studio-written-layout.mjs'
 
 const origin = 'http://127.0.0.1:4333'
 const chrome = process.env.CHROME_PATH || [
@@ -155,7 +157,7 @@ const askButton = `[...document.querySelectorAll('button')].find(b => /^Ask (abo
   !b.hidden && !b.inert && b.checkVisibility({visibilityProperty:true,opacityProperty:true}) && b.getBoundingClientRect().width >= 40)`
 const chip = (i) => `document.querySelectorAll('[data-holo-chat] button[aria-controls]')[${i}]`
 
-async function checkPage(browser, width, height, enabled, pace, offReason) {
+async function checkPage(browser, width, height, enabled, pace, offReason, layout) {
   const { browserContextId } = await browser.send('Target.createBrowserContext')
   try {
     const { targetId } = await browser.send('Target.createTarget', { url: 'about:blank', browserContextId })
@@ -173,6 +175,10 @@ async function checkPage(browser, width, height, enabled, pace, offReason) {
     })
     await Promise.all(['Page', 'Runtime', 'Log', 'Network', 'Accessibility'].map((domain) => send(domain + '.enable')))
     await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width === 390 })
+    if (layout) {
+      await send('Page.addScriptToEvaluateOnNewDocument', { source: '(' + observeScene.toString() + ')()' })
+      await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
+    }
     async function read(expression) {
       const res = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })
       if (res.exceptionDetails) throw new Error(res.exceptionDetails.exception?.description || res.exceptionDetails.text)
@@ -244,6 +250,12 @@ async function checkPage(browser, width, height, enabled, pace, offReason) {
     assert.equal(idle.intro, enabled
       ? 'This searches Owen’s published portfolio sources. An AI model then writes a short answer from the matching passages, which appear beside the robot. Your question is sent to that model.'
       : 'This searches Owen’s published portfolio sources and shows the matching passages beside the robot. It does not write an answer.')
+    if (layout) {
+      await pace()
+      await checkWrittenLayout({ layout, width, height, read, click, send, until })
+      assert.deepEqual(errors, [])
+      return
+    }
     const cases = enabled ? ['good', 'thinking', 'abstain', 'empty', 'refusal', 'max-tokens', 'invalid-json', 'bad-quote', '400', '401', '429', '402', 'low-balance', '403', '500', '529', 'timeout', 'cancel'] : ['off']
     for (const mode of cases) {
       await pace()
@@ -474,7 +486,7 @@ async function verifyBuildBoundary() {
   console.log('Client boundary: ' + assets.length + ' static files and ' + pages.length + ' prerendered HTML/RSC files passed')
 }
 
-async function verify(enabled, rebuild, overrides = {}, offReason = 'disabled') {
+async function verify(enabled, rebuild, overrides = {}, offReason = 'disabled', layout) {
   const env = { ...process.env, VERCEL: '', ANTHROPIC_API_KEY: fixtureKey,
     ASSISTANT_MODEL: 'claude-haiku-5-5', ASSISTANT_CLAUDE_BASE_URL: STUB_BASE_URL,
     ASSISTANT_GENERATION_ENABLED: String(enabled), NEXT_TELEMETRY_DISABLED: '1', ...overrides }
@@ -483,7 +495,7 @@ async function verify(enabled, rebuild, overrides = {}, offReason = 'disabled') 
     assert.equal(await build.closed, 0, 'production build')
   }
   await verifyBuildBoundary()
-  const stub = createStubServer()
+  const stub = createStubServer(layout?.mode)
   let calls = 0
   stub.on('request', () => { calls++ })
   await new Promise((ready, reject) => {
@@ -501,7 +513,8 @@ async function verify(enabled, rebuild, overrides = {}, offReason = 'disabled') 
           if (starts.length === 12) await sleep(Math.max(0, starts.shift() + 62_000 - Date.now()))
           starts.push(Date.now())
         }
-        for (const [w, h] of viewports) await checkPage(browser, w, h, enabled, pace, offReason)
+        const sizes = layout?.mode === 'layout-long' ? [...viewports, [1280, 720], [1024, 768]] : viewports
+        for (const [w, h] of sizes) await checkPage(browser, w, h, enabled, pace, offReason, layout)
         assert.ok(enabled ? calls > 0 : calls === 0, 'provider call count for ' + offReason + ': ' + calls)
         console.log((enabled ? 'written' : offReason) + ': ' + calls + ' requests reached the loopback fixture')
       } finally { await browser.close() }
@@ -510,8 +523,13 @@ async function verify(enabled, rebuild, overrides = {}, offReason = 'disabled') 
 }
 
 const option = process.argv[2]
-assert.ok(!option || ['--off', '--on', '--config'].includes(option), 'Use --off, --on, --config, or no argument for both builds.')
-if (option === '--config') {
+assert.ok(!option || ['--off', '--on', '--config', '--layout'].includes(option), 'Use --off, --on, --config, --layout, or no argument for both builds.')
+if (option === '--layout') {
+  const samples = []
+  for (const mode of ['layout-long', 'layout-short']) await verify(true, false, {}, 'disabled', { mode, samples })
+  for (const sample of samples) assert.ok(sample.passed, JSON.stringify(sample))
+  console.log(samples.length + ' written layout checks passed')
+} else if (option === '--config') {
   await verify(false, true, { ASSISTANT_GENERATION_ENABLED: 'true', ANTHROPIC_API_KEY: '' }, 'missing-credential')
   await verify(false, true, { ASSISTANT_GENERATION_ENABLED: 'true', ASSISTANT_MODEL: 'unlisted' }, 'invalid-config')
 } else {

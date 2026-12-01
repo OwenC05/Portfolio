@@ -34,7 +34,7 @@ Desktop home is −4° yaw and −6° pitch. A Look press changes yaw by 10°. A
 
 In a separate scratch copy, one inserted statement restored the home yaw and pitch when project selection cleared. The corrected verifier completed **171/178**, exit 1. All seven failures were heading restoration after Escape on docked, screen and stacked layouts, and after Close and Back on both desktop layouts. One complete mutation build and one browser run were made. Scratch preparation first exposed omitted design JSON imports and a font download without a file extension. The complete build used the imported JSON and all six original baseline font files. The original production build was never instrumented. The earlier lanes' 178/178 results do not establish their command timing. The original adapter did not record the time between closing the sheet and sampling its reference.
 
-The two older verifiers use their original action and assertion code with the repository's Chromium command adapter. Its actions ran in one private Chrome process per verifier, over a DevTools pipe, with native pointer and keyboard input and the browser's accessibility tree. The visibility case used its own second browser. Each browser profile was created under this lane's temporary directory and removed on browser close.
+The two older verifiers ran their original actions and assertions with a temporary private-Chrome adapter selected by the repository’s `ORCA_BIN` option. Each used a DevTools pipe, native pointer and keyboard input and the browser’s accessibility tree. The visibility case used its own second browser. Each profile was created under this lane’s temporary directory and removed on browser close. The embedded Orca browser remains to be checked.
 
 `node scripts/verify-studio-assistant-browser.mjs` completed **42/46**, exit 1. After Escape the active element was `BODY` for both pointer and Tab/Enter at 390 × 844 and 320 × 844. The assertions for regular, expanded and dimmed card paints and all four thread ranks passed.
 
@@ -92,3 +92,64 @@ On arrival the scrolling area aligns the first answer paragraph 10 CSS px below 
 A declined written answer retains its heading and now ends the timing line with “no answer”. The CPU assertion requires the complete updated status and the browser checks its heading and ending. Source search retains its original “not supported” label.
 
 An enabled build exposed a TypeScript error in the phone-scroll effect cleanup. The cleanup now discards the previous CSS property value returned by the DOM API, as React requires.
+
+### Layout specimens and stills
+
+The loopback stub accepts `layout-long` and `layout-short`. They return the coordinator’s exact text with each cited passage’s complete opening sentence. Both use the same visitor question, “What has Owen worked on at LexisNexis?” The long reply cited 01, 03 and 04. The short reply cited 01. The enabled production build passed after the cleanup fix. The panel CPU suite passed 51/51, including its switch-off markup comparisons.
+
+| Answer | Desktop, 1440 × 900 | Phone, 390 × 844 |
+| --- | --- | --- |
+| 527 characters | [WebP, 94,226 bytes](r2-join-527-1440x900.webp) | [WebP, 45,054 bytes](r2-join-527-390x844.webp) |
+| 303 characters | [WebP, 82,682 bytes](r2-join-303-1440x900.webp) | [WebP, 35,996 bytes](r2-join-303-390x844.webp) |
+
+At 390 × 844 the measured scrolling area was 303.95 CSS px tall. The table gives viewport top and bottom coordinates in CSS pixels. The short answer, From row and note all fit. The long answer ends 37.92 px above the bottom of the scrolling area. In both cases the question box kept keyboard focus. The existing status read “Written answer from 3 of 4 passages.” or “Written answer from 1 of 4 passages.”
+
+| Characters | Scrolling area | Answer | From | Note | Answer inset |
+| ---: | --- | --- | --- | --- | ---: |
+| 527 | 428.78–732.73 | 439.06–694.81 | 702.81–746.81 | 754.81–775.81 | 10.28 |
+| 303 | 428.78–732.73 | 439.06–601.81 | 609.81–653.81 | 661.81–682.81 | 10.28 |
+
+### 5.6. Open passages and the robot’s head
+
+With a prebuilt enabled site, `node scripts/verify-studio-answers-browser.mjs --layout` measured six answer layouts and twelve opened passages. Each passage was opened by keyboard and sampled 300 ms later with reduced motion. The verifier measured the opened card’s DOM rectangle and projected every vertex of the production head and face meshes through the camera. It found overlap for all four cards at 1024 × 768. The complete run exited 1 with 14/18 passing. All six answer cases passed. The earlier attempts exited 1 while missing a prerendered file and while the synthetic Enter key failed to open the first card. The completed run delivered the Enter character to Chrome.
+
+The coordinate order is left, top, right, bottom, in viewport CSS pixels. At 1440 × 900, card 02 had a 41.10 px horizontal gap in the sampled reduced-motion frame. Whether it covers the head during ordinary motion at that size remains open. The product placement fix and its verification remain outstanding.
+
+| Viewport | Card | Opened card | Robot head | Result |
+| --- | --- | --- | --- | --- |
+| 1440 × 900 | 01 | 1005.78, 195.17, 1403.78, 608.23 | 822.22, 286.00, 964.68, 413.71 | Clear |
+| 1440 × 900 | 02 | 1005.78, 207.17, 1403.78, 596.23 | 822.22, 286.00, 964.68, 413.71 | Clear |
+| 1440 × 900 | 03 | 1005.78, 183.17, 1403.78, 620.23 | 822.22, 286.00, 964.68, 413.71 | Clear |
+| 1440 × 900 | 04 | 1005.78, 219.17, 1403.78, 584.23 | 822.22, 286.00, 964.68, 413.71 | Clear |
+| 1280 × 720 | 01 | 888.92, 88.91, 1247.92, 553.97 | 736.94, 228.67, 851.42, 331.07 | Clear |
+| 1280 × 720 | 02 | 888.92, 88.91, 1247.92, 553.97 | 736.94, 228.67, 851.42, 331.07 | Clear |
+| 1280 × 720 | 03 | 888.92, 64.91, 1247.92, 577.97 | 736.94, 228.67, 851.42, 331.07 | Clear |
+| 1280 × 720 | 04 | 888.92, 100.91, 1247.92, 541.97 | 736.94, 228.67, 851.42, 331.07 | Clear |
+| 1024 × 768 | 01 | 405.00, 160.16, 845.00, 525.22 | 574.92, 244.24, 695.78, 352.90 | Overlaps |
+| 1024 × 768 | 02 | 405.00, 160.16, 845.00, 525.22 | 574.92, 244.24, 695.78, 352.90 | Overlaps |
+| 1024 × 768 | 03 | 405.00, 148.16, 845.00, 537.22 | 574.92, 244.24, 695.78, 352.90 | Overlaps |
+| 1024 × 768 | 04 | 405.00, 160.16, 845.00, 525.22 | 574.92, 244.24, 695.78, 352.90 | Overlaps |
+
+## Handoff
+
+The lane reached the brief’s context limit while measuring correction 5.6. The browser evidence through this point is committed on `OwenC05/r2-join`. No source under `components/studio/scene` changed.
+
+| Work | Local commits |
+| --- | --- |
+| Baseline, lifecycle verifier and report | `5fb23db`, `36363ee` |
+| Browser routes, phone focus and project entry | `9f1756d`, `a168f66`, `1c49fde` |
+| Written answer, From row, disclosure, phone alignment and declined status | `fb85025`, `43b03da`, `1314804`, `3a930c2`, `30fb405` |
+| Phone effect cleanup | `29d99ce` |
+| Layout fixtures, measured rectangles and stills | This report’s commit, `test(studio): capture written layouts and the open passage overlap` |
+
+**Work left for the join**
+
+- **5.6** Repair reading-card placement and verify all four cards at all three desktop sizes, including the coordinator’s 1440 × 900 ordinary-motion case.
+- **6** Implement the plan-first, paced endpoint mode and its protected-preview handling, stopping rules, output and network-free tests. The 25-question local-stub run and the Vercel-only delivery notes are outstanding.
+- **7** Tie each public use of “Claude” or “Anthropic” to a cited passage containing the same word and verify the allowance and refusals with in-memory mutations.
+- **8** The older browser tests ran on private Chrome via the command adapter. Embedded-Orca repetitions and recovery evidence remain open. No Orca runtime restart or timed-out action retry occurred in this lane.
+- **9** Run the final typecheck, lint, both test suites, retrieval evaluation, production build and script-size check. Record three consecutive complete runs of every requested browser script and both answer configurations. Repeat the switch-off comparison against the captured baseline. The 46/46 smoke result and five additional passing project-entry assertions above are intermediate results.
+
+**Network and files left on disk.** The test pages and site services used loopback. The Node verification preload denied DNS requests for `api.anthropic.com` and `*.vercel.app`, instrumented the HTTP client’s message requests and applied the two host denials to the test browsers. All 14 observed `/v1/messages` requests went to `http://127.0.0.1:4334`. The log recorded zero attempts at either external destination. The stub used a public fixture sentinel. No provider or deployed preview received a request from this work. No deployment, remote Git operation or real model call was performed.
+
+All four assigned ports were clear at handoff. The lane left zero browser profiles. Five empty Chrome fetcher directories totalled zero file bytes. The lane’s temporary evidence directory, `%TEMP%\portfolio-r2-join-f691611d`, occupied 267,726,953 file bytes excluding one dependency junction. It contains logs, baseline captures and the mutation build. Automatic approval review blocked removal of the scratch mutation tree and its junction. The worktree’s ignored production build, `.next`, occupied 159,178,423 file bytes.

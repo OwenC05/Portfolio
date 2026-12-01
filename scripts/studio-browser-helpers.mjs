@@ -104,7 +104,7 @@ export async function nativeVisibility(base) {
 
 // Install on /work before entering Studio in the same document. Three's devtools event
 // supplies the production scene. Observe its render callback without changing the draw.
-function observeScene() {
+export function observeScene() {
   const draws = new Map()
   const monitors = new Map()
   const devtools = window.__THREE_DEVTOOLS__ ??= new EventTarget()
@@ -132,7 +132,7 @@ function observeScene() {
       return before.call(this, renderer, drawn, camera, ...rest)
     }
   })
-  window.__studioView = (id = 'dissertation') => {
+  window.__studioView = (id = 'dissertation', measureHead = false) => {
     const canvas = document.querySelector('#studio canvas')
     for (const [scene, camera] of draws) {
       const monitor = scene.getObjectByName(id + ' monitor')?.children.find(child => child.userData.projectId === id)
@@ -147,9 +147,24 @@ function observeScene() {
       }
       const head = joint('APA_face')
       const tray = joint('APA_tray')
+      let headBounds
+      if (measureHead) {
+        let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity
+        for (const name of ['APA_head', 'APA_face']) {
+          const mesh = scene.getObjectByName(name)
+          const positions = mesh.geometry.getAttribute('position')
+          const point = mesh.position.clone()
+          for (let i = 0; i < positions.count; i++) {
+            const p = pixel(point.fromBufferAttribute(positions, i).applyMatrix4(mesh.matrixWorld).project(camera))
+            left = Math.min(left, p.x); right = Math.max(right, p.x)
+            top = Math.min(top, p.y); bottom = Math.max(bottom, p.y)
+          }
+        }
+        headBounds = { left, top, right, bottom }
+      }
       const last = monitors.get(id)
       return {
-        centre: last && pixel(last.ndc), head, tray,
+        centre: last && pixel(last.ndc), head, tray, headBounds,
         tip: head && tray && { x: head.x + .84 * (tray.x - head.x), y: head.y + .84 * (tray.y - head.y) },
         fittedHeight: last && last.fitted * box.height, drawnAt: last?.at,
         host: box.toJSON(), heading: last?.heading, fov: last?.fov,

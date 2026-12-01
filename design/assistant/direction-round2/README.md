@@ -337,6 +337,47 @@ The dimmed-card rule is the coordinator's design. While a passage is open in the
 - Where even the headings cannot all be clear, as at 960 by 540, every dimmed card in that view shows only its number badge. The badges sit in one row in number order, 8 px apart, in one free place that meets the rule, preferably below the head. Each stays the card's button, with the same accessible name, and opens its passage as before. The heading keeps its own width, and the window does not switch to the fixed layout, because the fixed layout puts the panel over the robot.
 - At 1440 by 900 and 1280 by 720 the rule applies too. A placement that is already clear stays exactly as it is, and a card that breaches makes the smallest move that clears it. The worker reported card 04 at 0 px at 1280 by 720 with 02 open, where `r2-finish`'s still shows it about 70 px clear, so it checks that measure before moving anything.
 
+### `r2-finish2` merged, and the dimmed cards in motion, 1 December
+
+`r2-finish2` finished at 6707ad9 at 13:18 and reported success. Its sections 5 to 7 in the report beside this file cover:
+
+- the dimmed-card rule as built, with the badge row at 960 by 540;
+- the private Chrome adapter, selected through `ORCA_BIN`;
+- three runs of every browser script, all passing, with the nearest dimmed card 16.56 px from the head;
+- the switch-off comparison: the panel's eight states and four requests matched 8d9e433.
+
+The report also settles the 1280 by 720 measure: the orbit can settle in different places from run to run. Both its own run and the earlier still are measured, and a geometry test keeps the reviewed places.
+
+The coordinator looked at its eight stills and merged the branch locally as b59ee63. Every check passed on b59ee63:
+
+- lint;
+- types;
+- 280 scene tests;
+- 283 assistant tests;
+- the retrieval evaluation;
+- the build.
+
+The coordinator then built b59ee63 with written answers on, answered by the stub, and opened passage 02. It recorded every card's box on every animation frame. Every place where a card comes to rest is clear of the head. The motion between those places is not acceptable:
+
+- At 1024 by 768, dimmed card 04 jumps about 260 px in one frame between two places, every 1.5 to 2 seconds, for as long as the passage stays open. One of the two places covers the robot's torso and arms.
+- At 900 by 650, the three dimmed cards switch between badge, heading and badge several times in the first 0.3 to 1 second.
+- At 1440 by 900 and 960 by 540, cards jump 390 to 422 px in one frame to their new places.
+- At 1440 by 900, the cards that keep their places go on drifting with the orbit while the passage is being read.
+
+The cause is in `stage.ts`. The arrangement is decided again on every frame, from boxes that are still moving, and written to the cards with no spring.
+
+`r2-finish3` started at 13:35 in the same worktree. The coordinator's rule for the motion:
+
+- **Decide once, then hold still.** When a passage opens, each dimmed card's place and form are decided once. The decision uses where things will rest: the open passage's target, the panel, the head's motion envelope and each card's orbit target. It holds until the reader opens another passage or closes this one, a new answer arrives, or the window changes size. While a passage is open, every dimmed card rests, and the robot keeps its idle motion.
+- **Glide, never jump.** Cards travel to their places on the stage's spring. A change of form is a cross-fade of 150 to 200 ms. Under reduced motion, cards move once, directly.
+- **Keep the robot whole where possible.** Among clear places of the same form, prefer one that leaves the robot's torso and arms uncovered. Never shrink a card or leave the view for that. The badge row prefers a place below the robot's base glow before the chest.
+- **The checks come first.** The layout script fails when:
+  - a dimmed card changes form more than once;
+  - a card moves farther between two frames than the spring can carry it;
+  - a dimmed card moves more than 0.5 px between frames after settling.
+  
+  The worker shows these checks failing on 6707ad9 before it changes the stage.
+
 ### Lanes after the decisions
 
 | Lane | Starts | Does |
@@ -348,7 +389,8 @@ The dimmed-card rule is the coordinator's design. While a passage is open in the
 | `r2-join` | 30 November at about 23:05, from 8d9e433. The owner's PC slept from 23:11 until 09:23 on 1 December, and the lane carried on when it woke. Stopped at its context limit at 10:21 on 1 December, at 15eb18c. Merged with `r2-replies` as c67f009 | Repairs F1. Allows the words Claude and Anthropic in an answer when a cited passage contains them. Runs the two older browser scripts without depending on the `orca` command. Points the arrival script at `/`. Sees that the shared check reached `app/(studio)/page.tsx`. Settles whether a visitor can reach the displaced room that `r2-home` reported. Makes the answer view's corrections unless the owner says to leave it. Lets the live evaluation question a deployed site, since the key is on Vercel only, and rewrites the switching-on notes to match. Runs every check and every browser script on the joined branch. |
 | `r2-replies` | 1 December at 10:26, from 15eb18c. Finished at cabfdd1. Tasks 1 to 7 merged as c67f009, and 8 and 9 as 26774da | Brings the prompt and `validateReply` into line: every refusal named in the server's log; three repairs of form (an abstention is the site's abstention whatever it carries, one citation for each passage, typography folded in a quote, with every accepted quote still an exact part of its passage); a view of the model's reply under the header `x-assistant-debug: reply`, honoured on a Vercel preview or off Vercel with `ASSISTANT_DEBUG_REPLIES=true`, never in production; the narrower rule on Claude and Anthropic; a new prompt written by the coordinator. Then pauses so that the coordinator can join and deploy that much, and goes on to the evaluation's `--endpoint` mode with `--debug-replies`, the stub's new modes and the switching-on notes. Ports 4337 and 4338. |
 | `r2-finish` | 1 December at 10:30, from 15eb18c. Stopped at its context limit at 11:23, after f01814f | Correction 6: an opened passage never comes within 16 px of the robot's head, measured over 4 seconds of ordinary motion, at 1440 by 900, 1280 by 720 and 1024 by 768. Where today's place is not clear, the card narrows to no less than 280 px, moves to the robot's other side, or sits below the head, in that order. A private-Chrome adapter for the two older browser scripts, so that they no longer need Orca's browser. Then the whole matrix, every browser script three times, and the switch-off comparison. Ports 4333 to 4336. |
-| `r2-finish2` | 1 December at 11:34, from f01814f, in `r2-finish`'s worktree and on its branch | The dimmed cards stay off the head, by the rule above, with the `--layout` check extended to every card and shown to fail on a scratch change, and stills at 1440 by 900, 1280 by 720, 1024 by 768, 900 by 650 and 960 by 540. The private Chrome adapter selected through `ORCA_BIN`, with usage lines in the lifecycle and smoke scripts and one run of each. Then the whole matrix, every browser script three times, and the switch-off comparison against 8d9e433. Ports 4333 to 4338. |
+| `r2-finish2` | 1 December at 11:34, from f01814f, in `r2-finish`'s worktree and on its branch. Finished at 6707ad9, and the branch merged as b59ee63 | The dimmed cards stay off the head, by the rule above, with the `--layout` check extended to every card and shown to fail on a scratch change, and stills at 1440 by 900, 1280 by 720, 1024 by 768, 900 by 650 and 960 by 540. The private Chrome adapter selected through `ORCA_BIN`, with usage lines in the lifecycle and smoke scripts and one run of each. Then the whole matrix, every browser script three times, and the switch-off comparison against 8d9e433. Ports 4333 to 4338. |
+| `r2-finish3` | 1 December at 13:35, from 6707ad9, in `r2-finish`'s worktree and on its branch | The dimmed cards settle and stay still, by the rule above: one decision when a passage opens, a glide on the stage's spring, a cross-fade between forms, and the robot's body left clear wherever a place of the same form allows. The `--layout` script's continuity checks, shown to fail on 6707ad9 first. Stills of the end frames, of one view one and three seconds after settling, and of the glide. Then the matrix once, `--layout` three times, every other browser script once, and the switch-off comparison against 8d9e433. Ports 4333 to 4338. |
 
 What each owns, so the branches merge:
 
@@ -358,7 +400,7 @@ What each owns, so the branches merge:
 - `r2-answers-claude`: what `r2-answers` owned, and one added line in `package.json` with its entries in the lockfile. `r2-home` may remove packages that only the old template used, so the two may meet in the lockfile; `r2-join` regenerates it if they do. Since the coordinator's answer on 30 November it may also change the `generationEnabled` expression and its import in `app/studio/page.tsx` and `app/ask/page.tsx`, and nothing else in those two files. `r2-home` has since moved the first of them to `app/(studio)/page.tsx`.
 - `r2-join`: whatever the joined branch needs, once nothing else is running.
 - `r2-replies`: `lib/assistant/generation.ts`, `handler.ts`, `types.ts`, and `events.ts` only if its test requires it; `scripts/assistant-live-eval.mjs`; `scripts/assistant-stub-claude.mjs` by addition only; the tests under `tests/assistant/` for those; `docs/assistant-delivery.md` and a new `docs/assistant-reply-rules.md`.
-- `r2-finish`, and after it `r2-finish2`: `app/**`, `components/**` outside `components/studio/scene/**`, the browser scripts `scripts/verify-studio-*.mjs` and `scripts/studio-*.mjs`, and the Studio's tests under `tests/assistant/`.
+- `r2-finish`, and after it `r2-finish2` and `r2-finish3`: `app/**`, `components/**` outside `components/studio/scene/**`, the browser scripts `scripts/verify-studio-*.mjs` and `scripts/studio-*.mjs`, and the Studio's tests under `tests/assistant/`.
 
 `StudioExperience.tsx`, `tests/assistant/studio-experience.test.cjs` and `tests/assistant/studio-panel.test.cjs` are shared by the lanes that run together. Change only the lines your task needs there, do not reorder or reformat anything, and list the lines you touched in your report.
 

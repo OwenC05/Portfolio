@@ -292,7 +292,7 @@ export default function StudioAssistantPanel({
       // A short answer also needs enough space below it to scroll the question away.
       region.style.setProperty('--answer-body-height', `${body.clientHeight}px`)
       body.scrollTop += line.getBoundingClientRect().top - body.getBoundingClientRect().top - 10
-      return () => region.style.removeProperty('--answer-body-height')
+      return () => { region.style.removeProperty('--answer-body-height') }
     }
     if (body.scrollHeight <= body.clientHeight) return
     const top = region.getBoundingClientRect().top

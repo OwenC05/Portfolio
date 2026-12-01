@@ -90,3 +90,5 @@ On arrival the scrolling area aligns the first answer paragraph 10 CSS px below 
 ### 5.5. Declined answers
 
 A declined written answer retains its heading and now ends the timing line with “no answer”. The CPU assertion requires the complete updated status and the browser checks its heading and ending. Source search retains its original “not supported” label.
+
+An enabled build exposed a TypeScript error in the phone-scroll effect cleanup. The cleanup now discards the previous CSS property value returned by the DOM API, as React requires.

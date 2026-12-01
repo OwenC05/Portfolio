@@ -149,10 +149,9 @@ export function observeScene() {
       }
       const head = joint('APA_face')
       const tray = joint('APA_tray')
-      let headBounds
-      if (measureHead) {
+      function meshBounds(names) {
         let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity
-        for (const name of ['APA_head', 'APA_face']) {
+        for (const name of names) {
           const mesh = scene.getObjectByName(name)
           const positions = mesh.geometry.getAttribute('position')
           const point = mesh.position.clone()
@@ -162,11 +161,14 @@ export function observeScene() {
             top = Math.min(top, p.y); bottom = Math.max(bottom, p.y)
           }
         }
-        headBounds = { left, top, right, bottom }
+        return { left, top, right, bottom }
       }
+      const headBounds = measureHead && meshBounds(['APA_head', 'APA_face'])
+      const bodyBounds = measureHead === 'body' && meshBounds(['APA_body', 'APA_body_cap', 'APA_collar', 'APA_mitten_L', 'APA_mitten_R'])
+      const glowBounds = measureHead === 'body' && meshBounds(['HologramTip'])
       const last = monitors.get(id)
       return {
-        centre: last && pixel(last.ndc), head, tray, headBounds,
+        centre: last && pixel(last.ndc), head, tray, headBounds, bodyBounds, glowBounds,
         tip: head && tray && { x: head.x + .84 * (tray.x - head.x), y: head.y + .84 * (tray.y - head.y) },
         fittedHeight: last && last.fitted * box.height, drawnAt: last?.at,
         host: box.toJSON(), heading: last?.heading, fov: last?.fov,

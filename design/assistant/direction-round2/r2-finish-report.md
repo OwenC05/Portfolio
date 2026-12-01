@@ -580,3 +580,23 @@ All 67 recorded Chrome profiles were absent at shutdown. Ports 4333–4338 had z
 | This worktree’s `.next` | 198 | 169,199,093 | Final switch-off production build, including its caches. |
 
 The first worker’s scratch directory and its junctions remain in place as requested. Its size at handoff appears in section 4. This dispatch committed the dimmed-card change in `b783a09`, the private verifier wiring in `8dbfb4f` and the long-question fixture in `33d57a6`. The final commit adds these verification receipts. All tracked changes stayed in the assigned files. This completes the checks listed as outstanding in section 4.
+
+## 8. Movement on the starting build, 1 December
+
+The production build at `6707ad9` with written answers enabled exited 0 in 34 s. Every answer came from the loopback stub. With the stage still at that revision, `node scripts/verify-studio-answers-browser.mjs --layout` exited 1 in 451 s. It passed 100 of 149 cases. The original cases passed 84/85. At 1024 × 600 with 02 open the ordinary-motion open passage came within 15.01 px of the viewport edge, against the existing 16 px minimum. The new motion cases passed 16/64. All 32 ordinary-motion openings failed, as did 16 reduced-motion openings.
+
+The sampler records all four cards’ displayed top-left corners on each animation frame. A capturing click listener takes the starting rectangles before the button opens its passage. Two preceding frames establish incoming velocity. The verifier gives the returned orbit 1.2 s before each opening. Each trace had 201–291 frames and continued for 4.01–5.54 s after the existing open-passage settle detector. The separate 50 ms mesh and glass measurements still run for at least 81 samples. They now also project the body, collar, cap, both mittens and the base light’s quad through the drawn camera.
+
+For stiffness 150 and damping 17, the stage’s semi-implicit Euler spring peaks at 5.74 times a unit step per second with a 1/120 s integration step. The per-frame limit is `(5.74 × 1.10 × click-to-rest distance + incoming speed) × min(0.050, frame seconds + 1/120) + 2` CSS pixels. The 10% speed margin, one substep for frame phase, and 2 px for transform rounding and bob are included in the figures below. Every ordinary-motion interval is checked individually, including the open card. At rest, the dimmed limit is 0.5 px per frame. Reduced motion allows one direct move, counting changes larger than two 0.01 px transform quanta.
+
+| Viewport, 02 open | Card | Largest frame move | Limit on that frame | Largest after settling | Forms from activation |
+| --- | ---: | ---: | ---: | ---: | --- |
+| 1440 × 900 | 03 | 432.92 px | 164.60 px | 2.84 px | full |
+| 1024 × 768 | 02 (open) | 130.98 px | 15.71 px | 4.87 px | full |
+| 1024 × 768 | 03 | 474.30 px | 140.49 px | 474.30 px | full → heading → full → heading |
+| 1024 × 768 | 04 | 592.15 px | 55.51 px | 500.01 px | full → heading |
+| 960 × 540 | 04 | 333.34 px | 20.25 px | 0.00 px | full → badge |
+| 900 × 650 | 01 | 539.39 px | 43.00 px | 0.05 px | full → badge → heading → badge |
+| 900 × 650 | 04 | 432.20 px | 58.70 px | 0.05 px | full → heading → badge → heading → badge |
+
+At both 960 × 540 and 1024 × 600, all three dimmed cards moved twice under reduced motion on every opening. The new checks count transitions between painted full, heading and badge forms. A full card that changes between its own place and another full-size place retains its form. No existing assertion was replaced or removed.

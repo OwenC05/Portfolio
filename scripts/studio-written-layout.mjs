@@ -2,7 +2,69 @@ import assert from 'node:assert/strict'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
-// These two functions run in the page. Read the drawn camera and meshes again for each sample.
+// Run in the page. Capture the last displayed boxes at activation, before React expands the card.
+async function watchOpening(face) {
+  const cards = [...document.querySelectorAll('[data-holo-card]')]
+  const positions = () => cards.map(el => {
+    const {x, y} = el.getBoundingClientRect()
+    const place = el.dataset.dimmedPlace || 'current'
+    return {x, y, place, form: place === 'current' ? 'full' : place}
+  })
+  const frame = () => new Promise(done => requestAnimationFrame(done))
+  // Exercise an opening from the returned orbit, including its actual incoming velocity.
+  const ready = performance.now() + 1200
+  while (performance.now() < ready) await frame()
+  let previous = {time: await frame(), cards: positions()}
+  let last = {time: await frame(), cards: positions()}
+  const frames = []
+  let ticket, clickTime
+  function sample(time) {
+    previous = last
+    last = {time, cards: positions()}
+    if (frames.length) frames.push(last)
+    ticket = requestAnimationFrame(sample)
+  }
+  ticket = requestAnimationFrame(sample)
+  face.addEventListener('click', () => {
+    clickTime = performance.now()
+    frames.push(previous, {time: last.time, cards: positions()})
+  }, {capture: true, once: true})
+  window.__finishOpening = () => {
+    cancelAnimationFrame(ticket)
+    return {clickTime, frames}
+  }
+}
+
+function openingMotion({clickTime, frames}, settled, open, reduced) {
+  const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
+  assert.ok(frames.length > 3 && frames.at(-1).time - settled >= 4000, 'four seconds of presented frames after settle')
+  // stage.ts uses k=150, damping=17, semi-implicit Euler at <=1/120 s and <=50 ms/frame.
+  // A unit step from rest peaks at 5.74 units/s (5.65 in continuous time). Allow 10%
+  // plus the measured incoming speed, one integration substep of frame phase and 2px rounding/bob.
+  const peak = 5.74 * 1.10
+  const cards = frames[1].cards.map((start, i) => {
+    const end = frames.at(-1).cards[i]
+    const inherited = distance(frames[0].cards[i], start) / Math.max(0.001, (frames[1].time - frames[0].time) / 1000)
+    const speed = peak * distance(start, end) + inherited
+    let largest = {move: 0, bound: 0, at: 0, dt: 0}, excess = 0, after = 0, moves = 0
+    const forms = [start.form]
+    for (let j = 2; j < frames.length; j++) {
+      const before = frames[j - 1], current = frames[j], card = current.cards[i]
+      const move = distance(before.cards[i], card)
+      const dt = current.time - before.time
+      const bound = speed * Math.min(0.05, Math.max(0, dt) / 1000 + 1 / 120) + 2
+      if (move > largest.move) largest = {move, bound, at: current.time - clickTime, dt}
+      if (move > 0.02) moves++ // two 0.01px transform quanta
+      if (card.form !== forms.at(-1)) forms.push(card.form)
+      if (before.time >= settled) after = Math.max(after, move)
+      excess = Math.max(excess, move - bound)
+    }
+    return {rank: i + 1, end, forms, largest, excess, after, moves,
+      passed: (reduced || excess === 0) && (i === open || (forms.length <= 2 && after <= 0.5 && (!reduced || moves <= 1)))}
+  })
+  return {samples: frames.length - 1, holdMs: frames.at(-1).time - settled, cards}
+}
+
 async function waitForOpenCard() {
   const card = document.querySelector('[data-holo-card][data-expanded=true]')
   const started = performance.now()
@@ -14,7 +76,7 @@ async function waitForOpenCard() {
       last = box
       quietSince = performance.now()
     }
-    if (performance.now() - started >= 550 && performance.now() - quietSince >= 150) return
+    if (performance.now() - started >= 550 && performance.now() - quietSince >= 150) return performance.now()
   }
   throw new Error('The opened passage did not settle')
 }
@@ -71,9 +133,9 @@ async function measureOpenCard() {
     let timer
     function sample() {
       try {
-        const {headBounds, head, tray} = window.__studioView('copilot', true)
+        const {headBounds, bodyBounds, glowBounds, head, tray} = window.__studioView('copilot', 'body')
         modes.add(stage.dataset.holoMode)
-        samples.push({ at: performance.now() - started, card: rect(card), head: headBounds, anchors: {head, tray},
+        samples.push({ at: performance.now() - started, card: rect(card), head: headBounds, body: bodyBounds, glow: glowBounds, anchors: {head, tray},
           panel: rect(panelNode), dimmed: dimmedSample() })
         if (samples.length >= 81 && samples.at(-1).at >= 4000) { clearInterval(timer); resolve() }
       } catch (error) { clearInterval(timer); reject(error) }
@@ -82,6 +144,7 @@ async function measureOpenCard() {
     sample()
   })
   const head = union(samples.map(s => s.head))
+  const body = union(samples.map(s => s.body)), glow = union(samples.map(s => s.glow))
   const distance = (a, b) => Math.hypot(Math.max(0, a.left - b.right, b.left - a.right),
     Math.max(0, a.top - b.bottom, b.top - a.bottom))
   const gap = Math.min(...samples.map(s => distance(s.card, head)))
@@ -131,11 +194,11 @@ async function measureOpenCard() {
     const clear = headGap >= 16 && !panelOverlap && !openOverlap && !interiorOverlap && !hides.length &&
       poses.every(p => p.place === 'current' || Math.min(p.box.left, innerWidth - p.box.right,
         p.box.top, innerHeight - p.box.bottom) >= 16) && poses.every(p => p.formOK) && rowOK && treatmentOK
-    return {rank: el.dataset.rank, box: union(poses.map(p => p.box)), gap: headGap, edge, placements,
+    return {rank: el.dataset.rank, box: union(poses.map(p => p.box)), gap: headGap, edge, placements, coversBody: poses.some(p => intersects(p.box, body)),
       name: button.getAttribute('aria-label'), openOverlap, panelOverlap, interiorOverlap, hides, rowOK, treatmentOK, clear,
       ...(crossing && {crossing: {open: crossing.card, dimmed: crossing.dimmed[i].box}})}
   })
-  return {card: union(samples.map(s => s.card)), head, gap, panel, panelGap, edgeGap, modes: [...modes], otherCards,
+  return {card: union(samples.map(s => s.card)), head, body, glow, gap, panel, panelGap, edgeGap, modes: [...modes], otherCards,
     visibleLines, maxHeight, headerHeight, naturalHeader, actionHeight, naturalActions,
     overflow: passage.scrollHeight > passage.clientHeight, scrollbar: style.scrollbarWidth,
     gutter: passage.offsetWidth - passage.clientWidth, scrollName: passage.getAttribute('aria-label'),
@@ -221,11 +284,15 @@ export async function checkWrittenLayout({ layout, width, height, read, click, s
   for (let index = 0; index < 4; index++) {
     const face = faceAt(index)
     await read(face + '.focus({preventScroll:true})')
+    await read('(' + watchOpening + ')(' + face + ')')
     await key('Enter', 13)
     await until(() => read(face + ".getAttribute('aria-expanded') === 'true'"), 'opened card ' + (index + 1))
-    await read('(' + waitForOpenCard + ')()')
+    const settled = await read('(' + waitForOpenCard + ')()')
     if (index === 1) await still('start')
     const trace = await read('(' + measureOpenCard + ')()')
+    const frames = await read('new Promise(done => requestAnimationFrame(() => done(window.__finishOpening())))')
+    const motion = openingMotion(frames, settled, index, trace.reduced)
+    record('motion ' + (index + 1), motion.cards.every(card => card.passed), motion)
     await dimmedStill(index)
     if (index === 1) await still('end')
     assert.equal(trace.reduced, layout.motion === 'reduce')

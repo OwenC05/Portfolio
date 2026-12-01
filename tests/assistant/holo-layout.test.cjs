@@ -14,6 +14,7 @@ const root = path.resolve(__dirname, '../..')
 const L = createLoader()(
   path.join(root, 'components/studio/assistant/holo/layout.ts')
 )
+const { arrangeDimmed } = createLoader()(path.join(root, 'components/studio/assistant/holo/dimmed.ts'))
 const css = fs.readFileSync(
   path.join(root, 'components/studio/assistant/assistant.module.css'),
   'utf8'
@@ -23,6 +24,56 @@ const DESKTOP = { w: 1440, h: 900, compact: false, bottomInset: 0 }
 const PHONE = { w: 390, h: 844, compact: true, bottomInset: 0 }
 const CARD = { w: 216, h: 193 }
 const PHONE_CARD = { w: 152, h: 110 }
+const cardPadding = { left: 16.2, top: 14.6, right: 16.2, bottom: 17 }
+
+test('a clear 1280px orbit keeps its exact positions, including the touching card edges', () => {
+  const full = { w: 216, h: 214 }
+  const card = (x, y) => ({ full, box: { x, y, ...full }, heading: { w: 216, h: 131.28 },
+    badge: { w: 47.66, h: 32 }, ink: [{ x: 16, y: 15, w: 48, h: 32 }, { x: 16, y: 51, w: 157, h: 40 }],
+    padding: cardPadding, scale: 1, z: 2 })
+  const panel = { x: 77, y: 94, w: 346, h: 594 }
+  const open = { x: 883, y: 79, w: 365, h: 466 }
+  const cards = [card(450, 110), card(651, 443), card(450, 341)]
+  const seats = () => arrangeDimmed({ w: 1280, h: 720 }, panel, open, cards)
+  assert.deepEqual(seats(), cards.map(c => ({ box: c.box, place: 'current' })))
+  cards[2] = card(650, 215)
+  const repaired = seats()
+  assert.deepEqual(repaired.map(s => s.place), ['current', 'current', 'full'])
+  assert.deepEqual(repaired.slice(0, 2).map(s => s.box), cards.slice(0, 2).map(c => c.box))
+  assert.ok(!L.overlaps(repaired[2].box, L.desktopHead({ w: 1280, h: 720 }), 16))
+})
+
+test('when three original-width headings cannot fit, the badges share one clear, ordered row', () => {
+  const view = { w: 960, h: 540 }
+  const panel = { x: 58, y: 70, w: 320, h: 446 }, open = { x: 656, y: 24, w: 280, h: 492 }
+  const cards = [298, 24, 245].map((y, i) => ({ full: { w: 216, h: 213.84 }, box: { x: 402, y, w: 216, h: 213.84 },
+    heading: { w: 216, h: 131.28 }, badge: { w: i === 1 ? 36.45 : 47.66, h: 32 },
+    ink: [{ x: 16, y: 51.39, w: 114, h: 19 }], padding: cardPadding, scale: 1, z: 2 }))
+  const seats = arrangeDimmed(view, panel, open, cards)
+  const head = L.desktopHead(view)
+  for (const [i, { box, place }] of seats.entries()) {
+    assert.equal(place, 'badge')
+    assert.equal(box.w, cards[i].badge.w)
+    assert.equal(box.y, head.y + head.h + 16)
+    assert.ok(!L.overlaps(box, open) && !L.overlaps(box, panel))
+    if (i) assert.ok(Math.abs(box.x - seats[i-1].box.x - seats[i-1].box.w - 8) < 1e-8)
+  }
+})
+
+test('diagonal head clearance uses the shortest rectangle distance', () => {
+  const view = { w: 1280, h: 720 }, head = L.desktopHead(view)
+  const full = { w: 216, h: 214 }
+  const panel = { x: 77, y: 94, w: 346, h: 594 }, open = { x: 950, y: 35, w: 300, h: 130 }
+  const below = (dx, dy) => arrangeDimmed(view, panel, open, [{
+    box: { x: head.x + head.w + dx, y: head.y + head.h + dy, ...full },
+    full, heading: { w: 216, h: 131 }, badge: { w: 48, h: 32 }, padding: cardPadding, scale: 1, z: 2, ink: [],
+  }])[0]
+  assert.equal(below(12, 12).place, 'current')
+  const { box, place } = below(6, 8)
+  assert.equal(place, 'full')
+  assert.ok(Math.abs(box.x - head.x - head.w - 9.6) < 1e-8)
+  assert.ok(Math.abs(box.y - head.y - head.h - 12.8) < 1e-8)
+})
 // The framing the render lane eases to on open: head near 62% across.
 const FRAMED = {
   head: { x: 893, y: 360 },
@@ -243,6 +294,28 @@ test('fixed layout: a grid beside the right-centre chat, no threads, nothing ove
   const { result } = layout(DESKTOP, 'orbit', null, 2)
   assert.equal(result.mode, 'fallback')
   assert.equal(result.origin, null)
+})
+
+test('written desktop passages reserve space from the motion envelope independent of the question', () => {
+  for (const [w, h, orbit] of [[1440, 900, true], [1280, 720, true], [1024, 768, true],
+    [1024, 600, true], [960, 540, true], [900, 650, true], [800, 500, false], [641, 481, false]]) {
+    assert.equal(L.writtenOrbitFits({ w, h, compact: false }), orbit, `${w} × ${h}`)
+  }
+  const result = (w, h, head, tray, cardHeight) => {
+    const view = { w, h, compact: false }
+    return L.computeLayout({ view, mode: 'orbit', chat: chatBox(view, 'orbit', h - 80),
+      robot: { head, tray, pxPerUnit: 200 }, cards: [{ w: 440, h: cardHeight }], expanded: 0, generationEnabled: true })
+  }
+  const side = result(1024, 768, { x: 635, y: 304 }, { x: 635, y: 456 }, 400)
+  assert.equal(side.boxes[0].w, 280)
+  assert.ok(side.boxes[0].x >= 696 + 16 && side.boxes[0].x + 280 <= 1024 - 16)
+  for (const [height, expected] of [[180, 180], [410, 317]]) {
+    const below = result(900, 650, { x: 558, y: 260 }, { x: 558, y: 386 }, height)
+    assert.equal(below.boxes[0].w, 431)
+    assert.equal(below.boxes[0].y, 316)
+    assert.equal(below.boxes[0].h, expected)
+    assert.equal(below.focus.maxH, 317)
+  }
 })
 
 test('phones: cards fan above the sheet within the screen; an open passage takes the sheet', () => {
@@ -947,11 +1020,14 @@ test('opened written citations leave the phone sheet and short-window controls i
 test('written-answer typography, plate, quote and motion use the specified tokens', () => {
   const token = (name) => declared(css, '.stage', '--holo-' + name)
   for (const [name, value] of Object.entries({
-    'answer-size': '0.9375rem', 'answer-leading': '1.55', 'answer-time': '180ms', uncited: '0.72',
+    'answer-size': '1rem', 'answer-leading': '1.5625', 'answer-time': '180ms', uncited: '0.72',
     'cite-target': '44px', 'cite-height': '1.5rem', 'cite-width': '1.75rem', 'cite-padding': '0 0.4rem',
     'cite-radius': '6px', 'cite-size': '0.75rem', 'cite-weight': '600', 'cite-tracking': '0.04em',
     'plate-padding': '0 0.35rem', 'quote-radius': '2px',
   })) assert.equal(token(name), value, name)
+  const phone = block(`@media ${L.COMPACT_QUERY} {`)
+  assert.equal(declared(phone, '.stage', '--holo-answer-size'), '0.9375rem')
+  assert.equal(declared(phone, '.stage', '--holo-answer-leading'), '1.55')
   const own = (selector, prop) => declared(css.replace(/,\s*\n\s*/g, ', '), selector, prop)
   assert.equal(own('.answerText', 'color'), 'var(--holo-text)')
   assert.equal(own('.answerText', 'font-size'), 'var(--holo-answer-size)')

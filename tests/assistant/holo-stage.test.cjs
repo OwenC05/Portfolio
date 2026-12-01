@@ -676,3 +676,27 @@ test('written citations give CSS control of opacity even during card launch', ()
     holo.dispose()
   }
 })
+
+test('an enabled desktop chooses one layout for all cards until its window is resized', () => {
+  const s = setup({ w: 800, h: 500, cards: 4 })
+  const options = { generationEnabled: true, reducedMotion: true }
+  const robot = { head: { x: 495, y: 200 }, tray: { x: 495, y: 298 }, pxPerUnit: 170 }
+  s.publish(robot)
+  const stage = s.mount(options)
+  s.runTo(2500)
+  assert.equal(s.stage.dataset.holoMode, 'fallback')
+  for (const selectedKey of ['hit-1', 'hit-4', null]) {
+    stage.update(s.state({ ...options, selectedKey, writtenAnswer: !!selectedKey }))
+    s.publish({ ...robot, head: { x: 520, y: 185 } })
+    s.runTo(s.clock.t + 500)
+    assert.equal(s.stage.dataset.holoMode, 'fallback')
+  }
+  s.win.innerWidth = 1024
+  s.win.emit('resize')
+  s.runTo(s.clock.t + 500)
+  assert.equal(s.stage.dataset.holoMode, 'orbit')
+  s.publish({ ...robot, head: { x: 380, y: 190 } })
+  s.runTo(s.clock.t + 500)
+  assert.equal(s.stage.dataset.holoMode, 'orbit')
+  stage.dispose()
+})

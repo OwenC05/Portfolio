@@ -6,6 +6,7 @@
  * page, calls these functions and writes the results as transforms.
  */
 import type { AssistantAnchors } from '@/lib/studio-anchors'
+import { ASSISTANT_VIEW } from '../../scene/view-config'
 
 export interface Point {
   readonly x: number
@@ -397,6 +398,7 @@ export interface LayoutInput {
   readonly expanded: number
   /** A written answer keeps its citation buttons reachable while reading a passage. */
   readonly keepChatVisible?: boolean
+  readonly generationEnabled?: boolean
 }
 
 export interface LayoutResult {
@@ -408,7 +410,7 @@ export interface LayoutResult {
   /** The robot's head and body, which threads route around; null when fixed. */
   readonly avoid: Box | null
   /** Width and height cap for the expanded card. */
-  readonly focus: { readonly w: number; readonly maxH: number }
+  readonly focus: Readonly<PassageSize>
   /** Card width the layout chose (short windows only); null keeps the stylesheet's width. */
   readonly cardW: number | null
   /**
@@ -446,6 +448,12 @@ export function cardRegion(
 /** Narrowest expanded card on desktop. */
 const MIN_FOCUS_W = 280
 
+interface PassageSize { w: number; maxH: number; belowHead?: boolean }
+
+function desktopFocusWidth(regionWidth: number, cap = Math.min(440, regionWidth)) {
+  return Math.floor(clamp(regionWidth * 0.9, MIN_FOCUS_W, cap))
+}
+
 /** Free width beside the robot, on its roomier side, within `region`. */
 function roomBesideRobot(region: Box, robot: RobotPoints): number {
   const body = robotBox(robot)
@@ -462,7 +470,7 @@ export function focusSize(
   view: Viewport,
   region: Box,
   robot: RobotPoints | null = null
-): { w: number; maxH: number } {
+): PassageSize {
   if (view.compact) {
     const m = edgeMargin(view)
     return {
@@ -476,7 +484,7 @@ export function focusSize(
     if (room >= MIN_FOCUS_W) cap = Math.min(cap, room)
   }
   return {
-    w: Math.floor(clamp(region.w * 0.9, MIN_FOCUS_W, cap)),
+    w: desktopFocusWidth(region.w, cap),
     maxH: Math.round(Math.max(200, region.h)),
   }
 }
@@ -567,6 +575,81 @@ function focusBox(
   const box = { x, y: cy - size.h / 2, w: size.w, h: size.h }
   clampInto(box, region)
   return box
+}
+
+const PASSAGE_GAP = 16
+
+// Union of the projected head and face through the presenting beat, relative to
+// the desktop camera's fixed focus. Lens scale is proportional to viewport height.
+// The browser verifier measures mesh vertices independently of these outward bounds.
+export function desktopHead(view: Viewport): Box {
+  const x = view.w * ASSISTANT_VIEW.desktop.headX
+  const y = view.h * ASSISTANT_VIEW.desktop.headY
+  // The card spring rounds its transform after targeting this edge.
+  const left = Math.floor(x - view.h * 0.080) - 1
+  const right = Math.ceil(x + view.h * 0.081) + 1
+  const top = Math.floor(y - view.h * 0.105)
+  const bottom = Math.ceil(y + view.h * 0.060 + 0.5)
+  return { x: left, y: top, w: right - left, h: bottom - top }
+}
+
+/** Tallest desktop card face (two title lines and a section), its actions,
+ * borders and padding, plus four 1.5rem lines of readable passage. */
+function minimumReadingHeight(view: Viewport, width: number) {
+  const rem = view.rem ?? 16
+  const faceRem = 1.85 + 2 + 2 * 1.3 + 0.6875 * 1.5 + 2 * 0.3
+  const passageRem = 0.95 + 0.8 + 0.85 + 4 * 1.5
+  const actionHeight = Math.max(44, 1.5 * rem + 2)
+  // In a narrow passage the two actions wrap with a half-rem row gap.
+  const actions = width < 24 * rem ? 2 * actionHeight + 0.5 * rem : actionHeight
+  return Math.ceil(3 + actions + (faceRem + passageRem) * rem)
+}
+
+/** Can the largest open passage fit in orbit? Never depends on its content
+ * or the head's instantaneous pose. The stage caches this decision per viewport. */
+export function writtenOrbitFits(view: Viewport): boolean {
+  const head = desktopHead(view)
+  const panelRight = chatColumnRight(view)
+  const leftRoom = head.x - panelRight - 2 * PASSAGE_GAP
+  const rightRoom = view.w - head.x - head.w - 2 * PASSAGE_GAP
+  const below = view.h - head.y - head.h - 2 * PASSAGE_GAP - 1
+  const belowWidth = view.w - panelRight - 2 * PASSAGE_GAP
+  const regionWidth = view.w - edgeMargin(view) - panelRight - CHAT_GAP
+  const width = desktopFocusWidth(regionWidth)
+  return Math.max(leftRoom, rightRoom) >= MIN_FOCUS_W ||
+    (belowWidth >= width && below >= minimumReadingHeight(view, width))
+}
+
+function writtenPassageBox(view: Viewport, region: Box, size: Size, robot: RobotPoints, focus: PassageSize): Box {
+  // The DOM width still belongs to the previous frame until ResizeObserver runs.
+  const current = focusBox(view, region, { w: focus.w, h: size.h }, robot)
+  const head = desktopHead(view)
+  if (!overlaps(current, head, PASSAGE_GAP)) return current
+
+  const leftEdge = chatColumnRight(view) + PASSAGE_GAP
+  const rightEdge = view.w - PASSAGE_GAP
+  const near = head.x - PASSAGE_GAP
+  const far = head.x + head.w + PASSAGE_GAP
+  const left = current.x + current.w / 2 < head.x + head.w / 2
+  const currentRoom = left ? near - leftEdge : rightEdge - far
+  if (currentRoom >= MIN_FOCUS_W) {
+    // Keep the outer edge where possible. Move it towards the scene edge only
+    // as far as needed to keep a 280px reading width.
+    const width = Math.min(current.w, Math.max(MIN_FOCUS_W,
+      Math.floor(left ? near - current.x : current.x + current.w - far)))
+    focus.w = Math.min(width, Math.floor(currentRoom))
+    return { ...current, x: left ? near - focus.w : far, w: focus.w }
+  }
+  if ((left ? rightEdge - far : near - leftEdge) >= MIN_FOCUS_W) {
+    focus.w = MIN_FOCUS_W
+    return { ...current, x: left ? far : near - focus.w, w: focus.w }
+  }
+
+  const y = head.y + head.h + PASSAGE_GAP
+  // CSS caps only a passage whose natural height exceeds the space below.
+  focus.belowHead = true
+  focus.maxH = view.h - PASSAGE_GAP - y - 1
+  return { ...current, y, h: Math.min(size.h, focus.maxH) }
 }
 
 /** The whole overlay layout for one frame. */
@@ -869,8 +952,13 @@ export function computeLayout(input: LayoutInput): LayoutResult {
     : fallbackTargets(view, slotCards, region)
   const soft: Box[] = robot ? [robotBox(robot)] : []
   let focusTarget: Box | null = null
-  if (expanded >= 0 && expanded < cards.length)
-    focusTarget = focusBox(view, region, cards[expanded], robot, input.keepChatVisible)
+  if (expanded >= 0 && expanded < cards.length) {
+    if (robot && !view.compact && input.generationEnabled) {
+      focusTarget = writtenPassageBox(view, region, cards[expanded], robot, focus)
+    } else {
+      focusTarget = focusBox(view, region, cards[expanded], robot, input.keepChatVisible)
+    }
+  }
   const hard: Box[] = focusTarget ? [focusTarget] : []
   const others = targets.filter((_, i) => i !== expanded)
   const placed = repairOverlaps(

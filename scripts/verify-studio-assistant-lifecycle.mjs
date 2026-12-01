@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict'
+// Private Chrome against a local production build (PowerShell, from the repository root):
+// $env:ORCA_BIN='./scripts/studio-browser-chrome.mjs'; $env:STUDIO_BASE='http://127.0.0.1:4335'
+// node scripts/verify-studio-assistant-lifecycle.mjs private <evidence-directory>
 import { browser, nativeVisibility, tag, phoneButton } from './studio-browser-helpers.mjs'
 
 const { base, observations, call, read, evaluate, check, waitFor, viewport, prepare, pointer,
@@ -97,6 +100,9 @@ scenario('Assistant results, cancel, failure and no-match complete', () => {
  check('Tab remains inside the native assistant dialog',evaluate(`JSON.stringify(document.querySelector('dialog').contains(document.activeElement))`))
  evaluate(`window.__lifecycleRealFetch=window.fetch;JSON.stringify(true)`)
  ask('What has Owen worked on at LexisNexis?');call('wait','--text','Finished in')
+ // The DOM can finish before the renderer publishes the source count for its next frame.
+ const lastDraw = Number(scene().studioRenderCount)
+ waitFor(`Number(document.querySelector('canvas').dataset.studioRenderCount) > ${lastDraw}`, 'A scene frame after the completed source search')
  const chips=evaluate(`JSON.stringify([...document.querySelectorAll('dialog [data-holo-card] button[data-hit-key]')].map(b=>({key:b.dataset.hitKey,label:b.getAttribute('aria-label'),expanded:b.getAttribute('aria-expanded')})))`)
  check('Real source query renders four labelled glass cards and four scene cards',chips.length===4&&chips.every((c,i)=>c.label.startsWith(`Source ${i+1} of 4: `)&&c.expanded==='false')&&scene().assistantCardCount==='4')
  keyControl('button',/^Source 1 of 4:/,'ArrowLeft')

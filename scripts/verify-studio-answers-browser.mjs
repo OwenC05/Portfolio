@@ -262,8 +262,9 @@ async function checkPage(browser, width, height, enabled, pace, offReason, layou
       await pace()
       const before = responses.length
       const marker = mode === 'cancel' ? 'timeout' : mode
+      // Wide words put the first answer line below the desktop fold within the question limit.
       const question = mode === 'empty' ? 'zzyxxqv' : 'What has Owen worked on at LexisNexis?' +
-        (mode === 'good' ? ' LexisNexis'.repeat(48) : '') + (enabled ? ' [stub:' + marker + ']' : '')
+        (mode === 'good' ? ' WWWWWWWWWWWWWW'.repeat(34) : '') + (enabled ? ' [stub:' + marker + ']' : '')
       await click("document.querySelector('[data-holo-chat] textarea')")
       await send('Input.insertText', { text: question })
       await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 })

@@ -511,3 +511,7 @@ On the first adapter run against the switch-off production build, lifecycle pass
 | node scripts/verify-studio-assistant-browser.mjs private <evidence-directory> | 0 | 46/46 | 1 |
 
 The lifecycle visibility case launches a second isolated Chrome. All three profiles were absent after the two passing runs, as were the four profiles from the two earlier lifecycle attempts. The verifier processes used 127.0.0.1:4335 and the checked-in adapter. They issued no Orca CLI or embedded-browser command. The dimmed-card work and its eight review frames are in b783a09.
+
+## 7. Final verification
+
+The first switch-on run on 8dbfb4f caught a fixture that did not trigger desktop scrolling. At 1440 × 900 the original long question measured 472.91 px tall. The first answer line began at 508.89 px in a 587 px panel body, so it was already visible at scrollTop 0. The assertion requires the panel to scroll partway to show the first line. The good-answer fixture now uses wide words within the question length limit. A focused browser probe measured a 944.64 px question, scrollTop 419 of 671 px and a visible first line at 561.63 px. The original scroll, focus, citation and typography assertions all passed on that probe. Only this fixture input changed.

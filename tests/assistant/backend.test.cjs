@@ -86,7 +86,7 @@ test('retrieval ranks tags and passages, has stable bounded IDs and excludes dra
 
 test('citation validation rejects unknown IDs, invented quotes, empty references and malformed schemas', () => {
   assert.equal(
-    validateReply(JSON.stringify(reply), hits, config.model).mode,
+    validateReply(JSON.stringify(reply), hits, config.model).outcome,
     'generated'
   )
   for (const bad of [
@@ -112,9 +112,9 @@ test('citation validation rejects unknown IDs, invented quotes, empty references
     { ...reply, citations: [reply.citations[0], reply.citations[0]] },
     { ...reply, answer: '<script>alert(1)</script>' },
   ]) {
-    assert.equal(validateReply(JSON.stringify(bad), hits, config.model), null)
+    assert.equal(validateReply(JSON.stringify(bad), hits, config.model).outcome, 'refused')
   }
-  assert.equal(validateReply('not JSON', hits, config.model), null)
+  assert.equal(validateReply('not JSON', hits, config.model).rejection, 'not-json')
   const abstained = validateReply(
     JSON.stringify({
       ...reply,
@@ -125,8 +125,8 @@ test('citation validation rejects unknown IDs, invented quotes, empty references
     hits,
     config.model
   )
-  assert.equal(abstained.mode, 'abstained')
-  assert.ok(!abstained.text.includes('unsupported model assertion'))
+  assert.equal(abstained.outcome, 'abstained')
+  assert.ok(!abstained.answer.text.includes('unsupported model assertion'))
 })
 
 test('one environment gate controls both pages and the handler without using browser credentials', async () => {
@@ -556,18 +556,18 @@ test('an unlisted model and a missing model have no substitute', () => {
 
 test('the three-sentence third-person policy keeps the independent hard length limit', () => {
   assert.ok(SOURCE_POLICY.endsWith('Keep the answer to at most three short sentences, under 600 characters, and citations to at most four. Write about Owen in the third person, in plain sentences.'))
-  assert.equal(validateReply(JSON.stringify({ ...reply, answer: 'a'.repeat(2000) }), hits, config.model).mode, 'generated')
-  assert.equal(validateReply(JSON.stringify({ ...reply, answer: 'a'.repeat(2001) }), hits, config.model), null)
+  assert.equal(validateReply(JSON.stringify({ ...reply, answer: 'a'.repeat(2000) }), hits, config.model).outcome, 'generated')
+  assert.equal(validateReply(JSON.stringify({ ...reply, answer: 'a'.repeat(2001) }), hits, config.model).rejection, 'answer-too-long')
 })
 
 test('structured output accepts one bare JSON value and rejects wrappers, prose and extra values', () => {
   const body = JSON.stringify(reply)
-  assert.equal(validateReply(' \n' + body + '\t', hits, config.model).mode, 'generated')
+  assert.equal(validateReply(' \n' + body + '\t', hits, config.model).outcome, 'generated')
   const fence = (s) => '\x60\x60\x60json\n' + s + '\n\x60\x60\x60'
   for (const raw of [fence(body), '~~~json\n' + body + '\n~~~', 'before ' + body, body + ' after', body + body,
     'before ' + fence(body), fence(body) + ' after', fence(body) + fence(body), fence(body).slice(0, -1),
     JSON.stringify([reply]), fence(JSON.stringify({ ...reply, extra: true }))])
-    assert.equal(validateReply(raw, hits, config.model), null)
+    assert.equal(validateReply(raw, hits, config.model).outcome, 'refused')
 })
 
 for (const [setting, deployed, expected] of [
@@ -602,6 +602,6 @@ test('evaluation keeps bounded token counts on invalid output and rejects missin
       async () => Response.json({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'invalid' }], usage }),
       1000, metrics => seen.push(metrics))
     assert.equal(answer.fallbackReason, 'invalid-output')
-    assert.deepEqual(seen, [{ stopReason: 'end_turn', validated: false, usage: usage?.input_tokens === 20 ? usage : null }])
+    assert.deepEqual(seen, [{ stopReason: 'end_turn', validated: false, rejection: 'not-json', usage: usage?.input_tokens === 20 ? usage : null }])
   }
 })

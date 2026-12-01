@@ -14,3 +14,27 @@ Measured the unmodified worktree at `15eb18c`, on `OwenC05/r2-replies`, with Nod
 | `node .github/scripts/measure-studio-js-budget.mjs` | 0 | 30 files, 1,738,451 bytes raw, 509,923 gzip, 433,323 Brotli. |
 
 The failing test was “written-answer typography, plate, quote and motion use the specified tokens” at `tests/assistant/holo-layout.test.cjs:954`. Its first assertion expected the answer-size token to be `0.9375rem`. The joined stylesheet sets it to `1rem`. This predates the reply changes and belongs to the answer-view lane.
+
+## 2. Named refusals
+
+`validateReply` now distinguishes generated, abstained and refused replies. It checks the whole citation array’s shape before content and resolves competing faults in rule order across passages. A bare JSON value, 12,000 raw characters, 2,000 answer characters and four distinct passages are hard boundaries. An unsupported provider word is checked last. Each occurrence of “Claude” or “Anthropic” must occur as a whole word in a cited passage, case-insensitively. The full passage can support the name even when the selected quote covers another sentence. The public fallback for an invalid completion remains `invalid-output`.
+
+`node --test tests/assistant/reply-rules.test.cjs tests/assistant/backend.test.cjs` exited 0 with 53 passed. The new file gives one named case per code. A fresh Node child for each case replaced one guard in the TypeScript source returned by `fs.readFileSync`, then ran only the named test. All 13 mutations printed their application marker, exited 1 and produced the expected named assertion failure. The replacements were:
+
+| Code | Input or change from the valid typing-project reply | In-memory challenge |
+| --- | --- | --- |
+| too-large | 12,000 spaces before the valid JSON | Skip the raw length guard. |
+| not-json | A lone opening brace | Parse the malformed fixture as a valid abstention. |
+| wrong-shape | An extra top-level property | Omit the exact key count. |
+| empty-answer | Whitespace only | Skip the trimmed-answer guard. |
+| answer-too-long | 2,001 letters | Skip the answer length guard. |
+| markup-or-link | An answer containing an HTTPS link | Skip the existing pattern. |
+| no-citations | An empty array with a factual answer | Skip the minimum citation count. |
+| unknown-passage | A missing ID with a real quote | Substitute the first hit when the ID is missing. |
+| quote-too-short | An exact 11-character passage | Skip the quote minimum. |
+| quote-too-long | An exact 1,201-character passage | Skip the quote maximum. |
+| quote-not-in-passage | An invented sentence | Skip containment. |
+| too-many-citations | Five distinct supplied passages | Skip the four-passage maximum. |
+| names-model | “Claude helped Owen.” with no supporting passage | Skip the answer-word guard. |
+
+The tests also cover Claude and Anthropic separately, both names in one answer, an uncited supporting passage, inflected words, no text block, empty text, provider refusal, output cap and another stop reason. In `backend.test.cjs`, former null/direct-answer assertions now inspect the refusal or acceptance and its answer. Existing invalid inputs and public fallback checks are retained. The token-count assertion now expects the additional private rejection code. This commit still uses the old handling of abstention content and repeated quotes until task 3.

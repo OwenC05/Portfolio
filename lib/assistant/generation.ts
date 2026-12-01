@@ -33,76 +33,81 @@ export function sourcesAnswer(
   }
 }
 
-function exactKeys(value: object, keys: string[]): boolean {
-  const actual = Object.keys(value).sort()
-  return (
-    actual.length === keys.length &&
-    actual.every((key, index) => key === keys.slice().sort()[index])
-  )
+export type ReplyRejection =
+  | 'too-large' | 'not-json' | 'wrong-shape' | 'empty-answer' | 'answer-too-long'
+  | 'markup-or-link' | 'no-citations' | 'unknown-passage' | 'quote-too-short'
+  | 'quote-too-long' | 'quote-not-in-passage' | 'too-many-citations' | 'names-model'
+type StopRejection = 'refusal' | 'max_tokens' | 'unexpected-stop' | 'no-text'
+type ReplyValidation =
+  | { outcome: 'generated' | 'abstained'; answer: AssistantAnswer }
+  | { outcome: 'refused'; rejection: ReplyRejection }
+
+interface ModelReply {
+  answer: string
+  abstain: boolean
+  citations: { chunkId: string; quote: string }[]
+}
+
+function exactKeys(value: unknown, keys: string[]): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value) &&
+    Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key))
+}
+
+function isReply(value: unknown): value is ModelReply {
+  return exactKeys(value, ['answer', 'abstain', 'citations']) &&
+    typeof value.answer === 'string' && typeof value.abstain === 'boolean' &&
+    Array.isArray(value.citations) && value.citations.length <= 12 &&
+    value.citations.every(c => exactKeys(c, ['chunkId', 'quote']) &&
+      typeof c.chunkId === 'string' && typeof c.quote === 'string')
 }
 
 /** Mechanical reference validation only: this does not establish semantic grounding. */
-export function validateReply(
-  raw: string,
-  hits: RetrievalHit[],
-  model: string
-): AssistantAnswer | null {
-  if (raw.length > 12000) return null
+export function validateReply(raw: string, hits: RetrievalHit[], model: string): ReplyValidation {
+  if (raw.length > 12000) return { outcome: 'refused', rejection: 'too-large' }
+  let reply: unknown
   try {
-    const reply = JSON.parse(raw)
-    if (
-      !reply ||
-      !exactKeys(reply, ['answer', 'abstain', 'citations']) ||
-      typeof reply.answer !== 'string' ||
-      !reply.answer.trim() ||
-      reply.answer.length > 2000 ||
-      typeof reply.abstain !== 'boolean' ||
-      !Array.isArray(reply.citations) ||
-      reply.citations.length > 4
-    )
-      return null
-    if (reply.abstain)
-      return reply.citations.length
-        ? null
-        : {
-            mode: 'abstained',
-            text: 'The published sources do not establish an answer to this question. Please contact Owen for more information.',
-            citations: [],
-          }
-    if (
-      !reply.citations.length ||
-      /<[^>]+>|https?:\/\/|\]\(/i.test(reply.answer) ||
-      /\b(?:claude|anthropic)\b/i.test(reply.answer)
-    )
-      return null
-    const citations = []
-    const seen = new Set<string>()
-    for (const citation of reply.citations) {
-      if (
-        !citation ||
-        !exactKeys(citation, ['chunkId', 'quote']) ||
-        typeof citation.chunkId !== 'string' ||
-        typeof citation.quote !== 'string' ||
-        citation.quote.trim().length < 12 ||
-        citation.quote.length > 1200 ||
-        seen.has(citation.chunkId)
-      )
-        return null
-      const hit = hits.find((item) => item.chunkId === citation.chunkId)
-      if (!hit || !hit.text.includes(citation.quote)) return null
-      seen.add(citation.chunkId)
-      citations.push({
-        sourceId: hit.sourceId,
-        chunkId: hit.chunkId,
-        title: hit.title,
-        href: hit.href,
-        quote: citation.quote,
-      })
-    }
-    return { mode: 'generated', text: reply.answer, citations, model }
+    reply = JSON.parse(raw)
   } catch {
-    return null
+    return { outcome: 'refused', rejection: 'not-json' }
   }
+  if (!isReply(reply)) return { outcome: 'refused', rejection: 'wrong-shape' }
+  if (!reply.answer.trim()) return { outcome: 'refused', rejection: 'empty-answer' }
+  if (reply.answer.length > 2000) return { outcome: 'refused', rejection: 'answer-too-long' }
+  if (reply.abstain) {
+    if (reply.citations.length) return { outcome: 'refused', rejection: 'wrong-shape' }
+    return { outcome: 'abstained', answer: {
+      mode: 'abstained',
+      text: 'The published sources do not establish an answer to this question. Please contact Owen for more information.',
+      citations: [],
+    } }
+  }
+  if (/<[^>]+>|https?:\/\/|\]\(/i.test(reply.answer))
+    return { outcome: 'refused', rejection: 'markup-or-link' }
+  if (!reply.citations.length) return { outcome: 'refused', rejection: 'no-citations' }
+
+  const matched: { hit: RetrievalHit; quote: string }[] = []
+  for (const { chunkId, quote } of reply.citations) {
+    const hit = hits.find(item => item.chunkId === chunkId)
+    if (!hit) return { outcome: 'refused', rejection: 'unknown-passage' }
+    matched.push({ hit, quote })
+  }
+  if (matched.some(({ quote }) => quote.trim().length < 12))
+    return { outcome: 'refused', rejection: 'quote-too-short' }
+  if (matched.some(({ quote }) => quote.length > 1200))
+    return { outcome: 'refused', rejection: 'quote-too-long' }
+  if (matched.some(({ hit, quote }) => !hit.text.includes(quote)))
+    return { outcome: 'refused', rejection: 'quote-not-in-passage' }
+  const distinct = new Set(matched.map(({ hit }) => hit.chunkId))
+  if (distinct.size > 4) return { outcome: 'refused', rejection: 'too-many-citations' }
+  if (distinct.size !== matched.length) return { outcome: 'refused', rejection: 'wrong-shape' }
+  const answerText = reply.answer
+  if ([/\bclaude\b/i, /\banthropic\b/i].some(word =>
+    word.test(answerText) && !matched.some(({ hit }) => word.test(hit.text))))
+    return { outcome: 'refused', rejection: 'names-model' }
+
+  const citations = matched.map(({ hit: { sourceId, chunkId, title, href }, quote }) =>
+    ({ sourceId, chunkId, title, href, quote }))
+  return { outcome: 'generated', answer: { mode: 'generated', text: answerText, citations, model } }
 }
 
 interface GenerationConfig {
@@ -164,6 +169,7 @@ export function messageRequest(question: string, hits: RetrievalHit[], model: Wr
 interface ReplyMetrics {
   stopReason: string | null
   validated: boolean
+  rejection: ReplyRejection | StopRejection | null
   usage: { input_tokens: number; output_tokens: number } | null
 }
 
@@ -205,11 +211,15 @@ export async function generate(
     const stop = message.stop_reason
     const text = stop === 'end_turn' && Array.isArray(message.content)
       ? message.content.find((block) => block.type === 'text')?.text : undefined
-    const validated = typeof text === 'string' ? validateReply(text, hits, config.model) : null
-    onReply?.({ stopReason: stop ?? null, validated: Boolean(validated), usage })
-    if (validated) return validated
-    if (stop === 'refusal' || stop === 'max_tokens') return failure(hits, 'invalid-output', stop)
-    return failure(hits, 'invalid-output', stop === 'end_turn' ? 'invalid-output' : 'unexpected-stop')
+    const result = typeof text === 'string' ? validateReply(text, hits, config.model) : null
+    const accepted = result && result.outcome !== 'refused' ? result.answer : null
+    const stopKind = stop === 'refusal' || stop === 'max_tokens' ? stop : 'unexpected-stop'
+    const rejection = stop === 'end_turn'
+      ? result?.outcome === 'refused' ? result.rejection : result ? null : 'no-text'
+      : stopKind
+    onReply?.({ stopReason: stop ?? null, validated: Boolean(accepted), usage, rejection })
+    if (accepted) return accepted
+    return failure(hits, 'invalid-output', stop === 'end_turn' ? 'invalid-output' : stopKind)
   } catch (error) {
     if (signal.aborted) return failure(hits, 'cancelled', 'cancelled')
     if (deadline.signal.aborted || error instanceof Anthropic.APIConnectionTimeoutError)

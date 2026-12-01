@@ -62,7 +62,7 @@ interface ModelReply {
 
 function exactKeys(value: unknown, keys: string[]): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value) &&
-    Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key))
+    Object.keys(value).length === keys.length && keys.every(key => Object.prototype.hasOwnProperty.call(value, key))
 }
 
 function isReply(value: unknown): value is ModelReply {
@@ -81,11 +81,13 @@ const typography: Record<string, string> = {
 
 function foldTypography(text: string, boundaries?: number[]): string {
   let folded = ''
-  for (const match of text.matchAll(/\s+|./gsu)) {
-    const token = match[0]
+  let originalOffset = 0
+  // Group a surrogate pair so both boundaries correspond to a complete source character.
+  for (const token of text.match(/\s+|[\uD800-\uDBFF][\uDC00-\uDFFF]|./g) ?? []) {
+    originalOffset += token.length
     folded += /^\s/.test(token) ? ' ' : typography[token] ?? token
     // Leave holes inside an expanded ellipsis. Only whole original characters can bound a quote.
-    if (boundaries) boundaries[folded.length] = match.index + token.length
+    if (boundaries) boundaries[folded.length] = originalOffset
   }
   return folded
 }
@@ -165,7 +167,7 @@ export function validateReply(raw: string, hits: RetrievalHit[], model: string):
     word.test(answerText) && !matched.some(({ hit }) => word.test(hit.text))))
     return { outcome: 'refused', rejection: 'names-model' }
 
-  return { outcome: 'generated', repairs: [...repairs], answer: { mode: 'generated', text: answerText, citations, model } }
+  return { outcome: 'generated', repairs: Array.from(repairs), answer: { mode: 'generated', text: answerText, citations, model } }
 }
 
 interface GenerationConfig {
@@ -292,7 +294,7 @@ export async function generate(
     const privateEcho = text !== null && [config.apiKey, SOURCE_POLICY, JSON.stringify(SOURCE_POLICY).slice(1, -1)]
       .some(secret => text.includes(secret))
     metrics = {
-      stopReason: stop == null ? null : typeof stop === 'string' && Object.hasOwn(knownStops, stop) ? stop : 'unexpected-stop',
+      stopReason: stop == null ? null : typeof stop === 'string' && Object.prototype.hasOwnProperty.call(knownStops, stop) ? stop : 'unexpected-stop',
       usage, outcome: result.outcome, validated: result.outcome !== 'refused',
       rejection: result.outcome === 'refused' ? result.rejection : null,
       repairs: result.outcome === 'refused' ? [] : result.repairs,

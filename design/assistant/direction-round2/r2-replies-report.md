@@ -79,3 +79,18 @@ One reply line follows each attempted model call. Its values come from the SDK s
 The existing safe-log test now sends its failure fixtures through the handler and checks the complete line against allowed values. It also excludes the question, passage, model answer, credential and policy text. The public-identity tests now require both the original request log and the exact reply line. A first focused run exposed a cancellation log arriving during the following test (63 of 64 passed). The existing cancellation assertion now waits for the pending request’s refusal log before checking its abort. The two focused files then passed 64 of 64, exit 0.
 
 Eight further in-memory substitutions each triggered their named assertion: bypassing either final quote-length check, permitting a missing span, permitting a fifth distinct passage, reinstating the blanket name ban, requiring content on an abstention, retaining repeated passages and accepting a quote after all folded searches failed. These exercised the final repair implementation with the same child-process procedure as section 2.
+
+## 7. Reply-check checkpoint
+
+The first run at `b07aa15` found six TypeScript diagnostics from newer library or iteration syntax under the repository’s ES5 target (typecheck exit 2, build exit 1). Lint exited 0, assistant tests exited 1 with only the baseline typography failure, and retrieval exited 0 at 17 of 17. The script measurement on that incomplete build exited 0 but does not describe a successful build. This checkpoint uses own-property calls, array iteration and a UTF-16 surrogate-pair expression compatible with the existing compiler settings. The complete matrix below ran with the generation module at Git blob `9b24b4ae6dae1849e6e690df5424e653be5fdba8`, as committed here.
+
+| Command | Exit | Result |
+| --- | ---: | --- |
+| `npm run typecheck` | 0 | No type errors. |
+| `npm run lint` | 0 | No warnings or errors. |
+| `npm run test:assistant` | 1 | 266 passed, 1 failed, 267 total. The sole failure is the inherited answer-size assertion in section 1. All 27 added reply tests passed. |
+| `npm run eval:assistant` | 0 | 17 of 17 retrieval fixtures passed. |
+| `npm run build` | 0 | 15 of 15 pages generated, with written answers switched off. |
+| `node .github/scripts/measure-studio-js-budget.mjs` | 0 | 30 files, 1,738,451 bytes raw, 509,923 gzip, 433,323 Brotli. |
+
+The loopback-only preload recorded zero external attempts and zero socket-backed Messages requests through this checkpoint. SDK transports were injected. No browser or server was started. The seven local commits cover the baseline (`bec2b02`), named refusals (`6badcf4`), repairs (`6727c1e`), prompt (`3d928f5`), diagnostics (`f0bd01d`), logging (`b07aa15`) and this matrix checkpoint. The typography assertion belongs to the answer-view lane. No file in that lane was edited.

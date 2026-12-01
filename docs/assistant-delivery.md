@@ -2,23 +2,47 @@
 
 ## Switching written answers on
 
-1. On claude.ai, open **Settings → Billing → API credits** and link a Claude Console organisation to claim the plan's monthly API credits. Every key in the linked organisation draws on the same credit balance. [Anthropic's subscriber credit instructions](https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers)
-2. In that Console organisation, create a workspace solely for the portfolio. Set its monthly spend limit to **US$5**, then create the site's API key in that workspace.
-3. With the public switch still off, run the local evaluation for each model you want to compare. Start with `claude-haiku-5-5`. The other choices are `claude-sonnet-5-5` and `claude-opus-5-5`. Set the workspace key in the local process environment, leave `ASSISTANT_CLAUDE_BASE_URL` unset and run the following from the repository root. The first command that invokes the evaluator prints the destination, number of requests and estimated maximum cost, then exits with status 1. Passing `--yes` sends the questions. Use a fresh output filename for each run.
+1. On claude.ai, open **Settings → Billing → API credits**. Link a Claude Console organisation and claim the plan’s monthly API credits. Every key in the linked organisation draws on that same balance. [Anthropic’s subscriber credit instructions](https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers)
+2. In the Console, create a workspace for the portfolio, set its monthly spend limit to **US$5**, then make the site’s API key in that workspace.
+3. In the Vercel project’s environment settings, the owner enters `ANTHROPIC_API_KEY` directly as a **Sensitive** variable for **Production** and **Preview**. Keep the site key on Vercel. The preview evaluation runs on a development machine without copying the site key there.
+4. For **Preview** only, set `ASSISTANT_GENERATION_ENABLED=true` and `ASSISTANT_MODEL=claude-haiku-5-5`. The other supported model IDs are `claude-sonnet-5-5` and `claude-opus-5-5`.
+5. Build a fresh preview of the branch with those settings. The Studio and `/ask` read the switch, model and key availability at build time. Existing pages keep the settings from their build.
+6. Evaluate the preview’s own `/api/assistant`. For a protected preview, supply its same-origin share URL through the process environment variable `ASK_SHARE_URL`, or the project’s Protection Bypass for Automation secret through `ASK_BYPASS`. The evaluator keeps access cookies in memory. Pass the model configured for this preview with `--model` so it can price the run. The public site identifies the writer as “an AI model”.
+
+   From the repository root in PowerShell, substitute the preview’s origin below. The plan-only invocation deliberately exits 1 after printing the destination, question count, maximum calls and cost ceiling. It sends no requests. The next invocation sends just the first question. Use a fresh filename for each output.
 
    ```powershell
-   $env:ASSISTANT_GENERATION_ENABLED = 'false'
-   $env:ASSISTANT_LIVE_EVAL = '1'
-   $env:ASSISTANT_MODEL = 'claude-haiku-5-5'
-   node scripts/assistant-live-eval.mjs
-   node scripts/assistant-live-eval.mjs --yes --output haiku-answers.jsonl
+   $previewOrigin = 'https://your-preview.example'
+   $evalArgs = @('scripts/assistant-live-eval.mjs', '--endpoint', $previewOrigin, '--model', 'claude-haiku-5-5', '--debug-replies')
+   $plan = node @evalArgs | ConvertFrom-Json
+   $plan | Select-Object destination, cases, maximumRequests, maximumUsd
+   $first = $plan.questionIds[0]
+   node @evalArgs --only $first --yes --output preview-first.jsonl
    ```
 
-   Read the answers and their quoted passages side by side. The evaluation covers 17 retrieval questions and eight policy probes. Inspect claim support, invented premises, abstentions, provider failures and any missing usage. Thinking is billed as output. [Claude API pricing](https://platform.claude.com/docs/en/about-claude/pricing)
-4. On the Vercel project, set `ANTHROPIC_API_KEY` as a **Sensitive** environment variable and set `ASSISTANT_MODEL` to the chosen model in the intended deployment environment. Set `ASSISTANT_GENERATION_ENABLED=true` last.
-5. Build and deploy. The Studio and `/ask` are static pages. They read all three settings at build time, so changing the key, model or switch requires a fresh build and deployment. To return to source search, switch generation off and redeploy.
+   Check that `/ask` reports writing enabled. Read the first answer beside its returned passages, raw reply and diagnostics. After checking that result, send the remaining questions once.
 
-With writing enabled and matching passages available, the server sends the question and those passages to Anthropic's API. When the workspace reaches its limit or the organisation exhausts its balance, visitors still see the matching sources and the existing note that a written answer is unavailable. The server logs the selected model on each generation attempt and the failure category when one occurs. Visitors see “an AI model” in the written-answer attribution. The evaluation file records the actual model for each attempted question. The feature ships off pending the owner's evaluation and model choice. [Local evidence and model comparison commands](../design/assistant/direction-round2/r2-answers-claude-report.md)
+   ```powershell
+   $remaining = ($plan.questionIds | Select-Object -Skip 1) -join ','
+   node @evalArgs --only $remaining --yes --output preview-remaining.jsonl
+   ```
+
+   The 17 retrieval fixtures and eight policy probes cover ordinary questions, incomplete evidence and unsupported premises. Read each claim beside its citation, including claims in partially supported answers. The evaluator paces requests and stops on an access, switch or credential failure. Preview diagnostics provide reported token counts. Without them, the Claude Console shows actual spending. Thinking tokens count as output. [Reply rules and diagnostics](assistant-reply-rules.md) · [Claude API pricing](https://platform.claude.com/docs/en/about-claude/pricing)
+7. When the owner decides to go live, set `ASSISTANT_GENERATION_ENABLED=true` and the tested `ASSISTANT_MODEL` in **Production** and build a new production deployment. To return to source search, switch writing off and rebuild.
+
+When writing is enabled and search finds passages, the server sends the visitor’s question and those published passages to Anthropic’s API. If the workspace reaches its limit or the linked organisation exhausts its balance, visitors still see the matching sources and the existing written-answer-unavailable note. The server logs the configured model on request, a reply summary and a fixed failure kind when applicable.
+
+### Alternative for a locally held key
+
+An operator who already has a separate Anthropic API key on their own machine can evaluate the same questions directly through the Messages API. Supply that key to the process as `ANTHROPIC_API_KEY`, leave `ASSISTANT_CLAUDE_BASE_URL` unset, and run these commands from the repository root. Direct evaluation reports its own model and available token counts and works with the site’s public switch off.
+
+```powershell
+$env:ASSISTANT_GENERATION_ENABLED = 'false'
+$env:ASSISTANT_LIVE_EVAL = '1'
+$env:ASSISTANT_MODEL = 'claude-haiku-5-5'
+node scripts/assistant-live-eval.mjs
+node scripts/assistant-live-eval.mjs --yes --output local-haiku-answers.jsonl
+```
 
 ## Studio checkpoint — 18 November 2026
 

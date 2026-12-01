@@ -148,3 +148,22 @@ Stdout and the new output file had identical bytes. The 28 lines below total 76,
 ```
 
 </details>
+
+## 9. Delivery notes and final verification
+
+`docs/assistant-delivery.md` now follows the owner’s Vercel-only key workflow. The preview commands price the plan, send the first question and then select the remaining IDs without repeating that question. Someone with a separate locally held key can still run the direct evaluation. The earlier Studio delivery history is byte-identical. The new `docs/assistant-reply-rules.md` gives all 13 validator codes, the stop and transport cases, the three repairs and the exact visibility and payload of the test view. Local document checks verified the activation order, rule coverage, local links and the embedded JSONL digest.
+
+The complete matrix on the final application source produced the following results. The assistant-suite row carries forward the original typography failure. The coordinator confirmed that the answer-view lane owns it.
+
+| Command | Exit | Checkpoint result |
+| --- | ---: | --- |
+| `npm run typecheck` | 0 | Route types generated, zero errors. |
+| `npm run lint` | 0 | Zero ESLint warnings or errors. |
+| `npm run test:assistant` | 1 | 276 passed, 1 failed, 277 total. The sole failure is the answer-size assertion from section 1. |
+| `npm run eval:assistant` | 0 | 17 of 17 retrieval fixtures passed. |
+| `npm run build` | 0 | 15 of 15 pages generated, with writing switched off. |
+| `node .github/scripts/measure-studio-js-budget.mjs` | 0 | 30 files, 1,738,451 bytes raw, 509,923 gzip, 433,322 Brotli. |
+
+The first final build at `0e2dada` compressed one byte below the task 7 build. Comparing per-file SHA-256 values identified the webpack runtime as the only changed script. Both runtimes were 3,678 bytes raw and 1,916 gzip. The final verification used the same unmodified budget script.
+
+The endpoint implementation and rehearsal are in `f68058c`. This delivery commit contains both documents and the final report section. The branch changes ten files, all within the assignment, and adds no dependency. The work used local injected responses, the cached font files and the two assigned loopback ports. There was no real model call, preview request, remote Git operation or deployment. Model behaviour, real token usage and the owner’s production decision remain for the separately authorised preview evaluation.

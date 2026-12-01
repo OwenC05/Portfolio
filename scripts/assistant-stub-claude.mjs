@@ -12,6 +12,7 @@ const layouts = {
 }
 const modes = ['good', 'thinking', 'abstain', 'refusal', 'max-tokens', 'invalid-json', 'bad-quote', ...Object.keys(layouts),
   'low-balance', 'timeout', ...Object.keys(errors)]
+modes.push('empty-abstention', 'cited-abstention', 'repeated-passage', 'straight-apostrophe', 'changed-quote')
 const fixtureError = (status, type, message) => ({ status, body: { type: 'error', error: { type, message } } })
 
 function excerpt(text) {
@@ -46,6 +47,23 @@ export function stubResponse(request, defaultMode = 'good') {
     })
   }
   if (mode === 'bad-quote' && citations.length) reply.citations[0].quote = 'This invented fixture quote is absent from the portfolio.'
+  if (mode === 'empty-abstention' || mode === 'cited-abstention') {
+    reply.abstain = true
+    reply.answer = ''
+    reply.citations = mode === 'cited-abstention' ? citations.slice(0, 1) : []
+  }
+  if (mode === 'repeated-passage' && passages.length) {
+    const { chunkId, text } = passages[0]
+    reply.citations = [{ chunkId, quote: excerpt(text) }, { chunkId, quote: text.slice(-Math.min(90, Math.max(12, text.length - 1))) }]
+  }
+  if (mode === 'straight-apostrophe') {
+    const passage = passages.find(p => p.text.includes('’'))
+    if (!passage) throw new Error('The apostrophe fixture needs a passage with a curly apostrophe.')
+    const start = Math.max(0, Math.min(passage.text.indexOf('’') - 50, passage.text.length - 120))
+    reply.citations = [{ chunkId: passage.chunkId, quote: passage.text.slice(start, start + 120).replaceAll('’', "'") }]
+  }
+  if (mode === 'changed-quote' && citations.length)
+    reply.citations = [{ ...citations[0], quote: citations[0].quote + ' (changed fixture)' }]
   const text = mode === 'invalid-json' ? 'This fixture is not JSON.' : JSON.stringify(reply)
   // Valid-looking text also exercises the stop-reason check on refusals and clipped replies.
   const content = [{ type: 'text', text }]

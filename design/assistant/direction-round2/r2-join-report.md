@@ -51,3 +51,20 @@ The arrival verifier defaults to `/` and checks the legacy response once, withou
 ## 3. Escape on a phone
 
 On close, `StudioExperience.tsx` lines 365–383 now observe the room's existing robot-visibility attribute if the original phone opener is hidden behind the tag. As the full-width button reappears it takes focus, provided the visitor has kept focus on the returning control or the document body and no panel has reopened. The effect disconnects on cleanup. The browser smoke run on production build `l4kCVewdM_J5f4q0cl3it` passed **46/46**, exit 0. At both 390 × 844 and 320 × 844, both pointer and Tab/Enter ended on the original `button[aria-haspopup=dialog]` with accessible name “Ask about Owen’s work” after Escape. The desktop return remained on the tag. The experience unit suite passed 28/28. The smoke assertions, CSS and visible content were unchanged.
+
+## 4. The displaced room
+
+A visitor could reproduce the original 959 px displacement. At 1440 × 900, scroll to Contact, then open `/#project-copilot` in the same tab. The project dialog opened with the canvas entirely above the viewport. Its bottom was −59 px, the browser document was visible, and the canvas reported `suspended`. A trusted click on an ordinary project shortcut after scrolling down 180 px also displaced the room. Both paths now pass in the lifecycle script alongside the original hard navigation.
+
+| Entry into the project | Original canvas top and mode | Repaired canvas top and mode |
+| --- | --- | --- |
+| Visible project shortcut, from the top | 0 px, on-demand | 0 px, on-demand |
+| Browser Forward from the room | 0 px, on-demand | 0 px, on-demand |
+| Browser Back from `/work` | 0 px, on-demand | 0 px, on-demand |
+| Native fragment link from `/work` | 0 px, on-demand | 0 px, on-demand |
+| Visible project shortcut after a 180 px wheel scroll | −180 px, on-demand | 0 px, on-demand |
+| Same-tab project address from About | −700 px, on-demand | 0 px, on-demand |
+| Same-tab project address from settled Contact | −959 px, suspended | 0 px, on-demand |
+| Chrome session restore | 0 px, on-demand | 0 px, on-demand |
+
+The `/work` check inserted a normal HTML link to the shared fragment and clicked it with the browser pointer. Session restore closed the owned browser and relaunched it with its original profile and `--restore-last-session`. The project URL and an original session-storage marker returned before the probe navigated anywhere. Measurements were taken after the modal opened and the camera settled. In `StudioExperience.tsx` the project opening now aligns the fixed body's offset to the room, leaving the original scroll position available to the lock's release function. The five new lifecycle assertions passed on the repaired build, including restoration of the 180 px scroll position on close. The 28 experience tests passed. No scene code changed.

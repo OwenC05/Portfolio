@@ -309,6 +309,15 @@ export default function StudioExperience({
     if (!dialog) return
     if (enhanced && panel.kind !== 'none') {
       releaseScroll.current ??= lockPanelScroll(document, window)
+      if (panel.kind === 'project') {
+        // Frame the room even when the visitor opened a fragment from further down
+        // the document. The lock still restores their original scroll on release.
+        const roomTop = document.getElementById('studio')?.getBoundingClientRect().top
+        if (roomTop) {
+          const body = document.body.style
+          body.setProperty('top', `${parseFloat(body.getPropertyValue('top')) - roomTop}px`)
+        }
+      }
       try {
         if (!dialog.open) {
           // Root owns Ask's return-focus policy. Letting showModal remember an

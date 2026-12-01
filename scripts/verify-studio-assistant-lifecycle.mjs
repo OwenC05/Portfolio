@@ -441,6 +441,38 @@ scenario('A fresh project URL opens beside its monitor', () => {
   check('Hard navigation keeps the room at the viewport origin', Math.abs(top) <= 2, top)
 })
 
+function checkProjectRoom(label) {
+  waitFor(() => document.querySelector('[data-arrival=settled] dialog:modal article[data-project=copilot]') &&
+    document.querySelector('#studio canvas')?.dataset.studioLoopMode, 'Project and room ready')
+  const room = read(() => {
+    const canvas = document.querySelector('#studio canvas')
+    return { top: canvas.getBoundingClientRect().top, mode: canvas.dataset.studioLoopMode,
+      drawn: Number(canvas.dataset.studioRenderCount), visible: document.visibilityState }
+  })
+  check(label, Math.abs(room.top) <= 2 && room.mode !== 'suspended' && room.drawn > 0 &&
+    room.visible === 'visible', room)
+}
+
+scenario('Opening a project from a scrolled page keeps its room in view', () => {
+  prepare()
+  read(() => window.scrollTo({ top: 180, behavior: 'instant' }))
+  waitFor(() => window.scrollY === 180, 'Partially scrolled room')
+  const click = shortcut('copilot')
+  check('Project shortcut receives a trusted pointer on a scrolled page', click.hit, click)
+  checkProjectRoom('Project shortcut on a scrolled page pins the visible room')
+  key('Escape')
+  waitFor(() => !document.querySelector('dialog').open, 'Project closed')
+  check('Closing the scrolled shortcut restores its document position', read(() => window.scrollY) === 180)
+
+  prepare()
+  const contact = pointer('#studio nav[aria-label="Studio sections"] a[href="#contact"]')
+  waitFor(() => location.hash === '#contact' && document.querySelector('#studio canvas').getBoundingClientRect().bottom < 0,
+    'Contact navigation scrolled the entire room out of view')
+  check('The Contact link reaches the section below the room', contact.hit, contact)
+  call('goto', '--url', base + '/#project-copilot')
+  checkProjectRoom('Project address opened from Contact restores the visible room')
+})
+
 scenario('Reduced motion switches the sheet immediately', () => {
   prepare('#project-copilot')
   call('set', 'media', '--reduced-motion', 'reduce')

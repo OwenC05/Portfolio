@@ -87,6 +87,10 @@ async function attachPage(browser) {
     if (reply.exceptionDetails) throw Error(reply.exceptionDetails.exception?.description || reply.exceptionDetails.text)
     return reply.result.value
   }
+  // A fragment URL or media query can change before its page listeners and
+  // IntersectionObserver have seen a rendered frame. Complete the command
+  // after the browser has presented the resulting update.
+  const presented = () => evaluate('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 0))))')
   async function until(expression) {
     const end = Date.now() + 22_000
     let error
@@ -139,6 +143,7 @@ async function attachPage(browser) {
       case 'set':
         assert.deepEqual(args.slice(0, 2), ['media', '--reduced-motion'])
         await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: args[2] }] })
+        await presented()
         break
       case 'viewport': {
         const mobile = args.includes('--mobile')
@@ -167,6 +172,7 @@ async function attachPage(browser) {
         const navigation = await send('Page.navigate', { url: url.href })
         if (navigation.errorText) throw Error(navigation.errorText)
         await until('document.readyState === "complete" && location.href === ' + JSON.stringify(url.href))
+        await presented()
         break
       }
       case 'back':

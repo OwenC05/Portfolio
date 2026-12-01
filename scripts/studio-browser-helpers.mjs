@@ -4,6 +4,8 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync,
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
+import { fileURLToPath } from 'node:url'
+import { privateChrome } from './studio-browser-chrome.mjs'
 
 export const tag = '#studio > button[aria-haspopup=dialog]'
 export const phoneButton = '#studio [data-projects-open] button[aria-haspopup=dialog]'
@@ -176,13 +178,17 @@ export function observeScene() {
 
 export function browser(defaultOutput) {
   const [page, output = defaultOutput] = process.argv.slice(2)
-  if (!page || !output) throw Error('Pass the owned Orca page ID and an evidence directory')
+  if (!page || !output) throw Error('Pass a page handle and an evidence directory')
   mkdirSync(output, { recursive: true })
+  const executable = process.env.ORCA_BIN || process.env.ORCA_CLI_COMMAND || 'orca'
+  const adapter = fileURLToPath(new URL('./studio-browser-chrome.mjs', import.meta.url))
+  const chrome = process.env.ORCA_BIN && resolve(executable) === adapter ? privateChrome() : null
   const checks = []
   const observations = {}
   const write = (file, value) => writeFileSync(join(output, file), JSON.stringify(value, null, 2))
   function orca(...args) {
-    const reply = JSON.parse(execFileSync(process.env.ORCA_BIN || process.env.ORCA_CLI_COMMAND || 'orca', [...args, '--json'], {
+    if (chrome) return chrome.command(...args)
+    const reply = JSON.parse(execFileSync(executable, [...args, '--json'], {
       encoding: 'utf8', windowsHide: true, shell: false, timeout: 45000, maxBuffer: 4 * 1024 * 1024,
     }))
     if (!reply.ok) throw Error(JSON.stringify(reply.error))
@@ -298,6 +304,7 @@ export function browser(defaultOutput) {
     }
   }
   function finish(file) {
+    chrome?.close()
     const passed = checks.filter(check => check.passed).length
     const buildId = readFileSync('.next/BUILD_ID', 'utf8').trim()
     write(file, { buildId, checks, observations })

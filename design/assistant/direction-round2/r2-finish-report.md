@@ -498,3 +498,16 @@ Coordinates are the union of each card’s viewport rectangles, ordered left, to
 | 1440 × 900 | 03 | [109,552](r2-finish-dimmed-03-1440x900.webp) |
 | 1280 × 720 | 04 | [87,864](r2-finish-dimmed-04-1280x720.webp) |
 | 1440 × 900 | 04 | [102,892](r2-finish-dimmed-04-1440x900.webp) |
+
+## 6. Both older verifiers through private Chrome
+
+The shared helper selects the repository’s private DevTools transport when the ORCA_BIN path resolves to scripts/studio-browser-chrome.mjs. Both scripts document the PowerShell invocation with a private page handle and evidence directory. Each command in a script uses the same page. The helper closes its Chrome process and profile when the checks finish. The existing external executable option continues to use its command-line interface.
+
+On the first adapter run against the switch-off production build, lifecycle passed 181/183 and exited 1. After same-document navigation from Contact, the canvas was already back at y = 0 in a visible document, yet its loop still reported suspended with 38 earlier draws. The reduced-motion keyboard switch also recorded a 120 ms outgoing fade after the browser’s query had become true. The page subscribes to both IntersectionObserver and media-query changes. A DevTools navigation or emulation reply can precede delivery of those browser updates. The adapter now completes these two commands after two animation frames and the following task. The verifier still requires a visible, drawing room and zero fades under reduced motion. A second run passed 182/183. Both timing cases passed, but the card-count check read the scene before it published the frame following the finished source-search DOM. The lifecycle script now waits for the canvas render counter to advance once after completion, then applies the original four-card, rank-label and expansion assertions. The renderer writes its visible-card count in that frame. All original assertions remain.
+
+| Script on switch-off production build RPMmNPyGLlkyTjJrjCrZc | Exit | Checks | Private profiles closed and removed |
+| --- | ---: | ---: | ---: |
+| node scripts/verify-studio-assistant-lifecycle.mjs private <evidence-directory> | 0 | 183/183 | 2 |
+| node scripts/verify-studio-assistant-browser.mjs private <evidence-directory> | 0 | 46/46 | 1 |
+
+The lifecycle visibility case launches a second isolated Chrome. All three profiles were absent after the two passing runs, as were the four profiles from the two earlier lifecycle attempts. The verifier processes used 127.0.0.1:4335 and the checked-in adapter. They issued no Orca CLI or embedded-browser command. The dimmed-card work and its eight review frames are in b783a09.

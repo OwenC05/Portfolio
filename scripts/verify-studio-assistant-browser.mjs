@@ -1,3 +1,6 @@
+// Private Chrome against a local production build (PowerShell, from the repository root):
+// $env:ORCA_BIN='./scripts/studio-browser-chrome.mjs'; $env:STUDIO_BASE='http://127.0.0.1:4335'
+// node scripts/verify-studio-assistant-browser.mjs private <evidence-directory>
 import { browser, tag, phoneButton } from './studio-browser-helpers.mjs'
 
 const { observations, call, check, read, evaluate, capture, pointer, prepare, waitFor,

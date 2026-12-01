@@ -1637,3 +1637,32 @@ test('arrival scrolls only enough to expose the first answer line inside the cha
     assert.equal(body.scrollTop, 31, 'a later disclosure preserves the visitor’s reading position')
   }
 })
+
+test('an overflowing written passage exposes its scroller and reveals a late quote once', (t) => {
+  const oldStyle = globalThis.getComputedStyle
+  t.after(() => { globalThis.getComputedStyle = oldStyle })
+  globalThis.getComputedStyle = () => ({ lineHeight: '24px' })
+  for (const [firstTop, expectedScroll] of [[140, 0], [364, 240]]) {
+    let scroller
+    const m = mount({ generationEnabled: true, beforeEffects(ui) {
+      const paragraph = ui.nodes.find(n => n.props?.className === 'passageText')
+      if (!paragraph) return
+      scroller = Object.assign(paragraph.props.ref.current, {
+        scrollTop: 0, scrollHeight: 460, clientHeight: 130,
+        setAttribute(k, v) { this[k] = v },
+        getBoundingClientRect: () => ({ top: 100, bottom: 230 }),
+        querySelector: () => ({ getClientRects: () => [{ top: firstTop, bottom: firstTop + 24 }] }),
+      })
+    } })
+    retrieved(m)
+    const { hit } = m.ui.run.hits[0]
+    m.ev({ type: 'generation' })
+    m.ev({ type: 'answer', answer: { mode: 'generated', text: 'One answer.', citations: [{ ...hit, quote: hit.text }] } })
+    m.render()
+    m.find(n => n.props.className === 'cite')[0].props.onClick()
+    m.render()
+    assert.equal(scroller.tabIndex, 0)
+    assert.equal(scroller['aria-label'], hit.title)
+    assert.equal(scroller.scrollTop, expectedScroll)
+  }
+})

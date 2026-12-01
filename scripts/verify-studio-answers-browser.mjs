@@ -19,6 +19,7 @@ const chrome = process.env.CHROME_PATH || [
 assert.ok(chrome, 'Set CHROME_PATH to a local Chromium executable.')
 const next = resolve('node_modules/next/dist/bin/next')
 const viewports = [[1440, 900], [390, 844]]
+const desktopLayouts = [[1440, 900], [1280, 720], [1024, 768], [1024, 600], [960, 540], [900, 650], [800, 500], [641, 481]]
 const fallbackNote = 'A written answer is not available right now. These are matching published passages. They do not confirm a premise in your question; check what each source establishes.'
 
 async function until(read, label, timeout = 45_000) {
@@ -177,7 +178,7 @@ async function checkPage(browser, width, height, enabled, pace, offReason, layou
     await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width === 390 })
     if (layout) {
       await send('Page.addScriptToEvaluateOnNewDocument', { source: '(' + observeScene.toString() + ')()' })
-      await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
+      await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: layout.motion }] })
     }
     async function read(expression) {
       const res = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })
@@ -513,7 +514,8 @@ async function verify(enabled, rebuild, overrides = {}, offReason = 'disabled', 
           if (starts.length === 12) await sleep(Math.max(0, starts.shift() + 62_000 - Date.now()))
           starts.push(Date.now())
         }
-        const sizes = layout?.mode === 'layout-long' ? [...viewports, [1280, 720], [1024, 768]] : viewports
+        const sizes = layout?.mode === 'layout-long'
+          ? (layout.motion === 'reduce' ? [...desktopLayouts, [390, 844]] : desktopLayouts) : viewports
         for (const [w, h] of sizes) await checkPage(browser, w, h, enabled, pace, offReason, layout)
         assert.ok(enabled ? calls > 0 : calls === 0, 'provider call count for ' + offReason + ': ' + calls)
         console.log((enabled ? 'written' : offReason) + ': ' + calls + ' requests reached the loopback fixture')
@@ -526,7 +528,8 @@ const option = process.argv[2]
 assert.ok(!option || ['--off', '--on', '--config', '--layout'].includes(option), 'Use --off, --on, --config, --layout, or no argument for both builds.')
 if (option === '--layout') {
   const samples = []
-  for (const mode of ['layout-long', 'layout-short']) await verify(true, false, {}, 'disabled', { mode, samples })
+  for (const [mode, motion] of [['layout-long', 'no-preference'], ['layout-long', 'reduce'], ['layout-short', 'reduce']])
+    await verify(true, false, {}, 'disabled', { mode, motion, samples })
   for (const sample of samples) assert.ok(sample.passed, JSON.stringify(sample))
   console.log(samples.length + ' written layout checks passed')
 } else if (option === '--config') {

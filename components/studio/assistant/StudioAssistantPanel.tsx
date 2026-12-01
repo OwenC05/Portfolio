@@ -257,6 +257,7 @@ export default function StudioAssistantPanel({
     return view ? [{ view, quote: citation.quote }] : []
   }).sort((a, b) => a.view.rank - b.view.rank)
   const answerRef = useRef<HTMLDivElement>(null)
+  const passageRef = useRef<HTMLParagraphElement>(null)
   const selected = run.selectedKey
   const busy = BUSY.indexOf(run.phase) !== -1
   const canSubmit = draft.trim().length > 0
@@ -272,6 +273,7 @@ export default function StudioAssistantPanel({
     runId: run.runId,
     items: run.hits.map((view) => ({ key: view.key, rank: view.rank })),
     selectedKey: selected,
+    generationEnabled,
     writtenAnswer: !!written,
     reducedMotion,
     sceneReady,
@@ -302,6 +304,36 @@ export default function StudioAssistantPanel({
     else if (top + lineHeight > bounds.bottom)
       body.scrollTop += Math.ceil(top + lineHeight - bounds.bottom)
   }, [written])
+
+  useLayoutEffect(() => {
+    const text = passageRef.current
+    const hit = run.hits.find(view => view.key === selected)?.hit
+    if (!generationEnabled || !text || !hit) return
+    let scrollable = false
+    const update = () => {
+      const overflow = text.scrollHeight > text.clientHeight
+      if (overflow === scrollable) return
+      scrollable = overflow
+      if (!overflow) {
+        text.removeAttribute('tabindex')
+        text.removeAttribute('aria-label')
+        text.removeAttribute('role')
+        return
+      }
+      text.tabIndex = 0
+      text.setAttribute('role', 'group')
+      text.setAttribute('aria-label', hit.title)
+      const line = text.querySelector('mark')?.getClientRects()[0]
+      const bounds = text.getBoundingClientRect()
+      if (line && line.bottom > bounds.bottom)
+        text.scrollTop += line.top - bounds.top - parseFloat(getComputedStyle(text).lineHeight)
+    }
+    update()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(update)
+    observer.observe(text)
+    return () => observer.disconnect()
+  }, [generationEnabled, selected, written, run.hits])
 
   const focusField = () => field.current?.focus({ preventScroll: true })
   const submit = (question: string) => {
@@ -447,7 +479,7 @@ export default function StudioAssistantPanel({
             role="region"
             aria-label={`Passage from source ${view.rank}: ${hit.title}`}
           >
-            <p className={styles.passageText}>{quote && start >= 0 ? (
+            <p ref={passageRef} className={styles.passageText}>{quote && start >= 0 ? (
               <>{hit.text.slice(0, start)}<mark>{quote}</mark>{hit.text.slice(start + quote.length)}</>
             ) : hit.text}</p>
             <div className={styles.passageActions}>

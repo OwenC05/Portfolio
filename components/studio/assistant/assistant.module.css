@@ -800,6 +800,10 @@
   z-index: 6;
 }
 
+.stage[data-passage-below='true'] .card[data-expanded='true'] > .cardFace {
+  flex: none;
+}
+
 .card[data-dimmed='true'] {
   border-color: var(--holo-dim-border);
   box-shadow: 0 1rem 2.4rem var(--holo-dim-shadow);

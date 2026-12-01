@@ -18,6 +18,7 @@ import {
   anchorsToViewport,
   robotStore,
   canOrbit,
+  writtenOrbitFits,
   chatPlacement,
   computeLayout,
   isCompactLayout,
@@ -44,6 +45,7 @@ export interface StageState {
   /** Current hits in rank order. */
   readonly items: readonly StageItem[]
   readonly selectedKey: string | null
+  readonly generationEnabled?: boolean
   readonly writtenAnswer?: boolean
   readonly reducedMotion: boolean
   /** False while the scene is loading or unavailable: use the fixed layout. */
@@ -174,6 +176,7 @@ export function createHoloStage({
   let mode: HoloMode = 'fallback'
   let modeDecided = false
   let decidedAt = 0
+  let orbitFits = true
   let placed = false
   let pendingMode: { mode: HoloMode; since: number } | null = null
   let lastTime = 0
@@ -295,8 +298,10 @@ export function createHoloStage({
       next.bottomInset !== view.bottomInset ||
       next.short !== view.short ||
       next.rem !== view.rem
-    )
+    ) {
       view = next
+      orbitFits = view.compact || view.short || writtenOrbitFits(view)
+    }
     setPx('--kb-inset', bottomInset)
     setData('holoCompact', String(view.compact))
     setData('holoShort', String(!!view.short))
@@ -401,8 +406,9 @@ export function createHoloStage({
 
   function decideMode(now: number, robot: RobotPoints | null): HoloMode {
     const sheetTop = sheetBox ? sheetBox.y : view.h
-    const desired: HoloMode =
-      state.sceneReady && canOrbit(view, robot, sheetTop) ? 'orbit' : 'fallback'
+    const writtenDesktop = state.generationEnabled && !view.compact && !view.short
+    const orbit = writtenDesktop ? !!robot && orbitFits : canOrbit(view, robot, sheetTop)
+    const desired: HoloMode = state.sceneReady && orbit ? 'orbit' : 'fallback'
     if (!modeDecided) {
       if (desired === 'fallback' && awaitingFraming(now)) return mode
       modeDecided = true
@@ -474,7 +480,8 @@ export function createHoloStage({
       sizes[i].w = items[i].w
       sizes[i].h = items[i].h
     }
-    lastLayout = computeLayout({ view, mode, robot, chat, cards: sizes, expanded, keepChatVisible: state.writtenAnswer })
+    lastLayout = computeLayout({ view, mode, robot, chat, cards: sizes, expanded,
+      keepChatVisible: state.writtenAnswer, generationEnabled: state.generationEnabled })
     solvedView = view
     solvedMode = mode
     solvedExpanded = expanded
@@ -565,6 +572,8 @@ export function createHoloStage({
     setData('holoHeadingLines', String(layout.headingLines))
     setPx('--focus-w', layout.focus.w)
     setPx('--focus-max-h', layout.focus.maxH)
+    if (layout.focus.belowHead) setData('passageBelow', 'true')
+    else if (stage.dataset.passageBelow) delete stage.dataset.passageBelow
 
     const origin = layout.origin && orbitRobot ? threadOrigin(orbitRobot, liveTip) : null
     let busy = false
@@ -758,7 +767,7 @@ export function createHoloStage({
 
   return {
     update(next) {
-      if (next.writtenAnswer !== state.writtenAnswer) lastLayout = null
+      if (next.writtenAnswer !== state.writtenAnswer || next.generationEnabled !== state.generationEnabled) lastLayout = null
       state = next
       run(() => {
         scan()

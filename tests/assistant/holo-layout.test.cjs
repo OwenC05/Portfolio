@@ -245,6 +245,28 @@ test('fixed layout: a grid beside the right-centre chat, no threads, nothing ove
   assert.equal(result.origin, null)
 })
 
+test('written desktop passages reserve space from the motion envelope independent of the question', () => {
+  for (const [w, h, orbit] of [[1440, 900, true], [1280, 720, true], [1024, 768, true],
+    [1024, 600, true], [960, 540, true], [900, 650, true], [800, 500, false], [641, 481, false]]) {
+    assert.equal(L.writtenOrbitFits({ w, h, compact: false }), orbit, `${w} × ${h}`)
+  }
+  const result = (w, h, head, tray, cardHeight) => {
+    const view = { w, h, compact: false }
+    return L.computeLayout({ view, mode: 'orbit', chat: chatBox(view, 'orbit', h - 80),
+      robot: { head, tray, pxPerUnit: 200 }, cards: [{ w: 440, h: cardHeight }], expanded: 0, generationEnabled: true })
+  }
+  const side = result(1024, 768, { x: 635, y: 304 }, { x: 635, y: 456 }, 400)
+  assert.equal(side.boxes[0].w, 280)
+  assert.ok(side.boxes[0].x >= 696 + 16 && side.boxes[0].x + 280 <= 1024 - 16)
+  for (const [height, expected] of [[180, 180], [410, 317]]) {
+    const below = result(900, 650, { x: 558, y: 260 }, { x: 558, y: 386 }, height)
+    assert.equal(below.boxes[0].w, 431)
+    assert.equal(below.boxes[0].y, 316)
+    assert.equal(below.boxes[0].h, expected)
+    assert.equal(below.focus.maxH, 317)
+  }
+})
+
 test('phones: cards fan above the sheet within the screen; an open passage takes the sheet', () => {
   for (const [mode, robot] of [
     ['fallback', null],

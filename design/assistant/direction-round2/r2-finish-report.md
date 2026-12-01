@@ -241,3 +241,32 @@ The two frames bracket each ordinary-motion measurement. File sizes are in bytes
 | 1024 × 768 | [82,360](r2-finish-before-02-1024x768-start.webp) | [81,720](r2-finish-before-02-1024x768-end.webp) | [83,562](r2-finish-after-02-1024x768-start.webp) | [86,030](r2-finish-after-02-1024x768-end.webp) |
 | 900 × 650 | [71,082](r2-finish-before-02-900x650-start.webp) | [72,434](r2-finish-before-02-900x650-end.webp) | [69,068](r2-finish-after-02-900x650-start.webp) | [69,822](r2-finish-after-02-900x650-end.webp) |
 | 800 × 500 | [46,632](r2-finish-before-02-800x500-start.webp) | [46,540](r2-finish-before-02-800x500-end.webp) | [50,932](r2-finish-after-02-800x500-start.webp) | [51,290](r2-finish-after-02-800x500-end.webp) |
+
+## 3. Private Chrome adapter checkpoint
+
+`scripts/studio-browser-chrome.mjs` starts local Chrome on a DevTools pipe with its own temporary profile. Its synchronous command interface keeps the same page between calls. `node --check scripts/studio-browser-chrome.mjs` exited 0. A separate Node process opened the browser, evaluated `6*7` and received 42, then closed it. That process exited 0 and its profile directory was gone.
+
+The dispatch reached its context checkpoint here. The shared browser helper still needs to select this transport through `ORCA_BIN`. The lifecycle and smoke scripts still need usage examples and real runs through the adapter. The arithmetic check exercised startup, one command and shutdown.
+
+## 4. Verification at handoff
+
+| Verification | Exit | Result |
+| --- | ---: | --- |
+| Focused Studio layout, stage and panel tests during task 2 | 0 | 93 passed, 0 failed, 0 skipped. |
+| Written production browser with `--layout`, before the last capped-heading adjustment | 0 | 83/83 checks, including all 64 passage traces. |
+| Written production browser at the affected 900 × 650 viewport after the heading adjustment | 0 | 10/10 checks in ordinary and reduced motion. |
+
+The complete matrix on the final commit is outstanding. It covers typecheck, lint, the serial Studio suite, `test:assistant`, `eval:assistant`, a production build and its script sizes. The three consecutive browser rounds are also outstanding for lifecycle, the 46-check smoke script, both answers variants, the configuration and layout checks, and arrival. The written-answers-off browser comparison of the panel’s words, structure and requests against `8d9e433` is outstanding.
+
+The baseline and its approved assertion repair are in `1ad2a9f`. The moving-head placement, verifier and stills are in `81cb9db`. The final transport checkpoint contains the adapter and this handoff. All tracked edits were within the Studio lane.
+
+### Network and local resources
+
+The Node preload rejected non-loopback sockets and DNS lookups, and logged actual writes to the Messages endpoint. All 130 Messages requests went to the fixture at `http://127.0.0.1:4334`. The audit recorded zero blocked connection attempts. Chrome used a private profile, disabled background networking and had a resolver rule that rejected external hosts. The production builds loaded the six fonts locally with Next telemetry disabled. No verification request went to `api.anthropic.com` or a `vercel.app` address.
+
+All 21 recorded Chrome profiles were absent at handoff. Ports 4333–4336 had zero listeners. Automatic approval review blocked the PowerShell recursive cleanup command under its command policy. Two generated directories remain on disk. The sizes count file contents and omit junction targets.
+
+| Directory | Bytes | Contents |
+| --- | ---: | --- |
+| `%TEMP%\portfolio-r2-finish-bc0d63` | 154,149,611 | Local logs, font fixtures, scratch builds and captured frames. The archived source has three junctions to this worktree’s `node_modules`, `design` and `public`. |
+| `.next` in this worktree | 165,513,185 | The most recent written-answers-on production build. |

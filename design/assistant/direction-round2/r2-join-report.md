@@ -1,0 +1,45 @@
+# Round 2 join
+
+The starting revision was `8d9e4335023b854a00a13d7560224450932fe8f2` on `OwenC05/r2-join`. The baseline production build used Node 24.21.0 with written answers off. Its build ID was `us4B7Ho1mw7fX63r4md1k`.
+
+## 1. Baseline
+
+| Command | Exit | Result |
+| --- | ---: | --- |
+| `npm run typecheck` | 0 | Route type generation and TypeScript passed. |
+| `npm run lint` | 0 | No ESLint warnings or errors. |
+| CI Studio command below | 0 | 280 passed, 0 failed, 0 skipped. |
+| `npm run test:assistant` | 0 | 240 passed, 0 failed, 0 skipped. |
+| `npm run eval:assistant` | 0 | 17/17 retrieval fixtures passed. |
+| `npm run build` | 0 | 15/15 pages, including lint and types. Browserslist reported the age of its data. |
+| `node .github/scripts/measure-studio-js-budget.mjs` | 0 | 30 files, 1,737,335 bytes raw, 509,682 gzip, 433,147 Brotli. |
+
+```sh
+node --test --test-concurrency=1 components/studio/scene/verify-controller.mjs components/studio/scene/verify-pilot.mjs components/studio/scene/verify-full-kit.mjs components/studio/scene/verify-render.mjs components/studio/scene/verify-types.mjs components/studio/scene/robot/verify-robot.mjs components/studio/scene/robot/verify-cleanup.mjs components/studio/scene/robot/verify-motion.mjs components/studio/scene/robot/verify-envelope.mjs
+```
+
+Two initial shell launches exited 1 before Node could load the type checker. Windows path separators in the verification preload were being interpreted as escapes. The table records the actual run after correcting the preload path.
+
+### Camera reference in the lifecycle verifier
+
+The unchanged `node scripts/verify-studio-assistant-lifecycle.mjs` completed 175/178, exit 1. The desktop screen reading view returned exactly to the visitor's heading in all three failures. The verifier had recorded a frame during the 650 ms transition away from the Copilot reading pose. The docked rail had no preceding reading-sheet close. Both the URL and keyboard focus checks passed.
+
+| Desktop action | Original reference yaw, pitch | Restored yaw, pitch | Settled reference yaw, pitch |
+| --- | --- | --- | --- |
+| Look right, then Escape | −27.659°, −5.355° | +6°, −6° | +6°, −6° |
+| Look left, then Close | −32.115°, −5.315° | −14°, −6° | −14°, −6° |
+| Look left, then Back | −32.115°, −5.315° | −14°, −6° | −14°, −6° |
+
+Desktop home is −4° yaw and −6° pitch. A Look press changes yaw by 10°. At the coordinator's direction, commit `5fb23db` changes just the verifier. It samples the starting heading before opening the reading sheet, retains the immediate Look press after Close and waits for 120 ms of unchanged camera heading before recording either reference. The original quaternion tolerance of `1e-8` and the 850 ms close wait are intact. The unchanged production build then passed **178/178**, exit 0. The phone's stacked rail also returned to its recorded heading of −3°, −8°. No other browser script saves a post-action camera heading for a later restoration comparison. The arrival verifier intentionally samples a moving camera.
+
+In a separate scratch copy, one inserted statement restored the home yaw and pitch when project selection cleared. The corrected verifier completed **171/178**, exit 1. All seven failures were heading restoration after Escape on docked, screen and stacked layouts, and after Close and Back on both desktop layouts. One complete mutation build and one browser run were made. Scratch preparation first exposed omitted design JSON imports and a font download without a file extension. The complete build used the imported JSON and all six original baseline font files. The original production build was never instrumented. The earlier lanes' 178/178 results do not establish their command timing. The original adapter did not record the time between closing the sheet and sampling its reference.
+
+The two older verifiers use their original action and assertion code with the repository's Chromium command adapter. Its actions ran in one private Chrome process per verifier, over a DevTools pipe, with native pointer and keyboard input and the browser's accessibility tree. The visibility case used its own second browser. Each browser profile was created under this lane's temporary directory and removed on browser close.
+
+`node scripts/verify-studio-assistant-browser.mjs` completed **42/46**, exit 1. After Escape the active element was `BODY` for both pointer and Tab/Enter at 390 × 844 and 320 × 844. The assertions for regular, expanded and dimmed card paints and all four thread ranks passed.
+
+The switch-off comparison captured the live panel at 1440 × 900 and 390 × 844, empty, after returning four sources, with a passage open and after returning no matches. The browser network log recorded the method, relative path, content type and exact body of all four assistant requests.
+
+`node scripts/verify-studio-arrival-browser.mjs` passed **90/90 navigations**, exit 0. Its default URL still ended in `/studio`. Chromium followed the redirect on all five desktop and phone rounds. The 80 named cases included ten additional reloads. The original server's build manifest matched the local file byte for byte, SHA-256 `d6c65d8505383487cdf54a15b0508878afdaeff65309a745411cb41859a19e25`.
+
+`node scripts/verify-studio-answers-browser.mjs` and `node scripts/verify-studio-answers-browser.mjs --config` both exited 1 after the first 15-page build, with zero browser cases reached. Each failed opening `.next/server/app/studio.html`. The home page files in this checkout are `index.html` and `index.rsc`. The failure preceded stub startup.

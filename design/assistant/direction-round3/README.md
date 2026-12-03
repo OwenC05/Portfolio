@@ -110,3 +110,28 @@ The same as round 2, in `r3-<lane>-report.md` beside this README. Also report:
 
 - **Checks.** 280 studio and 291 assistant tests pass, with retrieval, typecheck, lint, the build and the script budget.
 - **Still open, from before round 3.** At 360 × 800 the name "Owen Cheung" runs into "Work". The next lane that touches the header fixes it.
+
+### `r3-screens` merged, 3 December
+
+`r3-screens` built screens that run, the thinner bezels and the raised screen's link at c2274a2. The coordinator merged it as f41b2b1. Its report is `r3-screens-report.md`.
+
+**The screens**
+- The four loops match the approved preview in words, wrapping, positions and timing. The only difference left is rasterisation: a mean of 1.44 to 1.97 RGB levels, and 97.42 to 99.48% of pixels within 16. The coordinator compared all four pairs.
+- The raised screen opens `/writing`. Keyboard and screen-reader users reach the same page through the footer's existing Writing link.
+- The research log ships empty.
+
+**Rendering and frame cost**
+- Only the four screen faces join the robot's live layer. They repaint changed rectangles at most 30 times a second, and the cached room is never redrawn for a screen.
+- Reduced motion returns the still faces to the room cache.
+- Measured on integrated Intel graphics:
+
+  | View | GPU time per frame, before | After |
+  | --- | --- | --- |
+  | Desktop | 4.71 ms | 7.90 ms |
+  | Phone, looking right | 3.96 ms | 5.74 ms |
+
+  Nothing missed a frame.
+- Before this lane the idle phone home view drew nothing. It now draws about 17 frames a second while a loop changes.
+- Nobody has timed the screens on a real phone yet.
+
+**Checks.** 282 studio and 293 assistant tests pass, with retrieval, typecheck, lint, the build, the script budget and 42 browser checks.

@@ -1112,7 +1112,11 @@ test('studio content keeps the room introduction and the three project diagrams'
   const { studioProfile, studioProjects } = h.read(path.join(root, 'lib/studio-content.ts'))
   assert.equal(studioProfile.role, 'Data scientist and AI engineer')
   assert.equal(studioProfile.studioLede, 'I build software around AI: retrieval, evaluation and workflows people can inspect.')
-  assert.equal(studioProfile.studioInvitation, 'This is my studio. Open a screen to read a project, or ask the robot about my work.')
+  assert.deepEqual(studioProfile.studioFacts, [
+    { label: 'Now', text: 'AI engineer at LexisNexis Risk Solutions' },
+    { label: 'Before', text: 'Data scientist there, 2025 to 2026, on fraud models', compactText: 'Data scientist there, 2025 to 2026' },
+    { label: 'Study', text: 'Computer Science and AI at Bath, final year' },
+  ])
   const [comparison, draft, benchmark] = studioProjects.map((project) => project.diagram)
   assert.deepEqual(comparison.lanes.map((lane) => lane.steps.map((step) => step.at)), [[1, 4, 5], [1, 2, 3, 4, 5]])
   assert.equal(comparison.join.label, 'One scoring process')

@@ -130,9 +130,21 @@ function RoomHeader({
         {!documentView && (
           <>
             <p className={room.lede}>{studioProfile.studioLede}</p>
-            <p className={room.invite}>
-              <span>{studioProfile.studioInvitation}</span>
-            </p>
+            <dl className={room.facts}>
+              {studioProfile.studioFacts.map((fact) => (
+                <div key={fact.label}>
+                  <dt>{fact.label}</dt>
+                  <dd>
+                    {'compactText' in fact ? (
+                      <>
+                        <span className={room.fullFact}>{fact.text}</span>
+                        <span className={room.compactFact}>{fact.compactText}</span>
+                      </>
+                    ) : fact.text}
+                  </dd>
+                </div>
+              ))}
+            </dl>
           </>
         )}
       </div>

@@ -4,7 +4,15 @@ export const studioProfile = {
   name: 'Owen Cheung',
   role: 'Data scientist and AI engineer',
   studioLede: 'I build software around AI: retrieval, evaluation and workflows people can inspect.',
-  studioInvitation: 'This is my studio. Open a screen to read a project, or ask the robot about my work.',
+  studioFacts: [
+    { label: 'Now', text: 'AI engineer at LexisNexis Risk Solutions' },
+    {
+      label: 'Before',
+      text: 'Data scientist there, 2025 to 2026, on fraud models',
+      compactText: 'Data scientist there, 2025 to 2026',
+    },
+    { label: 'Study', text: 'Computer Science and AI at Bath, final year' },
+  ],
   intro:
     'I build software around AI: retrieval, evaluation and workflows people can inspect. My experience at LexisNexis Risk Solutions includes developer enablement through instructions, scripts, skills and context management.',
   personalNote:
@@ -21,7 +29,7 @@ export const studioProfile = {
   name: string;
   role: string;
   studioLede: string;
-  studioInvitation: string;
+  studioFacts: readonly { label: string; text: string; compactText?: string }[];
   intro: string;
   personalNote: string;
   links: readonly { label: string; href: string }[];

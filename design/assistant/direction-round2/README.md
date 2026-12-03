@@ -378,6 +378,29 @@ The cause is in `stage.ts`. The arrangement is decided again on every frame, fro
   
   The worker shows these checks failing on 6707ad9 before it changes the stage.
 
+### Two answers to `r2-finish3`, the pause and the resume, 1 to 3 December
+
+`r2-finish3` asked two questions before the pause. The coordinator's answers:
+
+- **Where a dimmed card rests.** Use one rule at every window size, with no stored coordinates.
+  - A card's own place is its orbit slot's neutral position: where the slot sits with the robot's idle motion at its neutral point. The composition then does not depend on where in the idle cycle the click lands.
+  - A card that is not clear there takes the legal seat nearest that position.
+  - The three reviewed views keep their approved compositions, each card within about 20 px. A card that lands further off is reported with a full frame, not pinned.
+- **The glide crossing the robot.** Section 5's rules govern the settled view. The flight paths and the opening reveal stay as they are. On 6707ad9 the opening card already covered the robot's face within about 50 ms of the click, so the crossing is not new. The worker reports how long the crossing lasts on 6707ad9 and on its build.
+
+The owner paused all work at 14:38. By then the worker had:
+
+- committed 365f084, which traces every card from the click until it rests;
+- committed 5656a02, which places the cards on neutral orbit seats and glides them there;
+- passed three consecutive `--layout` runs on 5656a02, 151 of 151 each;
+- started the final command matrix.
+
+The coordinator interrupted the worker and stopped its verification run. On 2 December at 11:40 the PC restarted, and Orca lost the worker. Its commits, its report sections 8 to 10 and its 14 stills were intact on disk.
+
+On 3 December the owner said to continue. The coordinator started `r2-finish3` again as a new task, from a resume brief. The brief covers what was done, what is left and both answers, followed by the original brief. Because the report and the stills are not yet committed, it forbids checking out another revision in the worktree.
+
+The coordinator also reviewed the 1280 by 720 frame with 04 open. Dimmed 02 rests 50 px to the right of the approved still. The same cards keep the same side, order and form. In the new frame 02 lines up with 01 in one column and stands further from the panel, so the coordinator accepted it.
+
 ### Lanes after the decisions
 
 | Lane | Starts | Does |
@@ -390,7 +413,7 @@ The cause is in `stage.ts`. The arrangement is decided again on every frame, fro
 | `r2-replies` | 1 December at 10:26, from 15eb18c. Finished at cabfdd1. Tasks 1 to 7 merged as c67f009, and 8 and 9 as 26774da | Brings the prompt and `validateReply` into line: every refusal named in the server's log; three repairs of form (an abstention is the site's abstention whatever it carries, one citation for each passage, typography folded in a quote, with every accepted quote still an exact part of its passage); a view of the model's reply under the header `x-assistant-debug: reply`, honoured on a Vercel preview or off Vercel with `ASSISTANT_DEBUG_REPLIES=true`, never in production; the narrower rule on Claude and Anthropic; a new prompt written by the coordinator. Then pauses so that the coordinator can join and deploy that much, and goes on to the evaluation's `--endpoint` mode with `--debug-replies`, the stub's new modes and the switching-on notes. Ports 4337 and 4338. |
 | `r2-finish` | 1 December at 10:30, from 15eb18c. Stopped at its context limit at 11:23, after f01814f | Correction 6: an opened passage never comes within 16 px of the robot's head, measured over 4 seconds of ordinary motion, at 1440 by 900, 1280 by 720 and 1024 by 768. Where today's place is not clear, the card narrows to no less than 280 px, moves to the robot's other side, or sits below the head, in that order. A private-Chrome adapter for the two older browser scripts, so that they no longer need Orca's browser. Then the whole matrix, every browser script three times, and the switch-off comparison. Ports 4333 to 4336. |
 | `r2-finish2` | 1 December at 11:34, from f01814f, in `r2-finish`'s worktree and on its branch. Finished at 6707ad9, and the branch merged as b59ee63 | The dimmed cards stay off the head, by the rule above, with the `--layout` check extended to every card and shown to fail on a scratch change, and stills at 1440 by 900, 1280 by 720, 1024 by 768, 900 by 650 and 960 by 540. The private Chrome adapter selected through `ORCA_BIN`, with usage lines in the lifecycle and smoke scripts and one run of each. Then the whole matrix, every browser script three times, and the switch-off comparison against 8d9e433. Ports 4333 to 4338. |
-| `r2-finish3` | 1 December at 13:35, from 6707ad9, in `r2-finish`'s worktree and on its branch | The dimmed cards settle and stay still, by the rule above: one decision when a passage opens, a glide on the stage's spring, a cross-fade between forms, and the robot's body left clear wherever a place of the same form allows. The `--layout` script's continuity checks, shown to fail on 6707ad9 first. Stills of the end frames, of one view one and three seconds after settling, and of the glide. Then the matrix once, `--layout` three times, every other browser script once, and the switch-off comparison against 8d9e433. Ports 4333 to 4338. |
+| `r2-finish3` | 1 December at 13:35, from 6707ad9, in `r2-finish`'s worktree and on its branch. Paused at 14:38 after 5656a02, lost when the PC restarted on 2 December, and resumed on 3 December as a new task from a resume brief | The dimmed cards settle and stay still, by the rule above: one decision when a passage opens, a glide on the stage's spring, a cross-fade between forms, and the robot's body left clear wherever a place of the same form allows. The `--layout` script's continuity checks, shown to fail on 6707ad9 first. Stills of the end frames, of one view one and three seconds after settling, and of the glide. Then the matrix once, `--layout` three times, every other browser script once, and the switch-off comparison against 8d9e433. Ports 4333 to 4338. |
 
 What each owns, so the branches merge:
 

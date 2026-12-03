@@ -111,9 +111,15 @@ export function face(ctx: Context, fonts: Fonts, options: FaceOptions, fixed?: (
     // Repaint the old and new footprint of each changing element. The immutable
     // backing and the final sheen use the same clip, so their pixels still match.
     if (previous.length && regions) {
-      ctx.beginPath();
-      state.forEach((value, i) => { if (value !== previous[i]) ctx.rect(...regions[i]); });
-      ctx.clip();
+      let left = width, top = height, right = 0, bottom = 0;
+      state.forEach((value, i) => {
+        if (value === previous[i]) return;
+        const [x, y, w, h] = regions[i];
+        left = Math.min(left,x); top = Math.min(top,y);
+        right = Math.max(right,x+w); bottom = Math.max(bottom,y+h);
+      });
+      // One rectangular clip keeps Skia's normal antialiasing at every edge.
+      ctx.beginPath(); ctx.rect(left,top,right-left,bottom-top); ctx.clip();
     }
     previous = state;
     ctx.drawImage(base.canvas, 0, 0);

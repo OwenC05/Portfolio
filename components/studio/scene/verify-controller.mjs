@@ -709,7 +709,7 @@ test('perspective 390px and 320px fixtures accept 44px touch corners and edges b
 test('screen updates reuse the room cache, holds skip rendering and reduced motion returns to demand', async () => {
   let nextPicture = true, released = false;
   const paints = [];
-  const player = { ready: true, dim() {}, dispose() { released = true; },
+  const player = { status: 'ready', dim() {}, dispose() { released = true; },
     draw(time, reduced) { paints.push([time, reduced]); const changed = nextPicture; nextPicture = false; return changed; } };
   const h = harness({ screenPlayer: player });
   const controller = h.mount();

@@ -23,24 +23,28 @@ export function createScreenPlayer(host: HTMLElement, targets: readonly StudioTa
     if (!context) throw new Error('Missing monitor canvas context');
     return { id, surface, material, texture, context, face: null as ScreenFace | null };
   });
-  let ready = false, disposed = false, refresh = true;
+  let status: 'loading' | 'ready' | 'unavailable' = 'loading';
+  let disposed = false, refresh = true;
   let origin: number | null = null, lastSample = -Infinity, wasStill: boolean | null = null;
   function fontsArrived(event: FontFaceSetLoadEvent) {
-    if (ready && event.fontfaces.some(f => [fonts.ui, fonts.mono].some(family => family.includes(f.family.replace(/['"]/g, ''))))) {
-      refresh = true; wake();
+    const relevant = event.fontfaces.some(f => [fonts.ui, fonts.mono].some(family => family.includes(f.family.replace(/['"]/g, ''))));
+    if (status !== 'loading' && relevant && requests.every(request => document.fonts.check(request))) {
+      status = 'ready'; refresh = true; wake();
     }
   }
   document.fonts.addEventListener('loadingdone', fontsArrived);
   // With a failed font request the room remains available. A later successful load
   // rebuilds all cached lettering the next time the room is visible.
-  void Promise.allSettled(requests.map(request => document.fonts.load(request))).then(() => {
-    if (!disposed) { ready = true; wake(); }
+  void Promise.allSettled(requests.map(request => document.fonts.load(request))).then(results => {
+    if (disposed) return;
+    status = results.every(result => result.status === 'fulfilled' && result.value.length > 0) ? 'ready' : 'unavailable';
+    wake();
   });
 
   return {
-    get ready() { return ready; },
+    get status() { return status; },
     draw(now: number, still: boolean) {
-      if (!ready || disposed) return false;
+      if (status !== 'ready' || disposed) return false;
       const changedMode = wasStill !== still;
       if (!refresh && !changedMode && (still || now - lastSample < interval - 1e-6)) return false;
       origin ??= now;

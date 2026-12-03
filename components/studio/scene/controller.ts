@@ -451,7 +451,7 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
   }
 
   function schedule() {
-    if (disposed || !window || document.hidden || !inView || zeroSized || !(dirty || animating || (screens?.ready && !reducedMotion)) || frame !== null) return;
+    if (disposed || !window || document.hidden || !inView || zeroSized || !(dirty || animating || (screens?.status === 'ready' && !reducedMotion)) || frame !== null) return;
     frame = window.requestAnimationFrame(render);
   }
 
@@ -674,7 +674,7 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
   function render(now: number) {
     frame = null;
     if (disposed || !renderer || !pipeline || !model || !window || document.hidden || !inView) return;
-    if (screens && !screens.ready) return;
+    if (screens?.status === 'loading') return;
     try {
       if (sizeDirty) {
         const rect = host.getBoundingClientRect();
@@ -804,7 +804,7 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
       const viewMoving = framingMoving || arrivalState === 'moving' || arrivalState === 'waiting';
       animating = (robotMoving && robotInView) || viewMoving;
       const idleOnly = LOOK.loop.idleFps > 0 && !viewMoving && now >= beatUntil;
-      setLoopMode(animating ? (idleOnly ? 'idle-throttled' : 'continuous') : screens?.ready && !reducedMotion ? 'continuous' : 'on-demand');
+      setLoopMode(animating ? (idleOnly ? 'idle-throttled' : 'continuous') : screens?.status === 'ready' && !reducedMotion ? 'continuous' : 'on-demand');
       schedule();
     } catch {
       fail();

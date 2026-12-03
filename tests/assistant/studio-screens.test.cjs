@@ -118,14 +118,15 @@ test('loaded CSS font families gate painting; only changes upload and reduced mo
   const pending = [], loaded = [], events = new EventTarget()
   doc.defaultView = {getComputedStyle: () => ({getPropertyValue: key => key.includes('hanken') ? fonts.ui : fonts.mono})}
   events.load = spec => { loaded.push(spec); return new Promise(resolve => pending.push(resolve)) }
+  events.check = () => true
   doc.fonts = events
   const texture = new THREE.CanvasTexture(doc.createElement()), material = new THREE.MeshBasicMaterial({map:texture})
   const surface = new THREE.Mesh(new THREE.PlaneGeometry(),material)
   const player = createScreenPlayer({ownerDocument:doc},[{id:'studio',surface}],()=>{})
   const start = texture.version
-  assert.equal(player.ready,false); assert.equal(player.draw(0,false),false)
+  assert.equal(player.status,'loading'); assert.equal(player.draw(0,false),false)
   assert.deepEqual(loaded,[`400 20px ${fonts.ui}`,`500 20px ${fonts.ui}`,`400 20px ${fonts.mono}`,`500 20px ${fonts.mono}`])
-  pending.forEach(resolve=>resolve([])); await new Promise(resolve=>setImmediate(resolve))
+  pending.forEach(resolve=>resolve([{}])); await new Promise(resolve=>setImmediate(resolve))
   assert.ok(player.draw(0,false)); assert.equal(surface.layers.mask,2)
   assert.equal(player.draw(10,false),false); assert.equal(texture.version,start+1)
   assert.ok(player.draw(600,false)); assert.equal(player.draw(3000,false),false)
@@ -134,4 +135,10 @@ test('loaded CSS font families gate painting; only changes upload and reduced mo
   const late = new Event('loadingdone'); late.fontfaces=[{family:'Plex test'}]; events.dispatchEvent(late)
   assert.ok(player.draw(21000,true)); assert.equal(player.draw(22000,true),false)
   player.dispose(); assert.equal(player.draw(24000,false),false)
+  events.load = () => Promise.reject(Error('Fixture font unavailable'))
+  const retry = createScreenPlayer({ownerDocument:doc},[{id:'studio',surface}],()=>{})
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.equal(retry.status,'unavailable'); assert.equal(retry.draw(0,false),false)
+  events.dispatchEvent(late); assert.equal(retry.status,'ready'); assert.ok(retry.draw(100,true))
+  retry.dispose()
 })

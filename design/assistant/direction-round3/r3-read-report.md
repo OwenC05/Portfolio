@@ -148,3 +148,73 @@ Both desktop samples drew 37 calls and 49,869 triangles per settled frame.
 - The document fallback assertion previously checked the text of the first paragraph. It now checks the role paragraph from the document CSS module, its text and its visibility rules in both fallback states. The shared-copy test in `studio-panel.test.cjs` has a more precise title and still checks the room, document and About text.
 - The new unit test pins the compact room query as the only place that hides the role and lede. Against the original CSS, the focused suite had four passes and one failure on the role. After the CSS change, all five passed.
 - `fa8941b` contains the compact CSS and unit tests. `63e79db` contains the browser checks. The local `docs(studio): record phone clearance after hiding the role` commit contains this section and the four replacement screenshots. The original four captures are available at `5a7227b`. These measurements use the scene on `a1221ec`, before the separate screens lane joins.
+
+## The name and the links on small phones
+
+At **360 × 800**, the horizontal gap from “Owen Cheung” to “Work” grew from **1.28 to 12.13 CSS px**. Chrome measured the two text ranges after the production fonts loaded. At every whole available width from 320 to 430 px, the name stayed on one line and the gap reached 12 px. The minimum was **12.11 px at 358 px**. The smallest link measured **42.03 × 44 px**.
+
+### Measurements and captures
+
+The raised-screen columns give the smallest distance between any visible row and the projected face of the upper monitor. A zero means the rectangles touched or overlapped. All three rows were visible on the starting build. A dash means this layout shows only the name and navigation.
+
+| Viewport | Name to Work before | Name to Work after | Rows after | Raised screen before | Raised screen after |
+| --- | ---: | ---: | --- | ---: | ---: |
+| 1920 × 1080 | 1,320.19 | 1,320.19 | Now, Before, Study | 204.00 | 204.00 |
+| 2560 × 1440 | 1,960.19 | 1,960.19 | Now, Before, Study | 419.30 | 419.30 |
+| 1440 × 900 | 855.88 | 855.88 | Now, Before, Study | 17.94 | 17.94 |
+| 1366 × 768 | 801.19 | 801.19 | Now, Before, Study | 20.81 | 20.81 |
+| 1280 × 720 | 737.53 | 737.53 | Now, Before, Study | 47.07 | 47.07 |
+| 1024 × 768 | 546.34 | 546.34 | Now, Before, Study | 13.43 | 13.43 |
+| [360 × 800](r3-read/360x800.webp) | 1.28 | **12.13** | Now, Before, Study | 16.61 | 16.74 |
+| 390 × 844 | 31.28 | 31.28 | Now, Before, Study | 23.39 | 23.39 |
+| 414 × 896 | 55.28 | 55.28 | Now, Before, Study | 31.40 | 31.40 |
+| 430 × 932 | 71.28 | 71.28 | Now, Before, Study | 36.94 | 36.94 |
+| [320 × 568](r3-read/320x568.webp) | −38.72 | **15.67** | Now | 0.00 | **26.29** |
+| [320 × 844](r3-read/320x844.webp) | −38.72 | **15.67** | Now, Study | 23.39 | **28.79** |
+| [375 × 667](r3-read/375x667.webp) | 16.28 | 16.28 | Now, Study | 0.00 | **17.13** |
+| [667 × 375](r3-read/667x375.webp) | 308.28 | 308.28 | — | 0.00 | — |
+| [844 × 390](r3-read/844x390.webp) | 484.41 | 484.41 | — | 0.00 | — |
+
+The six desktop sizes and the three original phones at 390 px and above matched the baseline for name and link geometry, row positions and shade depth. The four screen-face projections matched at all 15 sizes.
+
+### Values and row choices
+
+The compact header measures the width available after the scrollbar. Link side padding falls continuously from `0.5rem` at 371 px to `0.375rem` at 361 px. Padding alone left 11.28 px at 360. The name there uses 23.086 px (about `1.443rem`), then reaches `1.3rem` at 344 px. The name keeps its Besley face, weight and letter spacing.
+
+Below 344 px the links and name share the reduction. At 320 px the name uses `1.2375rem`, each link has `0.3125rem` side padding, and the link type is 13.006 px. The type and padding floors are `0.8125rem` and `0.3125rem`. Links keep weight 600, a 44 px height and a 40 px minimum width. In the phone sweep the name or links changed only at 320–370 px, the 51 whole widths that originally missed 12 px.
+
+At 320 × 844 the original Study text ended at x = 341.20 px. Its two lines now both start at x = 70 px under the value column. Now stays on one line. The room gives up Before first, then Study, as height runs out. At the two short landscape sizes, Now alone would overlap the raised screen, so the shade ends 8 px below the name. A visible facts list keeps the 35 px fade below its last row. Both document fallback headers keep their existing name, role and navigation.
+
+A second sweep used desktop Chrome with a 15 px scrollbar. It met the same gap at every available width from 320 to 430 px. A 335 px window supplies 320 px for the room. At 305 px available, below the agreed floor, the name reached `1.2rem` and still left **4.88 px** before Work.
+
+### Checks on the joined branch
+
+Node 24.21.0 ran the matrix on `df3475c` and on the finished source. Both clean builds used the normal Google Fonts loader, with `NEXT_FONT_GOOGLE_MOCKED_RESPONSES` unset. All 18 generated WOFF2 files matched by SHA-256.
+
+| Command | Before (exit code) | After (exit code) |
+| --- | --- | --- |
+| [CI Studio command](#before-and-after), nine files with `--test-concurrency=1` | 282 passed, 0 failed (0) | 282 passed, 0 failed (0) |
+| `npm run test:assistant` | 298 passed, 0 failed (0) | 300 passed, 0 failed (0) |
+| `npm run eval:assistant` | 17/17 retrieval fixtures (0) | 17/17 retrieval fixtures (0) |
+| `npm run typecheck` | 0 diagnostics (0) | 0 diagnostics (0) |
+| `npm run lint` | 0 ESLint warnings or errors (0) | 0 ESLint warnings or errors (0) |
+| `npm run build -- --no-lint` | 15/15 pages (0) | 15/15 pages (0) |
+| `node .github/scripts/measure-studio-js-budget.mjs` | 30 scripts, 1,777,063 raw / 525,543 gzip / 445,879 Brotli bytes (0) | 30 scripts, 1,777,063 raw / 525,544 gzip / 445,883 Brotli bytes (0) |
+| `node scripts/verify-studio-read.mjs private <evidence-directory>` | Original verifier, 29 passed, 0 failed (0) | Expanded verifier, 64 passed, 0 failed (0) |
+
+The new unit assertions failed against the starting CSS (5 passed, 2 failed, exit 1) and passed on the final CSS (7 passed, exit 0). They pin compact sizing and the order in which rows give way. The original five assertions, including both document fallbacks, still run. The browser checks now count visible rows and measure the shade from the last visible row or the name. At the original ten sizes the verifier still checks all three labels and values, the measured row spacing, the fade and the clearance required by the previous checks.
+
+The first expanded browser run against the baseline recorded nine failures, including the 360 px text gap. A height-only resize also exposed a stale row count in an intermediate build. The final verifier drives that resize in both directions. At 68 additional cases immediately either side of row-height thresholds, Chrome showed the largest permitted set of rows in all 68. The width sweeps and captures used a private desktop Chrome profile with device emulation. The builds were `DsXjp8cKJNNk0ykRq0OSa` on port 4356 and `yQkMJHCT-MmnSLn0mElIp` on 4357. Both ports were released. Command logs and full measurements are under `%TEMP%\portfolio-r3-head-a8efd8b6ebe5`.
+
+### Frame cost and commits
+
+The same probe recorded one first draw and four seconds of settled main-thread draw callbacks on this PC. The sample began 900 ms after settlement. These timings measure CPU work with ordinary motion.
+
+| Viewport and build | First draw | Settled draws / sample | CPU median / 95th percentile | Median interval |
+| --- | ---: | ---: | ---: | ---: |
+| 1440 × 900 before | 512.6 ms | 240 / 4.004 s | 1.6 / 9.5 ms | 16.7 ms |
+| 1440 × 900 after | 592.5 ms | 240 / 4.006 s | 1.6 / 9.7 ms | 16.7 ms |
+| 360 × 800 before | 210.0 ms | 90 / 4.012 s | 5.7 / 7.2 ms | 49.9 ms |
+| 360 × 800 after | 186.4 ms | 89 / 4.012 s | 5.4 / 7.5 ms | 49.9 ms |
+
+`9d36af7` contains the compact CSS and its two unit tests. `38fb1ff` contains the browser checks. The local `docs(studio): record small-phone header measurements` commit adds this section, the replacement 360 × 800 capture and the five new captures.

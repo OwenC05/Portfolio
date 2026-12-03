@@ -82,3 +82,69 @@ The single replaced assertion in `tests/assistant/studio-panel.test.cjs` pinned 
 - The local `docs(studio): record room header clearance at ten sizes` commit contains this report and all ten screenshots.
 
 The screen lane’s changes were still separate when these measurements were taken.
+
+## Phones, after hiding the role
+
+All ten viewports clear the 12 CSS px target. The closest phone result is **16.61 px at 360 × 800**, between Study and the raised screen. Hiding the room role alongside the lede raises the rows by 30.39 px on all four phones. Each phone uses the same 8 px gap below the name.
+
+### Production Chrome measurements
+
+All distances are in CSS px. The nearest screen column covers all three rows and all four screen faces. The raised screen and visible robot tag each have their own minimum across the rows. The robot is outside the phone camera view at all four sizes.
+
+| Viewport | Nearest row / screen | Nearest screen before | Nearest screen after | Raised screen after | Robot tag after |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 1920 × 1080 | Study / Application Copilot | 81.52 | 81.52 | 204.00 | 1,111.90 |
+| 2560 × 1440 | Study / Application Copilot | 198.42 | 198.42 | 419.30 | 1,640.50 |
+| 1440 × 900 | Before / raised | 17.94 | 17.94 | 17.94 | 629.78 |
+| 1366 × 768 | Before / raised | 20.81 | 20.81 | 20.81 | 664.82 |
+| 1280 × 720 | Study / Application Copilot | 22.64 | 22.64 | 47.07 | 514.16 |
+| 1024 × 768 | Before / raised | 13.43 | 13.43 | 13.43 | 515.42 |
+| [360 × 800](r3-read/360x800.webp) | Study / raised | 0.00 | **16.61** | 16.61 | Hidden |
+| [390 × 844](r3-read/390x844.webp) | Study / raised | 0.00 | **23.39** | 23.39 | Hidden |
+| [414 × 896](r3-read/414x896.webp) | Study / raised | 1.01 | **31.40** | 31.40 | Hidden |
+| [430 × 932](r3-read/430x932.webp) | Study / raised | 6.55 | **36.94** | 36.94 | Hidden |
+
+### Compared with the 390 × 844 preview
+
+The preview places the role and its CV button between the name and Now. Its rows run from y=76 to 137 and its shade becomes transparent at y=172. In the new capture, Now starts at y=45.59 and Study ends at y=106.59. The raised screen begins at y=129.98, with its heading visible below Study. The shade follows the rows and becomes transparent at y=141.59, 35 px below Study. The CV button is deferred by the owner. [Phone screenshot](r3-read/390x844.webp)
+
+All four phone captures use the preview’s 54 px label column, 12.5 px labels, 14 px values, 19 px lines, 2 px row gaps and shorter Before text. At 360 × 800 the baseline and new screenshots also show the name close to the Work link. Their final horizontal text gap is 1.28 px. [Narrowest phone screenshot](r3-read/360x800.webp)
+
+### Checks on this branch
+
+The baseline was `a1221ec` on `r3-read2`. Both clean production builds used Node 24.21.0 and the normal Google Fonts loader. Their six WOFF2 files matched by SHA-256. The builds ran with `NEXT_FONT_GOOGLE_MOCKED_RESPONSES` unset.
+
+| Command | Before (exit code) | After (exit code) |
+| --- | --- | --- |
+| [CI Studio command](#before-and-after) with all nine files and `--test-concurrency=1` | 280 passed, 0 failed (0) | 280 passed, 0 failed (0) |
+| `npm run test:assistant` | 289 passed, 0 failed (0) | 291 passed, 0 failed (0) |
+| `npm run eval:assistant` | 17/17 retrieval fixtures (0) | 17/17 retrieval fixtures (0) |
+| `npm run typecheck` | 0 diagnostics (0) | 0 diagnostics (0) |
+| `npm run lint` | 0 ESLint warnings or errors (0) | 0 ESLint warnings or errors (0) |
+| `npm run build -- --no-lint` | 15/15 pages (0) | 15/15 pages (0) |
+| `node .github/scripts/measure-studio-js-budget.mjs` | 30 scripts, 1,749,842 raw / 514,182 gzip / 437,055 Brotli bytes (0) | 30 scripts, 1,749,842 raw / 514,182 gzip / 437,055 Brotli bytes (0) |
+| `node scripts/verify-studio-read.mjs private <evidence-directory>` | 18 passed, 4 phone clearance failures (1) | 29 passed, 0 failed (0) |
+
+The verifier used `ORCA_BIN=./scripts/studio-browser-chrome.mjs` and `STUDIO_BASE` on loopback. Port 4354 served baseline build `Gah4XpZjBPXbtNgUoRF3c` and 4355 served final build `uuZr2p05I4eKHEfNuioY4`. Both ports were released. The local command logs, frame samples and per-row measurements are under `%TEMP%\portfolio-r3-read2-fbdf9a807f42`, with captures in `baseline-shots` and `final-shots`.
+
+The six desktop room headers showed both the role and the lede. A separate Chrome check confirmed that the document role had a visible, on-screen text box at 390 × 844 and 1440 × 900 in both fallback states, with scripting disabled and with WebGL unavailable. All four cases passed.
+
+### Frame cost
+
+The same probe timed main-thread animation callbacks that advanced the room’s render count, with one first-draw sample per view and build. The settled sample began 900 ms after arrival and ran without screenshots.
+
+| Viewport and build | First draw | Settled draws / sample | Settled CPU median / 95th percentile | Median interval |
+| --- | ---: | ---: | ---: | ---: |
+| 1440 × 900 before | 559.3 ms | 240 / 4.013 s | 1.7 / 2.2 ms | 16.7 ms |
+| 1440 × 900 after | 623.2 ms | 241 / 4.013 s | 1.4 / 2.0 ms | 16.7 ms |
+| 390 × 844 before | 246.7 ms | 0 / 4.008 s | On demand | — |
+| 390 × 844 after | 256.7 ms | 0 / 4.016 s | On demand | — |
+
+Both desktop samples drew 37 calls and 49,869 triangles per settled frame.
+
+### Assertions and commits for the phone change
+
+- The browser verifier previously measured the compact 8 px gap from the role to Now at 390 × 844. It now measures from the name to Now at every phone size. It checks role and lede visibility at all ten sizes and checks the 35 px fade below Study on every phone.
+- The document fallback assertion previously checked the text of the first paragraph. It now checks the role paragraph from the document CSS module, its text and its visibility rules in both fallback states. The shared-copy test in `studio-panel.test.cjs` has a more precise title and still checks the room, document and About text.
+- The new unit test pins the compact room query as the only place that hides the role and lede. Against the original CSS, the focused suite had four passes and one failure on the role. After the CSS change, all five passed.
+- `fa8941b` contains the compact CSS and unit tests. `63e79db` contains the browser checks. The local `docs(studio): record phone clearance after hiding the role` commit contains this section and the four replacement screenshots. The original four captures are available at `5a7227b`. These measurements use the scene on `a1221ec`, before the separate screens lane joins.

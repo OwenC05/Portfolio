@@ -401,6 +401,46 @@ On 3 December the owner said to continue. The coordinator started `r2-finish3` a
 
 The coordinator also reviewed the 1280 by 720 frame with 04 open. Dimmed 02 rests 50 px to the right of the approved still. The same cards keep the same side, order and form. In the new frame 02 lines up with 01 in one column and stands further from the panel, so the coordinator accepted it.
 
+### `r2-finish3` merged, 3 December
+
+The resumed worker finished at 08dd1ff and reported success. Sections 11 and 12 of the report beside this file cover:
+
+- **The crossing at 1440 by 900 with 02 open:**
+  - The open card overlaps the head envelope for 212 ms, against 223 ms on the starting stage.
+  - Dimmed 03 and 04 now glide under the opening card, 03 for 244 ms and 04 for 212 ms. On the starting stage they never overlapped, because they jumped to their places.
+- **Verification:** the matrix once and every other browser script once, all passing.
+- **The switch-off comparison:** the panel's eight states and four requests matched 8d9e433.
+
+The coordinator judged the crossing from the frames at 120 and 250 ms. The opening card stays in front and covers what passes beneath it, so it reads as one card lifting over the others for a quarter of a second. The settled view is unchanged. The crossing is accepted as the glide's transient.
+
+The coordinator merged the branch locally as 6bcfb64. Every check passed on 6bcfb64:
+
+- lint;
+- types;
+- 280 scene tests;
+- 286 assistant tests;
+- the retrieval evaluation;
+- the build.
+
+The coordinator then built 6bcfb64 and b59ee63 with written answers on, answered by the stub. On each build it opened 02 twice at four sizes and recorded every card on every frame for 4.5 to 6 seconds, with no screenshots during the motion.
+
+| | b59ee63 | 6bcfb64 |
+| --- | --- | --- |
+| Largest move in one frame | 419 to 626 px | 95 to 174 px |
+| Movement after settling, 1024 by 768 | 261 to 264 px | 0 px |
+| Movement after settling, 1440 by 900 | 2 to 21 px | 0 px |
+| Longest frame after the click, 900 by 650 | 86 to 123 ms | 149 to 167 ms |
+| Phone, movement after 1.5 s | 22 px | 21 px |
+
+Each dimmed card now changes place or form once. Every card covers about a third of its path in the first frame, then slows into place over about 200 ms. The opening card already moved that way on b59ee63, so the whole opening reads as one quick start.
+
+The dimmed cards still overlap at a corner at some sizes. For example, 01 and 04 overlap by 16 by 85 px at 1024 by 768. The approved 1280 by 720 composition has such overlaps too, and every number and title stays visible.
+
+Two items are left for later:
+
+- At 900 by 650 the click now holds the page for about 150 ms on this PC, about 45 ms longer than before. A slower computer would show it.
+- On a phone, the dimmed chips still drift by about 20 px 1.5 s after a passage opens, as they did before this lane.
+
 ### Lanes after the decisions
 
 | Lane | Starts | Does |
@@ -413,7 +453,7 @@ The coordinator also reviewed the 1280 by 720 frame with 04 open. Dimmed 02 rest
 | `r2-replies` | 1 December at 10:26, from 15eb18c. Finished at cabfdd1. Tasks 1 to 7 merged as c67f009, and 8 and 9 as 26774da | Brings the prompt and `validateReply` into line: every refusal named in the server's log; three repairs of form (an abstention is the site's abstention whatever it carries, one citation for each passage, typography folded in a quote, with every accepted quote still an exact part of its passage); a view of the model's reply under the header `x-assistant-debug: reply`, honoured on a Vercel preview or off Vercel with `ASSISTANT_DEBUG_REPLIES=true`, never in production; the narrower rule on Claude and Anthropic; a new prompt written by the coordinator. Then pauses so that the coordinator can join and deploy that much, and goes on to the evaluation's `--endpoint` mode with `--debug-replies`, the stub's new modes and the switching-on notes. Ports 4337 and 4338. |
 | `r2-finish` | 1 December at 10:30, from 15eb18c. Stopped at its context limit at 11:23, after f01814f | Correction 6: an opened passage never comes within 16 px of the robot's head, measured over 4 seconds of ordinary motion, at 1440 by 900, 1280 by 720 and 1024 by 768. Where today's place is not clear, the card narrows to no less than 280 px, moves to the robot's other side, or sits below the head, in that order. A private-Chrome adapter for the two older browser scripts, so that they no longer need Orca's browser. Then the whole matrix, every browser script three times, and the switch-off comparison. Ports 4333 to 4336. |
 | `r2-finish2` | 1 December at 11:34, from f01814f, in `r2-finish`'s worktree and on its branch. Finished at 6707ad9, and the branch merged as b59ee63 | The dimmed cards stay off the head, by the rule above, with the `--layout` check extended to every card and shown to fail on a scratch change, and stills at 1440 by 900, 1280 by 720, 1024 by 768, 900 by 650 and 960 by 540. The private Chrome adapter selected through `ORCA_BIN`, with usage lines in the lifecycle and smoke scripts and one run of each. Then the whole matrix, every browser script three times, and the switch-off comparison against 8d9e433. Ports 4333 to 4338. |
-| `r2-finish3` | 1 December at 13:35, from 6707ad9, in `r2-finish`'s worktree and on its branch. Paused at 14:38 after 5656a02, lost when the PC restarted on 2 December, and resumed on 3 December as a new task from a resume brief | The dimmed cards settle and stay still, by the rule above: one decision when a passage opens, a glide on the stage's spring, a cross-fade between forms, and the robot's body left clear wherever a place of the same form allows. The `--layout` script's continuity checks, shown to fail on 6707ad9 first. Stills of the end frames, of one view one and three seconds after settling, and of the glide. Then the matrix once, `--layout` three times, every other browser script once, and the switch-off comparison against 8d9e433. Ports 4333 to 4338. |
+| `r2-finish3` | 1 December at 13:35, from 6707ad9, in `r2-finish`'s worktree and on its branch. Paused at 14:38 after 5656a02, lost when the PC restarted on 2 December, and resumed on 3 December as a new task from a resume brief. Finished at 08dd1ff, and the branch merged as 6bcfb64 | The dimmed cards settle and stay still, by the rule above: one decision when a passage opens, a glide on the stage's spring, a cross-fade between forms, and the robot's body left clear wherever a place of the same form allows. The `--layout` script's continuity checks, shown to fail on 6707ad9 first. Stills of the end frames, of one view one and three seconds after settling, and of the glide. Then the matrix once, `--layout` three times, every other browser script once, and the switch-off comparison against 8d9e433. Ports 4333 to 4338. |
 
 What each owns, so the branches merge:
 

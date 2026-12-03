@@ -94,3 +94,19 @@ The same as round 2, in `r3-<lane>-report.md` beside this README. Also report:
   - Desktop and the document view keep the role.
   - The owner can reverse this.
   - `r3-read2` builds it.
+
+### `r3-read2` merged, 3 December
+
+`r3-read2` hid the role line on phones, and the coordinator merged it as 1170687.
+
+- **Phones.** The rows begin under the name. All ten sizes now clear the raised screen by at least 12 px:
+
+  | Size | Clearance |
+  | --- | --- |
+  | 360 × 800 | 16.61 px |
+  | 390 × 844 | 23.39 px |
+  | 414 × 896 | 31.40 px |
+  | 430 × 932 | 36.94 px |
+
+- **Checks.** 280 studio and 291 assistant tests pass, with retrieval, typecheck, lint, the build and the script budget.
+- **Still open, from before round 3.** At 360 × 800 the name "Owen Cheung" runs into "Work". The next lane that touches the header fixes it.

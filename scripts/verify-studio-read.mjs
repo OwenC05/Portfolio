@@ -48,9 +48,11 @@ function observeScreens() {
 
 function measureHeader(tagSelector) {
   const header = document.querySelector('#studio > header')
+  const heading = header.querySelector('h1')
   const list = header.querySelector('dl')
   const [role, lede] = header.querySelectorAll('p')
-  const ledeVisible = lede.getClientRects().length > 0
+  const roleVisible = role.checkVisibility({ visibilityProperty: true })
+  const ledeVisible = lede.checkVisibility({ visibilityProperty: true })
   const rows = [...list.children].map(row => {
     const [term, description] = row.children
     const line = row.getBoundingClientRect()
@@ -73,14 +75,16 @@ function measureHeader(tagSelector) {
   const gaps = rows.flatMap(row => obstacles.map(([name, box]) => ({ row: row.label, obstacle: name, px: gap(row, box) })))
   const term = list.querySelector('dt'), value = list.querySelector('dd')
   const termStyle = getComputedStyle(term), valueStyle = getComputedStyle(value)
-  return { viewport: [innerWidth, innerHeight], ledeVisible, rows, screenBoxes, tagBox, tagVisible,
+  const shade = getComputedStyle(header, '::before')
+  const shadeBottom = header.getBoundingClientRect().top + parseFloat(shade.top) + parseFloat(shade.height)
+  return { viewport: [innerWidth, innerHeight], roleVisible, ledeVisible, rows, shadeBottom, screenBoxes, tagBox, tagVisible,
     robotInView: document.querySelector('#studio canvas').dataset.studioRobotInView === 'true',
     gaps, labelColumn: term.getBoundingClientRect().width, label: parseFloat(termStyle.fontSize),
     value: parseFloat(valueStyle.fontSize), line: parseFloat(valueStyle.lineHeight),
-    nameFont: getComputedStyle(header.querySelector('h1')).fontFamily,
+    nameFont: getComputedStyle(heading).fontFamily,
     labelFont: termStyle.fontFamily, labelWeight: termStyle.fontWeight, valueWeight: valueStyle.fontWeight,
     labelColour: termStyle.color, valueColour: valueStyle.color,
-    rowGap: rows[1].top - rows[0].bottom, topGap: rows[0].top - (ledeVisible ? lede : role).getBoundingClientRect().bottom }
+    rowGap: rows[1].top - rows[0].bottom, topGap: rows[0].top - (ledeVisible ? lede : heading).getBoundingClientRect().bottom }
 }
 
 for (const [width, height] of sizes) {
@@ -110,11 +114,12 @@ for (const [width, height] of sizes) {
       ['Study', 'Computer Science and AI at Bath, final year'],
     ]
     assert.deepEqual(layout.rows.map(row => [row.label, row.text]), expected)
+    assert.equal(layout.roleVisible, !phone)
     assert.equal(layout.ledeVisible, !phone)
     assert.equal(layout.tagVisible, layout.robotInView)
     assert.ok(layout.rows.every(row => row.left >= 0 && row.right <= width && row.top >= 0 && row.bottom <= height))
     check(name + ' shows the room copy and the correct tag state', true)
-    if (width === 1440 || width === 390) {
+    if (width === 1440 || phone) {
       const actual = [layout.labelColumn, layout.label, layout.value, layout.line, layout.rowGap, layout.topGap]
       const target = phone ? [54, 12.5, 14, 19, 2, 8] : [56, 13.6, 15.2, 21, 2, 11]
       const typeMatches = layout.nameFont.includes('Besley') && layout.labelFont.includes('Hanken') &&
@@ -122,6 +127,10 @@ for (const [width, height] of sizes) {
         layout.labelColour === 'rgba(246, 236, 217, 0.58)' && layout.valueColour === 'rgb(246, 236, 217)'
       check(name + ' matches the reference type and spacing', typeMatches && actual.every((n, i) => Math.abs(n - target[i]) <= 0.1),
         { actual, nameFont: layout.nameFont, labelFont: layout.labelFont, labelColour: layout.labelColour, valueColour: layout.valueColour })
+    }
+    if (phone) {
+      const shadeTail = layout.shadeBottom - layout.rows.at(-1).bottom
+      check(name + ' ends the header fade 35 CSS px below Study', Math.abs(shadeTail - 35) <= 0.1, { shadeTail })
     }
     const near = layout.gaps.filter(pair => !(pair.px >= 12))
     check(name + ' leaves 12 CSS px between every row and screen or visible tag', near.length === 0, near)

@@ -166,3 +166,29 @@ The coordinator ran CI's checks on the branch at 13626b3, with all three lanes m
 - 282 studio tests and 298 assistant tests pass. The second figure is the lanes' additions summed: 286 at the base, plus 3, 2 and 7.
 - The retrieval fixtures, typecheck, lint and the build pass.
 - The studio's static scripts measure 445,548 bytes with Brotli, within the budget.
+
+### `r3-head` merged, 3 December
+
+`r3-head` fitted the room header to small phones at fcc1d17, and the coordinator merged it as c4c35d2. Its record is the last section of `r3-read-report.md`.
+
+- **The name and the links.** They now size themselves from the space the header has, through `container-type: inline-size` on the compact `.top`.
+  - Every width from 320 px of available space up keeps at least 12 px between the name and "Work". The minimum across two 111-width sweeps is 12.11 px.
+  - At 360 × 800 the gap went from 1.28 px to 12.13 px.
+  - At 320 px the name is 1.2375rem, the links' type 13 px and their side padding 0.3125rem.
+  - Below 320 px of available space, as in a 320 px desktop window with a scrollbar, the gap is 4.88 px with no overlap.
+- **The rows give way on small phones.** This is the coordinator's decision, and the owner can reverse it. Before goes first, then Study, and Now always shows.
+
+  | Size | Rows shown |
+  | --- | --- |
+  | 320 × 568 | Now |
+  | 320 × 844 | Now and Study, with Study wrapped under its text |
+  | 375 × 667 | Now and Study |
+  | The four tall phones | All three |
+  | Short landscape (667 × 375 and 844 × 390) | None: the name and the links alone |
+
+  The document fallback keeps its header without the rows.
+- **The header depends on the camera.** The compact rules encode where the resting camera puts the raised screen: 15.4007% of the room height in portrait, and its corner position in short landscape.
+  - If the camera's resting framing or the raised monitor ever moves, re-run `scripts/verify-studio-read.mjs`. CI does not run it.
+  - Browsers without container style queries show all three rows, as before this lane.
+- **Checks.** 282 studio and 300 assistant tests pass, with retrieval, typecheck, lint, the build, the script budget and 64 browser checks. The merged tree differs from the lane's tested tree only in this README.
+- **Left for the next change to the header.** At 320 × 844 the wrapped Study row ends with the single word "year" on its second line. `text-wrap: pretty` would even out the two lines.

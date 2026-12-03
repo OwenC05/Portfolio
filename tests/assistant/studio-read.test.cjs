@@ -78,6 +78,48 @@ test('the room presents the three facts in order as labelled descriptions', () =
   assert.deepEqual(pairs, fullRows)
 })
 
+test('the compact name and links scale with the usable header width', () => {
+  const css = postcss.parse(fs.readFileSync('app/studio/studio-room.module.css', 'utf8'))
+  const compact = css.nodes.find(node => node.params === '(max-width: 47.99rem), (max-height: 34rem)')
+  const declarations = selector => Object.fromEntries(
+    compact.nodes.find(rule => rule.selector === selector).nodes
+      .filter(node => node.type === 'decl').map(node => [node.prop, node.value]),
+  )
+  assert.equal(declarations('.top')['container-type'], 'inline-size')
+  assert.match(declarations('.top')['--compact-name-size'], /^clamp\(1\.2rem,.*1\.45rem\)$/)
+  assert.equal(declarations('.name')['font-size'], 'var(--compact-name-size)')
+  const links = declarations('.nav a')
+  assert.equal(links['min-width'], '40px')
+  assert.match(links.padding, /^0 clamp\(0\.3125rem,[\s\S]*0\.375rem[\s\S]*0\.5rem\)$/)
+  assert.match(links['font-size'], /^clamp\(0\.8125rem,.*0\.92rem\)$/)
+})
+
+test('the shorter read gives up Before first, then Study, and hides Now only in short landscape', () => {
+  const room = header()
+  const css = postcss.parse(fs.readFileSync('app/studio/studio-room.module.css', 'utf8'))
+  const portrait = [], landscape = []
+  css.walkDecls('display', decl => {
+    const rule = decl.parent
+    if (decl.value !== 'none' || !rule.selectors.some(selector => selector.startsWith('.facts'))) return
+    const container = rule.parent, media = container.parent
+    assert.equal(container.name, 'container')
+    assert.equal(media.name, 'media')
+    const labels = rule.selectors.flatMap(selector =>
+      [...room.querySelectorAll(selector + ' dt')].map(node => node.textContent))
+    if (media.params.includes('portrait')) portrait.push([container.params, labels])
+    else {
+      assert.match(media.params, /(?:landscape|min-aspect-ratio)/)
+      assert.match(media.params, /height/)
+      landscape.push(labels)
+    }
+  })
+  assert.deepEqual(portrait, [
+    ['not style(--studio-before-shortfall: 0px)', ['Before']],
+    ['not style(--studio-study-shortfall: 0px)', ['Study']],
+  ])
+  assert.deepEqual(landscape, [['Before', 'Study'], ['Now', 'Before', 'Study']])
+})
+
 test('only Before has a compact alternative, with the approved shorter text', () => {
   const rows = header().querySelectorAll('dl dt + dd')
   assert.deepEqual(rows.map(row => row.querySelector('.compactFact')?.textContent ?? row.textContent), [

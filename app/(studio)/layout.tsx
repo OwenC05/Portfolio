@@ -1,4 +1,4 @@
-import { Besley, Hanken_Grotesk } from 'next/font/google'
+import { Besley, Hanken_Grotesk, IBM_Plex_Mono } from 'next/font/google'
 import type { ReactNode } from 'react'
 
 const besley = Besley({
@@ -17,9 +17,17 @@ const hanken = Hanken_Grotesk({
   variable: '--font-hanken',
 })
 
+const plex = IBM_Plex_Mono({
+  subsets: ['latin'],
+  weight: ['400', '500'],
+  display: 'block',
+  adjustFontFallback: false,
+  variable: '--font-plex-mono',
+})
+
 export default function StudioLayout({ children }: { children: ReactNode }) {
   return (
-    <div className={`${besley.variable} ${hanken.variable}`}>
+    <div className={`${besley.variable} ${hanken.variable} ${plex.variable}`}>
       {children}
     </div>
   )

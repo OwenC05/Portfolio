@@ -1,0 +1,158 @@
+{
+  "buildId": "in0WsImkn5a__VGWF_cD1",
+  "baseline": true,
+  "checks": [
+    {
+      "name": "desktop idle sample stays on the cached post path",
+      "passed": true,
+      "detail": 0
+    },
+    {
+      "name": "phone idle sample stays on the cached post path",
+      "passed": true,
+      "detail": 0
+    },
+    {
+      "name": "phone idle robot is visible in the additional sample",
+      "passed": true,
+      "detail": 2
+    }
+  ],
+  "measurements": {
+    "desktop": {
+      "inView": "true",
+      "loop": "continuous",
+      "pending": 0,
+      "gpuTimer": true,
+      "isolated": false,
+      "renderer": "ANGLE (Intel, Intel(R) UHD Graphics (0x00009A60) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "path": "post",
+      "dpr": 1,
+      "renderDpr": 1,
+      "targets": [
+        "studio",
+        "dissertation",
+        "copilot",
+        "typeforge"
+      ],
+      "cpuMs": {
+        "n": 360,
+        "mean": 1.410555555505885,
+        "p50": 1.3999999910593033,
+        "p95": 2
+      },
+      "gpuMs": {
+        "n": 360,
+        "mean": 7.877755472222221,
+        "p50": 8.098593,
+        "p95": 10.630468
+      },
+      "drawCalls": {
+        "n": 360,
+        "mean": 37,
+        "p50": 37,
+        "p95": 37
+      },
+      "intervalMs": {
+        "n": 359,
+        "mean": 16.66406685236769,
+        "p50": 16.69999999999891,
+        "p95": 16.800000000000182
+      },
+      "missed60Hz": 0,
+      "intervals": 359,
+      "dropRate": 0,
+      "roomRedraws": 0,
+      "compositor": {
+        "elapsedMs": 6001.342,
+        "begin": 360,
+        "drawn": 360,
+        "dropped": 0
+      }
+    },
+    "phone": {
+      "inView": "false",
+      "loop": "on-demand",
+      "pending": 0,
+      "gpuTimer": true,
+      "isolated": false,
+      "renderer": "ANGLE (Intel, Intel(R) UHD Graphics (0x00009A60) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "path": "post",
+      "dpr": 2,
+      "renderDpr": 1.5,
+      "targets": [
+        "studio",
+        "dissertation",
+        "copilot",
+        "typeforge"
+      ],
+      "cpuMs": null,
+      "gpuMs": null,
+      "drawCalls": null,
+      "intervalMs": null,
+      "missed60Hz": 0,
+      "intervals": 361,
+      "dropRate": 0,
+      "roomRedraws": 0,
+      "compositor": {
+        "elapsedMs": 6009.486,
+        "begin": 0,
+        "drawn": 0,
+        "dropped": 0
+      }
+    },
+    "phone-right": {
+      "inView": "true",
+      "loop": "continuous",
+      "pending": 0,
+      "gpuTimer": true,
+      "isolated": false,
+      "renderer": "ANGLE (Intel, Intel(R) UHD Graphics (0x00009A60) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "path": "post",
+      "dpr": 2,
+      "renderDpr": 1.5,
+      "targets": [
+        "studio",
+        "dissertation",
+        "copilot",
+        "typeforge"
+      ],
+      "cpuMs": {
+        "n": 361,
+        "mean": 1.2069252081772628,
+        "p50": 1.1000000089406967,
+        "p95": 1.800000011920929
+      },
+      "gpuMs": {
+        "n": 361,
+        "mean": 4.717254781163436,
+        "p50": 4.440156,
+        "p95": 6.528489
+      },
+      "drawCalls": {
+        "n": 361,
+        "mean": 30.224376731301938,
+        "p50": 31,
+        "p95": 31
+      },
+      "intervalMs": {
+        "n": 360,
+        "mean": 16.66472222222222,
+        "p50": 16.69999999999709,
+        "p95": 16.799999999999272
+      },
+      "missed60Hz": 0,
+      "intervals": 360,
+      "dropRate": 0,
+      "roomRedraws": 0,
+      "compositor": {
+        "elapsedMs": 6012.479,
+        "begin": 361,
+        "drawn": 361,
+        "dropped": 0
+      },
+      "turns": 2
+    }
+  },
+  "captures": []
+}

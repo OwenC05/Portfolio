@@ -1,6 +1,7 @@
 ﻿'use client'
 
 import dynamic from 'next/dynamic'
+import { useRouter } from 'next/navigation'
 import {
   Component,
   useCallback,
@@ -20,6 +21,7 @@ import { lockPanelScroll } from '@/app/studio/panel-scroll'
 import { createAnchorChannel } from '@/lib/studio-anchors'
 import { studioProjects } from '@/lib/studio-content'
 import {
+  RESEARCH_DESTINATION,
   projectAnchor,
   projectIdFromHash,
   type ProjectFraming,
@@ -98,6 +100,7 @@ export default function StudioExperience({
   evidence: ReactNode
   children: ReactNode
 }) {
+  const router = useRouter()
   const [enhancement, setEnhanced] = useState<boolean | null>(null)
   const enhanced = enhancement === true
   const [panel, setPanel] = useState<PanelState>({ kind: 'none', epoch: 0 })
@@ -593,6 +596,7 @@ export default function StudioExperience({
             onArrivalSettled={settleArrival}
             reducedMotion={reducedMotion}
             onSelectProject={selectProject}
+            onOpenResearch={() => router.push(RESEARCH_DESTINATION)}
             onStatusChange={updateSceneStatus}
             viewCommand={viewCommand}
             interactionEnabled={panel.kind === 'none'}

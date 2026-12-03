@@ -313,32 +313,30 @@ export function createStudio(resources: SceneResources, pilotRoot: THREE.Group |
     const screen = group(`${id} monitor`, position);
     // Side displays turn toward the seat; the face stays a plain front-facing plane.
     screen.rotation.y = yaw;
-    block(screen, m.black, [0, 0, -0.005], [width + 0.13, height + 0.13, 0.1], true);
-    block(screen, m.metal, [0, -height / 2 - 0.035, 0.047], [width * 0.7, 0.013, 0.012]);
+    block(screen, m.black, [0, 0, -0.005], [width + 0.06, height + 0.06, 0.1], true);
     const face = resources.material(new THREE.MeshBasicMaterial({
       map: screenTexture(resources, id, 'night'), toneMapped: false,
     }));
     const surface = p.mesh(screen, p.plane, face, [0, 0, 0.054], [width, height, 1], [0, 0, 0], false);
     surface.receiveShadow = false;
+    const border = resources.material(new THREE.MeshBasicMaterial({ color: 0x75654b, toneMapped: false }));
+    const borderMesh = p.mesh(screen, p.plane, border, [0, 0, 0.049], [width + 0.022, height + 0.022, 1], [0, 0, 0], false);
+    borderMesh.receiveShadow = false;
+    borderMesh.userData.interactive = true;
+    surface.userData.interactive = true;
+    if (id !== 'studio') surface.userData.projectId = id;
+    targets.push({ id, surface, border });
     const postBottom = 1.6 - position[1];
     p.rod(screen, m.metal, [0, postBottom, -0.075], [0, -0.08, -0.075], 0.035);
     if (id === 'studio') {
-      // The raised fourth display is decorative and has no selection border or target.
       p.rod(screen, m.black, [0, -0.08, -0.075], [0.3, -0.08, -0.31], 0.035);
       return;
     }
     // Hinge, weighted foot and a descending cable are visible in the gap under each panel.
-    block(screen, m.black, [0, -height / 2 - 0.13, -0.07], [0.17, 0.11, 0.08], true);
+    block(screen, m.black, [0, -height / 2 - 0.095, -0.07], [0.17, 0.11, 0.08], true);
     block(screen, m.black, [0, postBottom, 0], [0.53, 0.035, 0.37], true);
-    p.rod(screen, m.rubber, [0.11, -height / 2 - 0.05, -0.09], [0.2, postBottom, -0.24], 0.012);
+    p.rod(screen, m.rubber, [0.11, -height / 2 - 0.03, -0.09], [0.2, postBottom, -0.24], 0.012);
     contact(screen, [0, postBottom - 0.014, 0], 0.78, 0.6);
-    const border = resources.material(new THREE.MeshBasicMaterial({ color: 0x75654b, toneMapped: false }));
-    const borderMesh = p.mesh(screen, p.plane, border, [0, 0, 0.049], [width + 0.055, height + 0.055, 1], [0, 0, 0], false);
-    borderMesh.receiveShadow = false;
-    borderMesh.userData.interactive = true;
-    surface.userData.interactive = true;
-    surface.userData.projectId = id;
-    targets.push({ id, surface, border });
   }
   monitor('dissertation', [-1.61, 2.38, -0.27], 1.88, 1.06);
   monitor('copilot', [-3.11, 2.44, -0.13], 0.8, 1.34, 0.3);

@@ -1,13 +1,14 @@
 import * as THREE from 'three';
-import { PROJECT_IDS, type ProjectId, type StudioSceneProps } from '@/lib/studio-contract';
+import { PROJECT_IDS, type StudioSceneProps } from '@/lib/studio-contract';
 import { isCompactLayout, SHEET_STACK_QUERY, SHEET_RAIL_MAX_REM, SHEET_RAIL_SHARE } from '@/lib/studio-layout';
 import { createStudio } from './build-studio';
 import { SceneResources } from './resources';
-import type { SceneActivation, StudioModel, StudioPilotAsset } from './types';
+import type { SceneActivation, ScreenId, StudioModel, StudioPilotAsset } from './types';
 import type { RobotAsset, RobotPresentation } from './robot/types';
 import { loadStudioPilot } from './load-pilot';
 import { ARRIVAL_VIEW, ASSISTANT_VIEW, PROJECT_VIEW, STUDIO_VIEW } from './view-config';
 import { pickScene } from './picking';
+import { createScreenPlayer } from './screens/player';
 import { createRobotLook, type RobotLook } from './robot/look';
 import { ALL_LAYERS_MASK, LIVE_LAYER, ROOM_LAYER, createRenderPipeline, probePostSupport, type ContactShadowState, type RenderPipeline } from './render/pipeline';
 import { LOOK } from './render/look';
@@ -75,6 +76,7 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
   // The cached room must be redrawn (pose, field of view, size, styling or shadows changed).
   let roomDirty = true;
   let model: StudioModel | null = null;
+  let screens: ReturnType<typeof createScreenPlayer> | null = null;
   let pilot: StudioPilotAsset | null = null;
   let assistant = props.assistant;
   let reducedMotion = props.reducedMotion;
@@ -110,7 +112,7 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
   let arrivalPrevious: number | null = null;
   let arrivalElapsed = 0;
   const arrivalInput = new AbortController();
-  let hovered: ProjectId | null = null;
+  let hovered: ScreenId | null = null;
   let interactionEnabled = props.interactionEnabled ?? true;
   let home: { yaw: number; pitch: number } | null = null;
   let yaw = 0;
@@ -219,6 +221,7 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
     // A failed release must not prevent the remaining independent releases.
     const release = (cleanup: () => void) => { try { cleanup(); } catch { /* Context may already be lost. */ } };
     cleanups.splice(0).forEach(release);
+    if (screens) { screens.dispose(); screens = null; }
     shadows.splice(0).forEach((shadow) => release(() => shadow.dispose()));
     release(() => resources.dispose());
     if (pilot) {
@@ -448,7 +451,7 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
   }
 
   function schedule() {
-    if (disposed || !window || document.hidden || !inView || zeroSized || !(dirty || animating) || frame !== null) return;
+    if (disposed || !window || document.hidden || !inView || zeroSized || !(dirty || animating || (screens?.status === 'ready' && !reducedMotion)) || frame !== null) return;
     frame = window.requestAnimationFrame(render);
   }
 
@@ -671,6 +674,7 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
   function render(now: number) {
     frame = null;
     if (disposed || !renderer || !pipeline || !model || !window || document.hidden || !inView) return;
+    if (screens?.status === 'loading') return;
     try {
       if (sizeDirty) {
         const rect = host.getBoundingClientRect();
@@ -701,9 +705,12 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
         setNumberHook('studioDpr', dpr);
         sizeDirty = false;
       }
+      const screenChanged = screens?.draw(now, reducedMotion) ?? false;
+      if (screenChanged && reducedMotion) roomDirty = true;
+      if (!dirty && !animating && !screenChanged) { schedule(); return; }
       // Idle-only motion may run below the display rate; anything else draws now.
       if (beatPending) { beatPending = false; beatUntil = now + LOOK.loop.beatHoldMs; }
-      if (!dirty && animating && LOOK.loop.idleFps > 0 && viewMix === mixTo && !projectTurn && arrivalState !== 'moving' && arrivalState !== 'waiting' && now >= beatUntil
+      if (!dirty && !screenChanged && animating && LOOK.loop.idleFps > 0 && viewMix === mixTo && !projectTurn && arrivalState !== 'moving' && arrivalState !== 'waiting' && now >= beatUntil
         && now - lastFrameAt < 1000 / LOOK.loop.idleFps - 4) {
         setLoopMode('idle-throttled');
         frame = window.requestAnimationFrame(render);
@@ -729,6 +736,7 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
       }
       if (renderer.shadowMap.needsUpdate) roomDirty = true;
       const request = { scene: model.scene, camera, roomDirty, dim: roomDim(), contact: robot ? contact : null };
+      screens?.dim(!reducedMotion && pipeline.path === 'post' ? request.dim : 1);
       if (warmedFor !== robot) {
         warmedFor = robot;
         pipeline.precompile(model.scene, camera, pipeline.path === 'post' ? robot?.asset.root : undefined);
@@ -796,7 +804,7 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
       const viewMoving = framingMoving || arrivalState === 'moving' || arrivalState === 'waiting';
       animating = (robotMoving && robotInView) || viewMoving;
       const idleOnly = LOOK.loop.idleFps > 0 && !viewMoving && now >= beatUntil;
-      setLoopMode(animating ? (idleOnly ? 'idle-throttled' : 'continuous') : 'on-demand');
+      setLoopMode(animating ? (idleOnly ? 'idle-throttled' : 'continuous') : screens?.status === 'ready' && !reducedMotion ? 'continuous' : 'on-demand');
       schedule();
     } catch {
       fail();
@@ -814,7 +822,7 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
 
   function setHover(target: SceneActivation | null) {
     if (disposed) return;
-    const id = target?.kind === 'project' ? target.projectId : null;
+    const id = target?.kind === 'research' ? 'studio' : target?.kind === 'project' ? target.projectId : null;
     const nextAssistant = target?.kind === 'assistant';
     canvas.style.cursor = target ? 'pointer' : '';
     if (id !== hovered) { hovered = id; styleTargets(); }
@@ -907,7 +915,8 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
   }
 
   function sameTarget(a: SceneActivation | null, b: SceneActivation | null) {
-    return a?.kind === 'assistant' ? b?.kind === 'assistant' : a?.kind === 'project' && b?.kind === 'project' && a.projectId === b.projectId;
+    if (!a || !b || a.kind !== b.kind) return false;
+    return a.kind !== 'project' || (b.kind === 'project' && a.projectId === b.projectId);
   }
 
   function releaseCapture() {
@@ -997,7 +1006,8 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
     if (Math.hypot(event.clientX - completed.x, event.clientY - completed.y) > DRAG_THRESHOLD) return;
     if (completed.target.kind === 'assistant') {
       if (sameTarget(completed.target, pick({ clientX: completed.x, clientY: completed.y, pointerType: completed.pointerType }))) props.onActivateAssistant?.();
-    } else props.onSelectProject(completed.target.projectId);
+    } else if (completed.target.kind === 'research') props.onOpenResearch?.();
+    else props.onSelectProject(completed.target.projectId);
   }
 
   function pointerLeave(event: PointerEvent) {
@@ -1056,6 +1066,7 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
       const previousReduced = reducedMotion;
       assistant = state.assistant;
       reducedMotion = state.reducedMotion;
+      if (screens && reducedMotion !== previousReduced) { roomDirty = true; invalidate(); }
       interactionEnabled = state.interactionEnabled ?? true;
       canvas.dataset.studioInteractionEnabled = String(interactionEnabled);
       if (!interactionEnabled || assistant?.panelOpen) { pendingCommands.length = 0; cancelPointer(); }
@@ -1185,9 +1196,11 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
       try {
         const builtModel: StudioModel = createStudio(resources, asset.root);
         model = builtModel;
-        if (builtModel.targets.length !== PROJECT_IDS.length || PROJECT_IDS.some((id) => builtModel.targets.filter((target) => target.id === id).length !== 1)) {
-          throw new Error('Studio requires one surface for each project');
+        const screenIds = [...PROJECT_IDS, 'studio'];
+        if (builtModel.targets.length !== screenIds.length || screenIds.some((id) => builtModel.targets.filter((target) => target.id === id).length !== 1)) {
+          throw new Error('Studio requires one surface for each monitor');
         }
+        screens = createScreenPlayer(host, builtModel.targets, () => invalidate());
         builtModel.scene.traverse((object) => {
           if (object instanceof THREE.DirectionalLight || object instanceof THREE.SpotLight || object instanceof THREE.PointLight) {
             shadows.push(object.shadow);

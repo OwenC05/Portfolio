@@ -19,6 +19,7 @@ export default function StudioScene(props: StudioSceneProps) {
     const mounted = createStudioController(host.current, {
       ...current.current,
       onSelectProject: (id) => current.current.onSelectProject(id),
+      onOpenResearch: () => current.current.onOpenResearch?.(),
       onStatusChange: (status) => current.current.onStatusChange(status),
       onActivateAssistant: () => current.current.onActivateAssistant?.(),
       onAssistantHoverChange: (hovered) => current.current.onAssistantHoverChange?.(hovered),

@@ -3,6 +3,7 @@ const test = require('node:test')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
+const postcss = require('postcss')
 const ts = require('typescript')
 const { createElement } = require('react')
 const { renderToStaticMarkup } = require('react-dom/server')
@@ -15,6 +16,7 @@ const fullRows = [
   ['Study', 'Computer Science and AI at Bath, final year'],
 ]
 const shorterBefore = 'Data scientist there, 2025 to 2026'
+const role = 'Data scientist and AI engineer'
 const invitation = 'This is my studio. Open a screen to read a project, or ask the robot about my work.'
 
 const load = createLoader()
@@ -25,7 +27,10 @@ const { outputText } = ts.transpileModule(fs.readFileSync(shellPath, 'utf8'), {
 })
 const shell = {}
 new Function('require', 'exports', outputText)(id => {
-  if (id.endsWith('.module.css')) return { default: new Proxy({}, { get: (_, key) => key }) }
+  if (id.endsWith('.module.css')) {
+    const prefix = id === './studio.module.css' ? 'document-' : ''
+    return { default: new Proxy({}, { get: (_, key) => prefix + key }) }
+  }
   if (id.startsWith('@/')) return load(path.resolve(id.slice(2)))
   return require(id)
 }, shell)
@@ -36,6 +41,31 @@ function header(props) {
   }))
   return parse(html).querySelector('#studio > header')
 }
+
+function hiddenUnder(file, selector) {
+  const css = postcss.parse(fs.readFileSync(path.join('app/studio', file), 'utf8'))
+  const queries = []
+  css.walkDecls('display', decl => {
+    const rule = decl.parent
+    if (decl.value === 'none' && rule.selectors.includes(selector)) {
+      queries.push(rule.parent.params ?? 'all')
+    }
+  })
+  return queries
+}
+
+test('the desktop room shows the role and lede and only the compact room hides both', () => {
+  const room = header()
+  for (const [selector, text] of [
+    ['.role', role],
+    ['.lede', 'I build software around AI: retrieval, evaluation and workflows people can inspect.'],
+  ]) {
+    const line = room.querySelector(selector)
+    assert.equal(line?.textContent, text)
+    assert.equal(line.hasAttribute('hidden'), false)
+    assert.deepEqual(hiddenUnder('studio-room.module.css', selector), ['(max-width: 47.99rem), (max-height: 34rem)'], selector)
+  }
+})
 
 test('the room presents the three facts in order as labelled descriptions', () => {
   const list = header().querySelector('dl')
@@ -56,16 +86,22 @@ test('only Before has a compact alternative, with the approved shorter text', ()
   assert.deepEqual(rows.map(row => row.querySelectorAll('.compactFact').length), [0, 1, 0])
 })
 
-test('the invitation is absent before and after the first interaction, and facts stay in the room', () => {
+test('the facts replace the invitation before and after the first interaction', () => {
   for (const introDone of [false, true]) {
     const room = header({ introDone })
     assert.ok(!room.textContent.includes(invitation))
     assert.equal(room.querySelectorAll('dl').length, 1)
   }
+})
+
+test('both document fallbacks keep the name and visible role without the room facts', () => {
   for (const view of [{ enhanced: false }, { sceneStatus: 'unavailable' }]) {
     const documentHeader = header(view)
     assert.equal(documentHeader.querySelector('dl'), null)
     assert.equal(documentHeader.querySelector('h1').textContent, 'Owen Cheung')
-    assert.equal(documentHeader.querySelector('p').textContent, 'Data scientist and AI engineer')
+    const line = documentHeader.querySelector('p.document-role')
+    assert.equal(line?.textContent, role)
+    assert.equal(line.hasAttribute('hidden'), false)
   }
+  assert.deepEqual(hiddenUnder('studio.module.css', '.role'), [])
 })

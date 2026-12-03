@@ -164,9 +164,9 @@ function harness(options = {}) {
     }
     if (options.modelFailure) throw new Error('Injected partial model failure');
     const scene = new THREE.Scene();
-    const targets = contract.PROJECT_IDS.map((id, index) => {
+    const targets = [...contract.PROJECT_IDS, 'studio'].map((id, index) => {
       const surface = new THREE.Mesh(geometry, material);
-      surface.position.set(index * 0.8 - 0.8, 2, 0);
+      surface.position.set(index === 3 ? 0 : index * 0.8 - 0.8, index === 3 ? 3.7 : 2, 0);
       surface.userData.projectId = id;
       scene.add(surface);
       return { id, surface, border: resources.material(track(new THREE.MeshBasicMaterial())) };
@@ -300,6 +300,8 @@ function harness(options = {}) {
     './resources': resourceModule,
     './view-config': { ...viewConfig, STUDIO_VIEW: view, ASSISTANT_VIEW: options.assistantView ?? assistantView },
     './picking': picking,
+    // Canvas rasterisation and its web fonts are exercised by the screen and browser suites.
+    './screens/player': { createScreenPlayer: () => options.screenPlayer ?? null },
     './robot/look': robotLook,
     './render/pipeline': pipelineModule,
     './render/look': lookModule,
@@ -310,6 +312,7 @@ function harness(options = {}) {
   const { createStudioController } = loadTs('./controller.ts', controllerModules, { ResizeObserver: Observer, IntersectionObserver: Observer, AbortController });
   const statuses = [];
   const selections = [];
+  const researchOpens = [];
   let controller;
   const mount = () => {
     sceneCanvasPending = true;
@@ -328,6 +331,7 @@ function harness(options = {}) {
       onAssistantHoverChange: (hovered) => { assistantHovers.push(hovered); options.onAssistantHoverChange?.(hovered); },
       onActivateAssistant: () => assistantActivations.push(true),
       onStatusChange: (status) => statuses.push(status),
+      onOpenResearch: () => { researchOpens.push(true); options.onOpenResearch?.(); },
       onSelectProject: (id) => { selections.push(id); options.onSelectProject?.(id); },
     });
     return controller;
@@ -377,7 +381,7 @@ function harness(options = {}) {
     }
   };
   return {
-    probes, view, loads, attachedPilots, mount, flush, event, pointFor, assertReleased, rect, host, document, window, frames, observers, statuses, selections, renderers,
+    probes, view, loads, attachedPilots, mount, flush, event, pointFor, assertReleased, rect, host, document, window, frames, observers, statuses, selections, researchOpens, renderers,
     robotLoads, robotStatuses, assistantHovers, assistantActivations, lookCalls, get robotImports() { return robotImports; },
     get canvas() { return canvas; }, get model() { return builtModel; }, get buildCount() { return buildCount; },
     get ledger() { return ledger; },
@@ -423,10 +427,12 @@ function finishClick(h, point, pointerType = 'touch', overrides = {}) {
 
 function tap(h, point, pointerType = 'touch', overrides = {}) {
   const previous = h.selections.length;
+  const previousResearch = h.researchOpens.length;
   h.event('pointerdown', point, { pointerType, ...overrides });
   h.event(pointerType === 'touch' ? 'touchstart' : 'mousedown', point, { pointerType, ...overrides });
   h.event('pointerup', point, { pointerType, ...overrides });
   finishClick(h, point, pointerType, overrides);
+  if (h.researchOpens.length > previousResearch) return 'studio';
   return h.selections.length > previous ? h.selections.at(-1) : null;
 }
 
@@ -679,7 +685,7 @@ test('perspective 390px and 320px fixtures accept 44px touch corners and edges b
       mobileLayout(h, width);
       h.observers[0].callback([]);
       await h.flush();
-      h.model.targets.forEach((_, i) => placeSurface(h, i, h.rect.left + 50 + i * 80, h.rect.top + 150, 8, 8));
+      h.model.targets.forEach((_, i) => placeSurface(h, i, h.rect.left + 50 + (i % 3) * 80, h.rect.top + (i === 3 ? 240 : 150), 8, 8));
       for (const target of h.model.targets) {
         const box = surfaceBox(h, target);
         assert.ok(box.width < 44 && box.height < 44, 'The controlled projected fixture needs enlargement on both axes');
@@ -698,6 +704,45 @@ test('perspective 390px and 320px fixtures accept 44px touch corners and edges b
     controller.dispose();
     h.assertReleased();
   }
+});
+
+test('screen updates reuse the room cache, holds skip rendering and reduced motion returns to demand', async () => {
+  let nextPicture = true, released = false;
+  const paints = [];
+  const player = { ready: true, dim() {}, dispose() { released = true; },
+    draw(time, reduced) { paints.push([time, reduced]); const changed = nextPicture; nextPicture = false; return changed; } };
+  const h = harness({ screenPlayer: player });
+  const controller = h.mount();
+  await h.flush(0);
+  const rooms = Number(h.canvas.dataset.studioRoomRenders), frames = Number(h.canvas.dataset.studioRenderCount);
+  await h.flush(40);
+  assert.equal(Number(h.canvas.dataset.studioRenderCount), frames, 'unchanged picture and no robot need no frame');
+  nextPicture = true; await h.flush(80);
+  assert.equal(Number(h.canvas.dataset.studioRenderCount), frames + 1);
+  assert.equal(Number(h.canvas.dataset.studioRoomRenders), rooms);
+  nextPicture = true;
+  controller.update({ selectedProjectId: null, reducedMotion: true }); await h.flush(120);
+  assert.equal(Number(h.canvas.dataset.studioRoomRenders), rooms + 1, 'the still is cached once');
+  assert.equal(h.frames.size, 0);
+  assert.deepEqual(paints.at(-1), [120, true]);
+  controller.dispose(); assert.equal(released, true); h.assertReleased();
+});
+
+test('the raised monitor has hover, distinct mouse and tap navigation, and no selection or camera motion', async () => {
+  const h = harness();
+  const controller = h.mount();
+  await h.flush();
+  const point = h.pointFor(3), before = cameraPose(h);
+  h.event('pointermove', point, { pointerType: 'mouse' });
+  assert.equal(h.canvas.style.cursor, 'pointer');
+  assert.equal(h.model.targets[3].border.color.getHexString(), 'fff3d4');
+  for (const pointerType of ['mouse', 'touch']) assert.equal(tap(h, point, pointerType), 'studio');
+  assert.equal(h.researchOpens.length, 2);
+  assert.deepEqual(h.selections, []);
+  await h.flush();
+  assert.deepEqual(cameraPose(h), before);
+  controller.dispose();
+  h.assertReleased();
 });
 
 test('overlapping touch regions use nearest centers, canonical ties, then exact-surface priority', async () => {
@@ -923,7 +968,7 @@ test('sibling model integrates: each actual monitor is reachable and selectable 
     async function command(action) { controller.update({ selectedProjectId: null, reducedMotion: false, viewCommand: { action, sequence: ++sequence } }); await h.flush(); }
     assert.ok(h.model.occluders.length > 0, 'Art must supply live blockers after batching');
     assert.ok(h.model.occluders.every((object) => object.parent), 'No detached pre-batch blockers');
-    for (let index = 0; index < 3; index++) {
+    for (let index = 0; index < h.model.targets.length; index++) {
       await command('reset');
       for (let step = 0; step < 15; step++) await command('left');
       let selected = false;
@@ -1533,8 +1578,8 @@ test('S-T3 actual model opaque omissions are exactly selectable surfaces and ded
   assert.ok(h.model.occluders.every((object) => live.has(object)), 'Registered blockers are live after batching');
   const omittedSurfaces = omitted.filter((object) => surfaces.has(object));
   const omittedBorders = omitted.filter((object) => borders.has(object.material));
-  assert.equal(omittedSurfaces.length, contract.PROJECT_IDS.length);
-  assert.equal(omittedBorders.length, contract.PROJECT_IDS.length);
+  assert.equal(omittedSurfaces.length, contract.PROJECT_IDS.length + 1);
+  assert.equal(omittedBorders.length, contract.PROJECT_IDS.length + 1);
   assert.equal(omitted.length, omittedSurfaces.length + omittedBorders.length, 'No arbitrary opaque interactive decoration may be omitted');
   for (const target of h.model.targets) {
     const borderMeshes = omittedBorders.filter((object) => object.material === target.border);

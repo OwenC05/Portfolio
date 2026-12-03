@@ -25,6 +25,8 @@ function mount(t, options = {}) {
     updates = [],
     cache = new Map(),
     owners = []
+  const routerPushes = []
+  const router = { push: (href) => routerPushes.push(href) }
   const requests = [],
     nativeEvents = [],
     historyEvents = [],
@@ -111,6 +113,7 @@ function mount(t, options = {}) {
       if (id === 'react') return react
       if (id === 'react/jsx-runtime')
         return { jsx, jsxs: jsx, Fragment: 'fragment' }
+      if (id === 'next/navigation') return { useRouter: () => router }
       if (id === 'next/dynamic')
         return { default: () => 'opaque-dynamic-scene' }
       if (id.endsWith('.css'))
@@ -470,6 +473,7 @@ function mount(t, options = {}) {
     },
     owners,
     requests,
+    routerPushes,
     dialog,
     document: documentPort,
     window: windowPort,
@@ -1064,6 +1068,17 @@ test('G4: setup-cleanup-setup creates one live owner and one listener set, then 
   assert.equal(m.dialog.open, false)
   assert.equal(m.document.body.style.getPropertyValue('position'), '')
   assert.deepEqual(m.listenerCounts(), { popstate: 0, hashchange: 0, media: 0 })
+})
+
+test('the research monitor pushes Writing once without a project sheet or camera command', t => {
+  const m = mount(t)
+  const camera = m.scene.viewCommand
+  m.scene.onOpenResearch()
+  m.flush()
+  assert.deepEqual(m.routerPushes, ['/writing'])
+  assert.equal(m.props.selectedProjectId, null)
+  assert.equal(m.dialog.open, false)
+  assert.equal(m.scene.viewCommand, camera)
 })
 
 test('G4: native cancel and unexpected current close clear Ask while old close notifications cannot close an open project', async (t) => {

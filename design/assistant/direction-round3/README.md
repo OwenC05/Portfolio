@@ -19,7 +19,7 @@ What that settles:
 - **The ten-second read** is built as previewed, without the CV button. The button comes later.
 - **Screens that run** is built as previewed: the four loops, their timing and their words.
 - **The raised screen opens a page.** He answered yes to question 5, "whether the top screen opens a research page when clicked". The page is the writing page, `/writing`, the site's blog. Its new design waits for him.
-- **Inspect mode** is built. Visitors are told how to reach it, to see what is on the screens. It never names the model or its maker.
+- **Inspect mode** is built. Visitors are told how to reach it, to see what is on the screens. It never names the model that writes Ask's answers, or its maker.
 - **The monitor bezels are thinner.** The coordinator rendered the change on 6bcfb64. `bezel-compare.jpg` (desktop) and `bezel-compare-phone.jpg` (phone) show before above or left, after below or right. The figures are under "Thinner bezels" below.
 
 ## Still open
@@ -37,7 +37,7 @@ These are the figures the coordinator rendered, in `monitor()` in `components/st
 
 - **Housing:** `[width + 0.06, height + 0.06, 0.1]`, down from `+ 0.13`. That leaves 0.03 of black on every side.
 - **Metal strip** under each screen: removed.
-- **Selection border plane:** `[width + 0.024, height + 0.024]`, down from `+ 0.055`. That leaves 0.012 of bronze on every side.
+- **Selection border plane:** `[width + 0.022, height + 0.022]`, down from `+ 0.055`. That leaves 0.011 of bronze on every side.
 - **Hinge block:** at `y = -height / 2 - 0.095`, up from `- 0.13`.
 - **Cable:** starts at `-height / 2 - 0.03`, up from `- 0.05`.
 - **Unchanged:** the screens themselves, their place and their textures. The screen corners on the page are identical to the pixel.
@@ -62,12 +62,13 @@ These are round 2's "Rules for every lane", in `../direction-round2/README.md`, 
 
 - **Branches.** Your base branch is `feature/studio-round3`. Leave it, `feature/studio-round2`, `main` and every other branch alone.
 - **The design is in the preview.** The screens' words, colours, sizes and timings are in `preview/index.html`:
-  - the CSS rules under `/* Top screen */`, `/* Centre screen */`, `/* Left screen */` and `/* Right screen */`;
-  - the `BUILD` object in the script, which holds each loop's timeline in seconds.
+  - the CSS rules from `/* Screens, in texture pixels */` through `/* Right screen: TypeForge */`;
+  - the `BUILD` object under `/* Screen builders ... */`, which builds each loop and times it in seconds;
+  - the clock under `/* Animation: one clock for every screen, paused when nothing is in view. */`.
 
   Match them. Where the canvas cannot match the HTML exactly, ask the coordinator before you choose.
 - **Facts about the owner** come only from `lib/knowledge/catalog.ts`, or from this README where it quotes him.
-- **Do not name the model.** Never name the model or its maker anywhere a visitor can see it.
+- **Do not name the model.** The preview asked whether inspect mode should name the model that writes Ask's answers, and he said no. Never name that model or its maker anywhere a visitor can see it: the site keeps saying "an AI model". The models in his own research, such as Qwen on the dissertation screens, are facts of his work and stay.
 - **No CV.** Add no CV button or link.
 - **No live model.** You call no model and need no key. The stub serves any answers your checks need.
 

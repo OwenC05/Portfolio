@@ -78,3 +78,19 @@ The same as round 2, in `r3-<lane>-report.md` beside this README. Also report:
 
 - the frame cost you measured before and after;
 - screenshots of what changed, at each size your task names.
+
+## Joined
+
+### `r3-read` merged, 3 December
+
+`r3-read` built the ten-second read at 5a7227b, and the coordinator merged it as 58d2927. Its report is `r3-read-report.md`.
+
+- **Checks.** 280 studio tests and 289 assistant tests pass, with typecheck, lint and the build.
+- **Desktop.** The browser verifier passes at all six desktop sizes.
+- **Phones.** At all four phone sizes the rows end 0 to 6.55 px above the raised screen, short of the 12 px asked. The approved preview had the same overlap. At 360 × 800 the Study row covers the raised screen's heading, which will carry the research loop.
+- **The coordinator's decision.** On phones the room header hides the role line, as it already hides the lede.
+  - "Now" and "Before" already say what the role says, in more detail.
+  - The rows rise by about 26 px.
+  - Desktop and the document view keep the role.
+  - The owner can reverse this.
+  - `r3-read2` builds it.

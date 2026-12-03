@@ -580,3 +580,258 @@ All 67 recorded Chrome profiles were absent at shutdown. Ports 4333–4338 had z
 | This worktree’s `.next` | 198 | 169,199,093 | Final switch-off production build, including its caches. |
 
 The first worker’s scratch directory and its junctions remain in place as requested. Its size at handoff appears in section 4. This dispatch committed the dimmed-card change in `b783a09`, the private verifier wiring in `8dbfb4f` and the long-question fixture in `33d57a6`. The final commit adds these verification receipts. All tracked changes stayed in the assigned files. This completes the checks listed as outstanding in section 4.
+
+## 8. Movement on the starting build, 1 December
+
+The production build at `6707ad9` with written answers enabled exited 0 in 34 s. Every answer came from the loopback stub. With the stage still at that revision, `node scripts/verify-studio-answers-browser.mjs --layout` exited 1 in 451 s. It passed 100 of 149 cases. The original cases passed 84/85. At 1024 × 600 with 02 open the ordinary-motion open passage came within 15.01 px of the viewport edge, against the existing 16 px minimum. The new motion cases passed 16/64. All 32 ordinary-motion openings failed, as did 16 reduced-motion openings.
+
+The sampler records all four cards’ displayed top-left corners on each animation frame. A capturing click listener takes the starting rectangles before the button opens its passage. Two preceding frames establish incoming velocity. The verifier gives the returned orbit 1.2 s before each opening. Each trace had 201–291 frames and continued for 4.01–5.54 s after the existing open-passage settle detector. The separate 50 ms mesh and glass measurements still run for at least 81 samples. They now also project the body, collar, cap, both mittens and the base light’s quad through the drawn camera.
+
+For stiffness 150 and damping 17, the stage’s semi-implicit Euler spring peaks at 5.74 times a unit step per second with a 1/120 s integration step. The per-frame limit is `(5.74 × 1.10 × click-to-rest distance + incoming speed) × min(0.050, frame seconds + 1/120) + 2` CSS pixels. The 10% speed margin, one substep for frame phase, and 2 px for transform rounding and bob are included in the figures below. Every ordinary-motion interval is checked individually, including the open card. At rest, the dimmed limit is 0.5 px per frame. Reduced motion allows one direct move, counting changes larger than two 0.01 px transform quanta.
+
+| Viewport, 02 open | Card | Largest frame move | Limit on that frame | Largest after settling | Forms from activation |
+| --- | ---: | ---: | ---: | ---: | --- |
+| 1440 × 900 | 03 | 432.92 px | 164.60 px | 2.84 px | full |
+| 1024 × 768 | 02 (open) | 130.98 px | 15.71 px | 4.87 px | full |
+| 1024 × 768 | 03 | 474.30 px | 140.49 px | 474.30 px | full → heading → full → heading |
+| 1024 × 768 | 04 | 592.15 px | 55.51 px | 500.01 px | full → heading |
+| 960 × 540 | 04 | 333.34 px | 20.25 px | 0.04 px | full → heading → badge |
+| 900 × 650 | 01 | 539.39 px | 43.00 px | 0.05 px | full → badge → heading → badge |
+| 900 × 650 | 04 | 432.20 px | 58.70 px | 0.05 px | full → heading → badge → heading → badge |
+
+At both 960 × 540 and 1024 × 600, all three dimmed cards moved twice under reduced motion on every opening. The new checks count transitions between painted full, heading and badge forms. A full card that changes between its own place and another full-size place retains its form. No existing assertion was replaced or removed.
+
+## 9. A neutral orbit slot for each passage
+
+The first one-decision implementation passed all 11 focused motion cases. Five ordinary-motion geometry cases still failed. The tail of the spring could travel just past a seat into a neighbouring card or briefly disturb the 8 px badge spacing. A card now stops on each axis at the first crossing of its resting edge. Until contact it uses the existing 150/17 spring, with the existing 1/120 s substeps and 50 ms frame cap. The closing movement uses the original spring back to the live orbit.
+
+That first implementation also put dimmed 04 at (451, 303) with 02 open at 1280 × 720. The reviewed image put it near (449, 340). The coordinator clarified that every window must use the orbit slot at the robot’s neutral point. The same side, order and form should stay within about 20 px of a reviewed frame. Any larger difference goes back for visual judgment with its actual position and a full frame. He also confirmed that the hold stills should show the moving robot and threads, with identical card positions.
+
+The stage now solves the open passage and its sibling slots from the desktop camera’s authored focus, eye and lens. On the rendered robot with idle motion off, the sources pose raises the visor by 0.01235 projected scene units from the focus and puts the tray 0.53822 units below the visor. Their centres lie within one pixel of the vertical focus axis at the five measured sizes. A regression test independently checks the resulting heights against those mesh projections to 0.03 px. The current window’s lens scale converts these dimensions to CSS pixels. The placement has no viewport-specific positions, fixture text or source IDs.
+
+Opening, replacing the answer or resizing measures the final panel and the open passage after its width and text wrapping take effect. Each dimmed card keeps its clear neutral slot or chooses a full face, heading or numbered row. Within a form the solver prefers space clear of the body, then distance to the neutral slot. Both faces’ numbers and title lines are protected when focus changes their stacking order. When no body-clear full-size space exists a card can still cover the torso at full size. The ordered badge row first tries the space below the base light. The stage caches the decision and uses the live robot to draw the threads. Its handoff from the painted corner preserves the position through a change in card size. A change of form cross-fades the old and new glass for 180 ms. Only the incoming button is interactive or present in the accessibility tree. Reduced motion puts it directly in its seat.
+
+### Robot measurements
+
+The browser projected the vertices of the torso, cap, collar and both mittens and the four vertices of the base-light quad over four seconds per opening. The table gives the union across the four starting-build openings and both motion settings. All numbers are viewport CSS pixels. The placement envelope rounds outward around the shared camera focus, using viewport height as the lens scale. The body spans −0.086 to +0.092 heights horizontally and +0.049 to +0.165 vertically. The bottom of the light is at +0.210 heights.
+
+| Viewport | Torso and arms, left / top / right / bottom | Lowest light edge |
+| --- | --- | ---: |
+| 1440 × 900 | 817.28 / 406.29 / 973.74 / 505.20 | 545.89 |
+| 1280 × 720 | 732.94 / 325.11 / 858.68 / 404.42 | 437.05 |
+| 1024 × 768 | 570.77 / 346.58 / 703.48 / 430.74 | 465.36 |
+| 960 × 540 | 549.71 / 243.83 / 644.01 / 303.32 | 327.79 |
+| 900 × 650 | 503.69 / 293.35 / 616.13 / 364.59 | 393.89 |
+
+The neutral-position probe passed all 43 cases it collected. All four cards moved 0.00 px after settling in each of 14 measured openings. This included ordinary-motion passage 02 at 1366 × 768, 1536 × 864 and 1920 × 1080. The exploratory process later exited 1 when its reduced-motion 1366 × 768 visit timed out opening Ask, before a passage was opened there. The final scoped layout and stage tests passed 49/49. The one replaced assertion had pinned the badge row to the chest, 16 px below the head. Its replacement requires the measured base-light floor, the head gap and torso clearance. The original spacing, order, form and panel checks remain.
+
+## 10. Verification and frames
+
+The executable revision is `5656a02`. Its first full layout run passed 151/151 in 442 s. It recorded 70,772 card-to-card-frame intervals across 64 openings. Every card held its position throughout the four-second post-settle window. The closest open passage was 17.11 px from the moving head envelope. The closest dimmed card in orbit was 16.995 px away.
+
+### Reviewed compositions and stills
+
+The three full frames below retain the forms, reading order and sides of the robot in the reviewed images. Each row matches the numeral and heading against the earlier WebP by normalised cross-correlation. The reference corner is inferred from that image registration, rounded to the nearest pixel. Correlations ranged from 0.858 to 0.987. Distances are Euclidean CSS pixels. The site computes each seat from the neutral projection at the current size.
+
+| Frame | Card | Earlier corner | Neutral corner | Change (x, y) | Distance |
+| --- | ---: | --- | --- | --- | ---: |
+| 1440 × 900, 02 open | 01 | 548.8, 180.1 | 550.8, 200.1 | 2, 20 | 20.1 |
+| 1440 × 900, 02 open | 02 | 1001, 191.2 | 1006, 207.2 | 5, 16 | 16.8 |
+| 1440 × 900, 02 open | 03 | 762, 543 | 775, 564 | 13, 21 | 24.7 |
+| 1440 × 900, 02 open | 04 | 1005, 597 | 1015, 612 | 10, 15 | 18.0 |
+| 1280 × 720, 02 open | 01 | 449, 108.1 | 447, 120.1 | -2, 12 | 12.2 |
+| 1280 × 720, 02 open | 02 | 884.1, 80.9 | 889.1, 88.9 | 5, 8 | 9.4 |
+| 1280 × 720, 02 open | 03 | 649, 440 | 651, 452 | 2, 12 | 12.2 |
+| 1280 × 720, 02 open | 04 | 449.1, 340.4 | 451.1, 319.4 | 2, -21 | 21.1 |
+| 1280 × 720, 04 open | 01 | 491.1, 285 | 492.1, 263 | 1, -22 | 22.0 |
+| 1280 × 720, 04 open | 02 | 445, 31 | 495, 32 | 50, 1 | 50.0 |
+| 1280 × 720, 04 open | 03 | 654, 467 | 651, 464 | -3, -3 | 4.2 |
+| 1280 × 720, 04 open | 04 | 886.1, 87.9 | 889.1, 100.9 | 3, 13 | 13.3 |
+
+The largest difference for the coordinator to judge is dimmed 02 with 04 open at 1280 × 720. It rests at (495, 32), 50 px to the right of its reviewed corner. The other differences just above 20 px are dimmed 01 (22.0 px) in that frame, dimmed 04 (21.1 px) with 02 open at 1280 × 720, and dimmed 01 (20.1 px) and 03 (24.7 px) with 02 open at 1440 × 900. Each remains full size.
+
+The two hold images are independent ordinary-motion screenshots taken one and three seconds after 02 settled. All four card rectangles matched exactly, including their dimensions. The robot, thread particles and glass shimmer continued to move. The glide images use the last compositor capture available at each requested instant. The zero image shows the frame already on screen on activation. The measured compositor timestamps relative to the click were −14, +119, +219 and +486 ms for the requested 0, 120, 250 and 500 ms.
+
+| Capture | Dimensions | Bytes |
+| --- | --- | ---: |
+| [r2-finish3-dimmed-02-1024x768.webp](r2-finish3-dimmed-02-1024x768.webp) | 1024 × 768 | 81,522 |
+| [r2-finish3-dimmed-02-1280x720.webp](r2-finish3-dimmed-02-1280x720.webp) | 1280 × 720 | 93,476 |
+| [r2-finish3-dimmed-02-1440x900.webp](r2-finish3-dimmed-02-1440x900.webp) | 1440 × 900 | 110,972 |
+| [r2-finish3-dimmed-02-900x650.webp](r2-finish3-dimmed-02-900x650.webp) | 900 × 650 | 65,272 |
+| [r2-finish3-dimmed-02-960x540.webp](r2-finish3-dimmed-02-960x540.webp) | 960 × 540 | 54,438 |
+| [r2-finish3-dimmed-03-1440x900.webp](r2-finish3-dimmed-03-1440x900.webp) | 1440 × 900 | 110,606 |
+| [r2-finish3-dimmed-04-1280x720.webp](r2-finish3-dimmed-04-1280x720.webp) | 1280 × 720 | 91,474 |
+| [r2-finish3-dimmed-04-1440x900.webp](r2-finish3-dimmed-04-1440x900.webp) | 1440 × 900 | 104,986 |
+| [r2-finish3-glide-1440x900-0.webp](r2-finish3-glide-1440x900-0.webp) | 1440 × 900 | 93,390 |
+| [r2-finish3-glide-1440x900-120.webp](r2-finish3-glide-1440x900-120.webp) | 1440 × 900 | 94,678 |
+| [r2-finish3-glide-1440x900-250.webp](r2-finish3-glide-1440x900-250.webp) | 1440 × 900 | 104,002 |
+| [r2-finish3-glide-1440x900-500.webp](r2-finish3-glide-1440x900-500.webp) | 1440 × 900 | 112,022 |
+| [r2-finish3-hold-1024x768-a.webp](r2-finish3-hold-1024x768-a.webp) | 1024 × 768 | 80,614 |
+| [r2-finish3-hold-1024x768-b.webp](r2-finish3-hold-1024x768-b.webp) | 1024 × 768 | 80,734 |
+
+### Three consecutive frame traces
+
+All three full layout runs passed 151/151. Each covered four openings at eight desktop sizes in both motion settings, plus the existing phone answer cases. Each compared the four final poses across motion settings on all 32 ordinary/reduced pairs. The final positions and forms also matched exactly across repetitions. Across all 212,032 measured card intervals, the largest movement after settling was 0.00 px. No dimmed card changed form more than once. In reduced motion no dimmed card moved more than once. The verifier observed both glass forms during ordinary-motion 180 ms cross-fades, retained the real button’s accessible name and checked the return from the badge row by click, tap and keyboard. Focusing a different source kept every seat. Resizing to 960 × 540 and back restored the same 1024 × 768 composition.
+
+| Run | Exit | Checks | Frames per opening | Per-card frame intervals | Smallest open / dimmed head gaps | Post-settle recording |
+| ---: | ---: | ---: | ---: | ---: | --- | --- |
+| 1 | 0 | 151/151 | 252–329 | 70,772 | 17.112 / 16.995 px | 4,013–5,009.6 ms |
+| 2 | 0 | 151/151 | 269–281 | 70,816 | 17.112 / 16.995 px | 4,012.4–4,046.1 ms |
+| 3 | 0 | 151/151 | 257–280 | 70,444 | 17.112 / 16.995 px | 4,010.7–4,045.6 ms |
+
+Each run also took 5,184 mesh and glass samples. The measured torso, mittens and base light stayed inside their respective derived envelopes in all 15,552 samples. Of the 144 dimmed orbit-card records per run, 140 cleared the swept body box. The four covering records were card 04 at 1024 × 768, with 01 or 03 open, in both motion settings. In those two openings the space beneath the reading card was 130.48 and 106.48 px, respectively, against a 131.28 px heading height. The seated full card kept its own place. With 02 open at that size, 04 rested below the reader and the body stayed visible. The ordinary-motion 1024 × 600 reader that had breached the viewport margin in section 8 now had 26 px clearance.
+
+Each card cell gives its form and top-left (x, y), largest single-frame move / limit on that same frame, largest movement after settling, and whether its glass covered the swept torso-and-arms box. Each maximum is over all three runs. The reduced-motion limit is one direct placement. “Own full” is the original full-size neutral slot. “Relocated full” retains the whole face at a different position. “Fixed full” is the inherited small-window layout. Distances and positions are CSS pixels.
+
+### Ordinary motion by passage
+
+| Viewport | Open | Card 01 | Card 02 | Card 03 | Card 04 |
+| --- | ---: | --- | --- | --- | --- |
+| 1440 × 900 | 01 | open (1006.0, 195.2) · 86.90 / 125.04 · 0.00 · clear | own full (552.9, 138.7) · 26.05 / 39.22 · 0.00 · clear | own full (583.0, 372.0) · 83.89 / 120.65 · 0.00 · clear | own full (1003.0, 624.0) · 52.55 / 77.06 · 0.00 · clear |
+| 1440 × 900 | 02 | own full (550.8, 200.1) · 31.06 / 39.37 · 0.00 · clear | open (1006.0, 207.2) · 84.96 / 101.89 · 0.00 · clear | own full (775.0, 564.0) · 119.23 / 142.17 · 0.00 · clear | own full (1015.0, 612.0) · 61.67 / 75.01 · 0.00 · clear |
+| 1440 × 900 | 03 | own full (550.8, 491.8) · 31.04 / 47.13 · 0.00 · clear | relocated full (660.1, 35.2) · 3.84 / 7.64 · 0.00 · clear | open (1006.0, 183.2) · 32.29 / 49.19 · 0.00 · clear | own full (1003.0, 636.0) · 56.72 / 84.36 · 0.00 · clear |
+| 1440 × 900 | 04 | own full (565.2, 340.4) · 2.42 / 6.78 · 0.00 · clear | relocated full (660.1, 35.2) · 1.81 / 5.41 · 0.00 · clear | own full (775.0, 576.0) · 105.48 / 148.69 · 0.00 · clear | open (1006.0, 219.2) · 22.04 / 33.07 · 0.00 · clear |
+| 1280 × 720 | 01 | open (889.1, 88.9) · 62.03 / 117.76 · 0.00 · clear | own full (492.1, 63.9) · 5.13 / 12.31 · 0.00 · clear | own full (495.0, 296.0) · 59.77 / 113.34 · 0.00 · clear | relocated full (431.1, 478.3) · 65.68 / 124.51 · 0.00 · clear |
+| 1280 × 720 | 02 | own full (447.0, 120.1) · 27.66 / 43.14 · 0.00 · clear | open (889.1, 88.9) · 71.31 / 106.49 · 0.00 · clear | own full (651.0, 452.0) · 76.25 / 113.27 · 0.00 · clear | relocated full (451.1, 319.4) · 74.99 / 111.86 · 0.00 · clear |
+| 1280 × 720 | 03 | own full (447.0, 263.0) · 5.80 / 13.24 · 0.00 · clear | own full (495.0, 32.0) · 1.51 / 4.56 · 0.00 · clear | open (889.1, 64.9) · 4.29 / 10.73 · 0.00 · clear | own full (651.0, 464.0) · 34.59 / 68.30 · 0.00 · clear |
+| 1280 × 720 | 04 | own full (492.1, 263.0) · 0.38 / 2.84 · 0.00 · clear | own full (495.0, 32.0) · 0.78 / 3.77 · 0.00 · clear | own full (651.0, 464.0) · 79.23 / 117.05 · 0.00 · clear | open (889.1, 100.9) · 39.41 / 59.05 · 0.00 · clear |
+| 1024 × 768 | 01 | open (715.0, 63.7) · 75.28 / 101.58 · 0.00 · clear | own full (417.0, 482.0) · 123.96 / 165.47 · 0.00 · clear | heading (405.0, 26.0) · 90.02 / 120.15 · 0.00 · clear | heading (469.7, 370.0) · 66.15 / 89.31 · 0.00 · covered |
+| 1024 × 768 | 02 | own full (405.0, 482.0) · 2.74 / 6.66 · 0.00 · clear | open (715.0, 74.2) · 6.68 / 12.99 · 0.00 · clear | heading (405.0, 26.0) · 76.46 / 118.10 · 0.00 · clear | heading (604.9, 611.3) · 106.73 / 163.79 · 0.00 · clear |
+| 1024 × 768 | 03 | own full (405.0, 482.0) · 1.48 / 4.66 · 0.00 · clear | heading (405.0, 26.0) · 30.71 / 53.29 · 0.00 · clear | open (715.0, 39.7) · 27.90 / 49.52 · 0.00 · clear | heading (468.9, 370.0) · 33.63 / 57.76 · 0.00 · covered |
+| 1024 × 768 | 04 | own full (405.0, 482.0) · 1.67 / 4.97 · 0.00 · clear | heading (405.0, 26.0) · 56.47 / 86.37 · 0.00 · clear | heading (604.9, 599.3) · 53.28 / 81.45 · 0.00 · clear | open (715.0, 86.2) · 56.80 / 86.40 · 0.00 · clear |
+| 1024 × 600 | 01 | open (701.0, 26.0) · 37.74 / 45.55 · 0.00 · clear | badge (553.2, 366.0) · 40.97 / 49.32 · 0.00 · clear | badge (597.6, 366.0) · 108.92 / 126.41 · 0.00 · clear | badge (653.3, 366.0) · 34.54 / 41.80 · 0.00 · clear |
+| 1024 × 600 | 02 | badge (542.0, 366.0) · 36.74 / 73.17 · 0.00 · clear | open (701.0, 26.0) · 61.00 / 120.03 · 0.00 · clear | badge (597.6, 366.0) · 52.56 / 103.08 · 0.00 · clear | badge (653.3, 366.0) · 16.82 / 34.94 · 0.00 · clear |
+| 1024 × 600 | 03 | badge (553.2, 366.0) · 53.50 / 72.39 · 0.00 · clear | badge (608.8, 366.0) · 41.27 / 56.60 · 0.00 · clear | open (701.0, 26.0) · 58.96 / 79.87 · 0.00 · clear | badge (653.3, 366.0) · 24.62 / 34.37 · 0.00 · clear |
+| 1024 × 600 | 04 | badge (553.2, 366.0) · 36.15 / 71.78 · 0.00 · clear | badge (608.8, 366.0) · 28.46 / 57.17 · 0.00 · clear | badge (653.3, 366.0) · 58.31 / 114.58 · 0.00 · clear | open (701.0, 26.0) · 45.04 / 88.22 · 0.00 · clear |
+| 960 × 540 | 01 | open (656.0, 24.0) · 22.67 / 33.81 · 0.00 · clear | badge (508.2, 330.0) · 24.72 / 36.90 · 0.00 · clear | badge (552.6, 330.0) · 78.03 / 110.48 · 0.00 · clear | badge (608.3, 330.0) · 25.18 / 37.33 · 0.00 · clear |
+| 960 × 540 | 02 | badge (497.0, 330.0) · 42.17 / 72.65 · 0.00 · clear | open (656.0, 24.0) · 60.13 / 102.89 · 0.00 · clear | badge (552.6, 330.0) · 52.97 / 90.17 · 0.00 · clear | badge (608.3, 330.0) · 17.02 / 30.77 · 0.00 · clear |
+| 960 × 540 | 03 | badge (508.2, 330.0) · 65.57 / 84.09 · 0.00 · clear | badge (563.8, 330.0) · 42.00 / 55.04 · 0.00 · clear | open (656.0, 24.0) · 63.64 / 82.11 · 0.00 · clear | badge (608.3, 330.0) · 27.32 / 36.18 · 0.00 · clear |
+| 960 × 540 | 04 | badge (508.2, 330.0) · 47.26 / 70.18 · 0.00 · clear | badge (563.8, 330.0) · 30.62 / 46.64 · 0.00 · clear | badge (608.3, 330.0) · 68.22 / 100.73 · 0.00 · clear | open (656.0, 24.0) · 50.74 / 75.04 · 0.00 · clear |
+| 900 × 650 | 01 | open (398.0, 316.0) · 21.48 / 32.14 · 0.00 · covered | heading (628.0, 58.9) · 2.13 / 5.38 · 0.00 · clear | heading (398.0, 23.0) · 82.81 / 116.63 · 0.00 · clear | heading (628.0, 184.7) · 51.91 / 74.36 · 0.00 · clear |
+| 900 × 650 | 02 | heading (626.0, 52.0) · 95.80 / 135.93 · 0.00 · clear | open (398.0, 316.0) · 76.31 / 108.15 · 0.00 · covered | heading (398.0, 23.0) · 82.58 / 117.06 · 0.00 · clear | heading (650.0, 168.7) · 57.63 / 82.68 · 0.00 · clear |
+| 900 × 650 | 03 | heading (626.0, 52.0) · 107.38 / 133.36 · 0.00 · clear | heading (398.0, 23.0) · 59.23 / 74.88 · 0.00 · clear | open (398.0, 316.0) · 63.10 / 79.62 · 0.00 · covered | heading (650.0, 168.7) · 65.86 / 82.53 · 0.00 · clear |
+| 900 × 650 | 04 | heading (626.0, 52.0) · 105.44 / 133.55 · 0.00 · clear | heading (398.0, 23.0) · 58.02 / 74.98 · 0.00 · clear | heading (650.0, 168.7) · 29.45 / 38.78 · 0.00 · clear | open (398.0, 316.0) · 36.79 / 48.18 · 0.00 · covered |
+| 800 × 500 | 01 | open (58.0, 20.0) · 16.13 / 33.09 · 0.00 · clear | fixed full (20.0, 32.0) · 36.41 / 72.21 · 0.00 · clear | fixed full (20.0, 260.0) · 0.00 / 0.00 · 0.00 · clear | fixed full (176.0, 20.0) · 21.38 / 43.23 · 0.00 · clear |
+| 800 × 500 | 02 | fixed full (20.0, 20.0) · 27.20 / 42.91 · 0.00 · clear | open (58.0, 20.0) · 44.76 / 69.32 · 0.00 · clear | fixed full (20.0, 260.0) · 0.00 / 0.00 · 0.00 · clear | fixed full (176.0, 248.0) · 46.46 / 71.87 · 0.00 · clear |
+| 800 × 500 | 03 | fixed full (20.0, 20.0) · 14.97 / 26.76 · 0.00 · clear | fixed full (20.0, 248.0) · 14.97 / 26.76 · 0.00 · clear | open (58.0, 20.0) · 23.33 / 40.56 · 0.00 · clear | fixed full (176.0, 260.0) · 26.52 / 45.84 · 0.00 · clear |
+| 800 × 500 | 04 | fixed full (20.0, 20.0) · 43.79 / 51.25 · 0.00 · clear | fixed full (20.0, 248.0) · 43.79 / 51.25 · 0.00 · clear | fixed full (176.0, 260.0) · 43.79 / 51.25 · 0.00 · clear | open (58.0, 20.0) · 11.18 / 14.58 · 0.00 · clear |
+| 641 × 481 | 01 | open (16.0, 16.0) · 1.34 / 4.22 · 0.00 · clear | fixed full (28.0, 16.0) · 21.85 / 38.18 · 0.00 · clear | fixed full (28.0, 244.0) · 21.88 / 38.23 · 0.00 · clear | fixed full (16.0, 244.0) · 0.00 / 0.00 · 0.00 · clear |
+| 641 × 481 | 02 | fixed full (28.0, 16.0) · 0.39 / 2.53 · 0.00 · clear | open (16.0, 16.0) · 43.51 / 62.16 · 0.00 · clear | fixed full (28.0, 244.0) · 43.51 / 62.16 · 0.00 · clear | fixed full (16.0, 244.0) · 0.00 / 0.00 · 0.00 · clear |
+| 641 × 481 | 03 | fixed full (28.0, 16.0) · 0.19 / 2.32 · 0.00 · clear | fixed full (28.0, 244.0) · 0.00 / 0.00 · 0.00 · clear | open (16.0, 16.0) · 0.00 / 0.00 · 0.00 · clear | fixed full (16.0, 244.0) · 0.00 / 0.00 · 0.00 · clear |
+| 641 × 481 | 04 | fixed full (28.0, 16.0) · 0.19 / 2.32 · 0.00 · clear | fixed full (28.0, 244.0) · 0.00 / 0.00 · 0.00 · clear | fixed full (16.0, 244.0) · 22.02 / 38.33 · 0.00 · clear | open (16.0, 16.0) · 22.02 / 38.33 · 0.00 · clear |
+
+### Reduced motion by passage
+
+| Viewport | Open | Card 01 | Card 02 | Card 03 | Card 04 |
+| --- | ---: | --- | --- | --- | --- |
+| 1440 × 900 | 01 | open (1006.0, 195.2) · 464.34 / direct · 0.00 · clear | own full (552.9, 138.7) · 140.51 / direct · 0.00 · clear | own full (583.0, 372.0) · 460.14 / direct · 0.00 · clear | own full (1003.0, 624.0) · 283.62 / direct · 0.00 · clear |
+| 1440 × 900 | 02 | own full (550.8, 200.1) · 141.02 / direct · 0.00 · clear | open (1006.0, 207.2) · 381.13 / direct · 0.00 · clear | own full (775.0, 564.0) · 533.58 / direct · 0.00 · clear | own full (1015.0, 612.0) · 271.83 / direct · 0.00 · clear |
+| 1440 × 900 | 03 | own full (550.8, 491.8) · 152.09 / direct · 0.00 · clear | relocated full (660.1, 35.2) · 12.45 / direct · 0.00 · clear | open (1006.0, 183.2) · 166.50 / direct · 0.00 · clear | own full (1003.0, 636.0) · 295.62 / direct · 0.00 · clear |
+| 1440 × 900 | 04 | own full (565.2, 340.4) · 0.18 / direct · 0.00 · clear | relocated full (660.1, 35.2) · 12.45 / direct · 0.00 · clear | own full (775.0, 576.0) · 545.20 / direct · 0.00 · clear | open (1006.0, 219.2) · 121.22 / direct · 0.00 · clear |
+| 1280 × 720 | 01 | open (889.1, 88.9) · 433.76 / direct · 0.00 · clear | own full (492.1, 63.9) · 32.07 / direct · 0.00 · clear | own full (495.0, 296.0) · 424.26 / direct · 0.00 · clear | relocated full (431.1, 478.3) · 475.04 / direct · 0.00 · clear |
+| 1280 × 720 | 02 | own full (447.0, 120.1) · 149.79 / direct · 0.00 · clear | open (889.1, 88.9) · 398.22 / direct · 0.00 · clear | own full (651.0, 452.0) · 419.83 / direct · 0.00 · clear | relocated full (451.1, 319.4) · 427.86 / direct · 0.00 · clear |
+| 1280 × 720 | 03 | own full (447.0, 263.0) · 44.85 / direct · 0.00 · clear | own full (495.0, 32.0) · 0.00 / direct · 0.00 · clear | open (889.1, 64.9) · 34.98 / direct · 0.00 · clear | own full (651.0, 464.0) · 269.67 / direct · 0.00 · clear |
+| 1280 × 720 | 04 | own full (492.1, 263.0) · 0.22 / direct · 0.00 · clear | own full (495.0, 32.0) · 0.00 / direct · 0.00 · clear | own full (651.0, 464.0) · 430.16 / direct · 0.00 · clear | open (889.1, 100.9) · 219.32 / direct · 0.00 · clear |
+| 1024 × 768 | 01 | open (715.0, 63.7) · 520.68 / direct · 0.00 · clear | own full (417.0, 482.0) · 477.90 / direct · 0.00 · clear | heading (405.0, 26.0) · 441.23 / direct · 0.00 · clear | heading (469.7, 370.0) · 350.03 / direct · 0.00 · covered |
+| 1024 × 768 | 02 | own full (405.0, 482.0) · 0.00 / direct · 0.00 · clear | open (715.0, 74.2) · 35.90 / direct · 0.00 · clear | heading (405.0, 26.0) · 441.23 / direct · 0.00 · clear | heading (604.9, 611.3) · 618.45 / direct · 0.00 · clear |
+| 1024 × 768 | 03 | own full (405.0, 482.0) · 0.00 / direct · 0.00 · clear | heading (405.0, 26.0) · 323.11 / direct · 0.00 · clear | open (715.0, 39.7) · 298.35 / direct · 0.00 · clear | heading (468.9, 370.0) · 349.88 / direct · 0.00 · covered |
+| 1024 × 768 | 04 | own full (405.0, 482.0) · 0.00 / direct · 0.00 · clear | heading (405.0, 26.0) · 323.11 / direct · 0.00 · clear | heading (604.9, 599.3) · 284.32 / direct · 0.00 · clear | open (715.0, 86.2) · 315.78 / direct · 0.00 · clear |
+| 1024 × 600 | 01 | open (701.0, 26.0) · 120.07 / direct · 0.00 · clear | badge (553.2, 366.0) · 149.03 / direct · 0.00 · clear | badge (597.6, 366.0) · 390.78 / direct · 0.00 · clear | badge (653.3, 366.0) · 124.74 / direct · 0.00 · clear |
+| 1024 × 600 | 02 | badge (542.0, 366.0) · 273.82 / direct · 0.00 · clear | open (701.0, 26.0) · 438.85 / direct · 0.00 · clear | badge (597.6, 366.0) · 390.78 / direct · 0.00 · clear | badge (653.3, 366.0) · 124.74 / direct · 0.00 · clear |
+| 1024 × 600 | 03 | badge (553.2, 366.0) · 267.31 / direct · 0.00 · clear | badge (608.8, 366.0) · 204.46 / direct · 0.00 · clear | open (701.0, 26.0) · 296.00 / direct · 0.00 · clear | badge (653.3, 366.0) · 124.74 / direct · 0.00 · clear |
+| 1024 × 600 | 04 | badge (553.2, 366.0) · 267.31 / direct · 0.00 · clear | badge (608.8, 366.0) · 204.46 / direct · 0.00 · clear | badge (653.3, 366.0) · 421.01 / direct · 0.00 · clear | open (701.0, 26.0) · 332.79 / direct · 0.00 · clear |
+| 960 × 540 | 01 | open (656.0, 24.0) · 96.02 / direct · 0.00 · clear | badge (508.2, 330.0) · 110.33 / direct · 0.00 · clear | badge (552.6, 330.0) · 341.07 / direct · 0.00 · clear | badge (608.3, 330.0) · 109.88 / direct · 0.00 · clear |
+| 960 × 540 | 02 | badge (497.0, 330.0) · 262.21 / direct · 0.00 · clear | open (656.0, 24.0) · 375.09 / direct · 0.00 · clear | badge (552.6, 330.0) · 341.07 / direct · 0.00 · clear | badge (608.3, 330.0) · 109.88 / direct · 0.00 · clear |
+| 960 × 540 | 03 | badge (508.2, 330.0) · 255.67 / direct · 0.00 · clear | badge (563.8, 330.0) · 164.58 / direct · 0.00 · clear | open (656.0, 24.0) · 254.00 / direct · 0.00 · clear | badge (608.3, 330.0) · 109.88 / direct · 0.00 · clear |
+| 960 × 540 | 04 | badge (508.2, 330.0) · 255.67 / direct · 0.00 · clear | badge (563.8, 330.0) · 164.58 / direct · 0.00 · clear | badge (608.3, 330.0) · 369.04 / direct · 0.00 · clear | open (656.0, 24.0) · 282.03 / direct · 0.00 · clear |
+| 900 × 650 | 01 | open (398.0, 316.0) · 91.00 / direct · 0.00 · covered | heading (628.0, 58.9) · 1.98 / direct · 0.00 · clear | heading (398.0, 23.0) · 356.79 / direct · 0.00 · clear | heading (628.0, 184.7) · 230.07 / direct · 0.00 · clear |
+| 900 × 650 | 02 | heading (626.0, 52.0) · 421.94 / direct · 0.00 · clear | open (398.0, 316.0) · 343.56 / direct · 0.00 · covered | heading (398.0, 23.0) · 356.79 / direct · 0.00 · clear | heading (650.0, 168.7) · 252.21 / direct · 0.00 · clear |
+| 900 × 650 | 03 | heading (626.0, 52.0) · 421.94 / direct · 0.00 · clear | heading (398.0, 23.0) · 230.82 / direct · 0.00 · clear | open (398.0, 316.0) · 241.75 / direct · 0.00 · covered | heading (650.0, 168.7) · 252.21 / direct · 0.00 · clear |
+| 900 × 650 | 04 | heading (626.0, 52.0) · 421.94 / direct · 0.00 · clear | heading (398.0, 23.0) · 230.82 / direct · 0.00 · clear | heading (650.0, 168.7) · 118.90 / direct · 0.00 · clear | open (398.0, 316.0) · 137.00 / direct · 0.00 · covered |
+| 800 × 500 | 01 | open (58.0, 20.0) · 118.00 / direct · 0.00 · clear | fixed full (20.0, 32.0) · 266.44 / direct · 0.00 · clear | fixed full (20.0, 260.0) · 0.00 / direct · 0.00 · clear | fixed full (176.0, 20.0) · 156.46 / direct · 0.00 · clear |
+| 800 × 500 | 02 | fixed full (20.0, 20.0) · 156.00 / direct · 0.00 · clear | open (58.0, 20.0) · 256.73 / direct · 0.00 · clear | fixed full (20.0, 260.0) · 0.00 / direct · 0.00 · clear | fixed full (176.0, 248.0) · 266.44 / direct · 0.00 · clear |
+| 800 × 500 | 03 | fixed full (20.0, 20.0) · 156.00 / direct · 0.00 · clear | fixed full (20.0, 248.0) · 156.00 / direct · 0.00 · clear | open (58.0, 20.0) · 242.99 / direct · 0.00 · clear | fixed full (176.0, 260.0) · 276.26 / direct · 0.00 · clear |
+| 800 × 500 | 04 | fixed full (20.0, 20.0) · 156.00 / direct · 0.00 · clear | fixed full (20.0, 248.0) · 156.00 / direct · 0.00 · clear | fixed full (176.0, 260.0) · 156.00 / direct · 0.00 · clear | open (58.0, 20.0) · 39.85 / direct · 0.00 · clear |
+| 641 × 481 | 01 | open (16.0, 16.0) · 14.00 / direct · 0.00 · clear | fixed full (28.0, 16.0) · 228.00 / direct · 0.00 · clear | fixed full (28.0, 244.0) · 228.32 / direct · 0.00 · clear | fixed full (16.0, 244.0) · 0.00 / direct · 0.00 · clear |
+| 641 × 481 | 02 | fixed full (28.0, 16.0) · 2.00 / direct · 0.00 · clear | open (16.0, 16.0) · 228.32 / direct · 0.00 · clear | fixed full (28.0, 244.0) · 228.32 / direct · 0.00 · clear | fixed full (16.0, 244.0) · 0.00 / direct · 0.00 · clear |
+| 641 × 481 | 03 | fixed full (28.0, 16.0) · 2.00 / direct · 0.00 · clear | fixed full (28.0, 244.0) · 0.00 / direct · 0.00 · clear | open (16.0, 16.0) · 0.00 / direct · 0.00 · clear | fixed full (16.0, 244.0) · 0.00 / direct · 0.00 · clear |
+| 641 × 481 | 04 | fixed full (28.0, 16.0) · 2.00 / direct · 0.00 · clear | fixed full (28.0, 244.0) · 0.00 / direct · 0.00 · clear | fixed full (16.0, 244.0) · 228.00 / direct · 0.00 · clear | open (16.0, 16.0) · 228.00 / direct · 0.00 · clear |
+
+## 11. Opening overlap at 1440 × 900, 3 December
+
+With 02 open, the current glide covered more than half of dimmed 03 for 148.1 ms. It also crossed 04, whose covered area stayed below half throughout the trace. On the starting stage all sampled frames left both dimmed cards clear of the open glass.
+
+| What 02 covered | Starting stage `365f084` · ms | Frames | Neutral seats `5656a02` · ms | Frames |
+| --- | ---: | ---: | ---: | ---: |
+| Any of the head envelope | 223.0 | 5 | 211.8 | 7 |
+| Any of dimmed 03 | 0 | 0 | 244.0 | 9 |
+| More than half of dimmed 03 | 0 | 0 | 148.1 | 4 |
+| Any of dimmed 04 | 0 | 0 | 211.8 | 7 |
+| More than half of dimmed 04 | 0 | 0 | 0 | 0 |
+
+The saved activation and coordinator logs contained summaries. To recover the glass dimensions, one focused ordinary-motion opening ran on each local production build. The exported `365f084` has the `6707ad9` stage with the trace checks. Both exports built with exit 0 and both captures exited 0. Each asked the LexisNexis question once and received the same 527-character answer from the fixture. Before opening 02, the four card corners on the two builds matched within 4.77 CSS px. Section 10's three complete layout runs still apply to `5656a02`.
+
+Each sample used the displayed card rectangles and that revision's `desktopHead` envelope, from (819, 265) to (967, 415). In overlapping frames the open glass had stacking order 6 and both dimmed cards had order 2. Any positive intersection counted. The half-area test divided the intersection by the dimmed card's area in that frame. The click frame is frame 0. Durations extend from the first overlapping frame to the first clear frame. Each non-zero interval began at the click and occurred only once.
+
+The starting capture had 234 samples over 4,502.3 ms. The current capture had 174 over 4,521.3 ms. Their median frame intervals were 17.6 and 24.2 ms. The 11.2 ms difference in head clearance is within one frame at either cadence. The longer coverage of 03 and 04 was reported to the coordinator before the command matrix. The approved reveal and flight paths stayed in place. The full 1280 × 720 frames in section 10 include dimmed 02's 50 px shift for the coordinator's composition review.
+
+## 12. Verification on `5656a02`
+
+The seven commands ran once on the checked-out executable revision with Node 24.21.0. The switch-off production build was `4W_sRiS2-z9yCVwTaEF54`. The separate enabled export used for the opening trace and switch-on browser checks was `MY7mbtxrg9nhbMljEQV1K`.
+
+| Command | Exit | Elapsed | Result |
+| --- | ---: | ---: | --- |
+| `npm run typecheck` | 0 | 9 s | Generated route types. Zero TypeScript diagnostics. |
+| `npm run lint` | 0 | 4 s | Zero ESLint errors or warnings. Next printed its existing deprecation notice. |
+| CI Studio command in section 1 with `--test-concurrency=1` | 0 | 115 s | 280 passed, 0 failed, 0 skipped. |
+| `npm run test:assistant` | 0 | 18 s | 249 passed, 0 failed, 0 skipped. |
+| `npm run eval:assistant` | 0 | 1 s | 17/17 retrieval fixtures. Supported-topic recall at four was 1.00. |
+| `npm run build` | 0 | 31 s | Generated all 15 static pages. Browserslist reported the age of its local data. |
+| `node .github/scripts/measure-studio-js-budget.mjs` | 0 | 3 s | 30 scripts across all routes. 1,749,333 bytes raw, 514,058 gzip and 436,949 Brotli. |
+
+The script total grew by 2,378 bytes raw, 915 gzip and 807 Brotli from section 7, under the same budget configuration.
+
+### Browser checks
+
+| Command | Exit | Elapsed | Result |
+| --- | ---: | ---: | --- |
+| `node scripts/verify-studio-answers-browser.mjs --on` | 0 | 201 s | 38/38 viewport cases. 36 requests reached the loopback fixture. |
+| `node scripts/verify-studio-answers-browser.mjs --off` | 0 | 12 s | 4/4 viewport cases. Zero fixture requests. |
+| `node scripts/verify-studio-answers-browser.mjs --config` | 0 | 61 s | 8/8 across missing-credential and unlisted-model builds. Zero fixture requests on either build. |
+| `node scripts/verify-studio-assistant-lifecycle.mjs private <evidence-directory>` | 0 | 133 s | 183/183 through private Chrome, including the separate visibility profile. |
+| `node scripts/verify-studio-assistant-browser.mjs private <evidence-directory>` | 0 | 23 s | 46/46 through private Chrome. |
+| `node scripts/verify-studio-arrival-browser.mjs --runs=1 --url=http://127.0.0.1:4335/` | 0 | 55 s | 19/19. One legacy redirect, seven desktop modes, nine phone modes and two natural-visit reloads. |
+
+Each of the four answer configurations checked 41 static assets and four prerendered HTML/RSC files. Lifecycle, smoke and arrival ran against the worktree's switch-off build on port 4335. Both older verifiers selected `scripts/studio-browser-chrome.mjs` through `ORCA_BIN`. The three `--layout` runs recorded in section 10 each exited 0 with 151/151 checks, in 442, 436 and 439 s. The resumed run used fresh receipts for the matrix and the six browser commands above.
+
+### Written answers off against `8d9e433`
+
+The join lane's saved capture came from reference build `us4B7Ho1mw7fX63r4md1k`. The section 7 capture script recorded the candidate once, using private Chrome. It exited 0 after 5 s. At both 1440 × 900 and 390 × 844 it captured the empty panel, LexisNexis results, an open passage and the no-match response. It omitted inline styles and masked elapsed-time text as in the reference.
+
+The comparison exited 0. All eight chat-panel subtrees matched in captured attributes, words and structure. The surrounding results tree matched in element names, nesting, child order and words. All four requests matched in path, method, content type and exact JSON body. Both 37,522-byte comparison records had SHA-256 `2dc032cc33f7ff8150dbe9fec3005cb4b481481afd94b7341b91ec431bc49efb`.
+
+The additional byte-for-byte comparison of the whole stage exited 1. All 36 differences were outside the panel. Cards and buttons contributed 16 per-run ID values each. In the 390 × 844 open frame one SVG thread group had state `dim` in the reference and `off` in the candidate, with three differing SVG path values. The raw captures were 272,961 and 272,412 bytes respectively. The local receipts include both hashes and the attribute comparison.
+
+### Assertion changes
+
+Across `6707ad9..5656a02`, one existing assertion changed. The 960 × 540 badge-row test had required each badge's top to equal the bottom of `desktopHead` plus 16 px. The approved preference puts the row beneath the base glow when there is room. Each badge now has to start exactly at `desktopBody(view).glowBottom`, keep at least 16 px below the head and clear the torso and arms. The test still requires the badge form, its original width, rank order, an 8 px gap and clearance from the open card and panel. All other existing assertions remain. Section 1 records the two typography replacements that predate this starting revision.
+
+The resumed pass changed only the report and added the 14 WebPs. All 14 decoded at their named dimensions, ranging from 54,438 to 112,022 bytes each (1,278,186 bytes in total).
+
+### Network and local files
+
+The production builds used the six font files on disk, with Next telemetry disabled and npm offline. The enabled variants used a fixture credential and the local stub. The Node preload rejected external DNS and socket destinations and logged Messages sends. All 38 sends went to `127.0.0.1:4334` (one per crossing and 36 during `--on`). All 20 observed Node connections were to loopback. The preload logged zero blocked destinations. In the separate 1 December records, the starting layout run and the three retained final layout runs each sent 38 requests to the same stub.
+
+All 12 private Chrome sessions disabled proxies and background networking, with a resolver rule that rejected external names. Their NetLogs recorded 223 TCP connections, all to `127.0.0.1` on ports 4333 and 4335. Chrome initiated 238 background URL lookups for Google services. Every one ended with `ERR_NAME_NOT_RESOLVED`. Its UDP socket setup events included an external IPv6 address, with zero UDP send events. No browser URL job targeted `api.anthropic.com` or a `vercel.app` host. No verification request left the machine and no model was called.
+
+All 12 recorded Chrome profile paths were absent after their scripts completed. Both Git exports and the temporary profile parent were removed. Ports 4333 through 4338 had zero listeners at shutdown. These sizes count file contents and exclude junction targets.
+
+| Location | Files | Bytes | Contents |
+| --- | ---: | ---: | --- |
+| `%TEMP%\portfolio-r2-resume-f1e37fa4` | 93 | 22,458,375 | Fresh command receipts, full crossing traces, browser evidence, switch-off capture and comparison, and 12 compressed Chrome NetLogs verified against their original SHA-256 hashes. |
+| `%TEMP%\portfolio-r2-finish3-01c36f59` | 398 | 43,975,075 | Earlier worker's folder, 41.94 MiB. Its interrupted matrix receipts were excluded from this verification. |
+| This worktree's `.next` | 230 | 172,686,950 | Switch-off production build and caches. |
+| `%TEMP%\portfolio-r2-finish-bc0d63` | 467 | 154,149,611 | Earlier handoff, including its three junctions. |
+| `%TEMP%\portfolio-r2-finish-second-ebd86f` | 177 | 3,323,151 | Section 7 handoff. |
+
+The executable changes are in `365f084` and `5656a02`. The local report commit adds the remaining measurements and all 14 review frames. The coordinator has the transient coverage figures and the full frames for the outstanding composition review.

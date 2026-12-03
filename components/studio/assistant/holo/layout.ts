@@ -6,7 +6,7 @@
  * page, calls these functions and writes the results as transforms.
  */
 import type { AssistantAnchors } from '@/lib/studio-anchors'
-import { ASSISTANT_VIEW } from '../../scene/view-config'
+import { ASSISTANT_VIEW, STUDIO_VIEW } from '../../scene/view-config'
 
 export interface Point {
   readonly x: number
@@ -579,6 +579,21 @@ function focusBox(
 
 const PASSAGE_GAP = 16
 
+/** The orbit with the sources pose at rest. Measurements on the settled rig give
+ * a 0.01235 scene-unit rise of the visor from the authored focus and a 0.53822
+ * vertical visor-to-tray span. Both lie on the focus axis to within one CSS pixel
+ * at the measured desktop sizes. Project lengths with the current off-axis lens. */
+export function desktopRestRobot(view: Viewport): RobotPoints {
+  const { headX, headY, fov } = ASSISTANT_VIEW.desktop
+  const [x, y, z] = ASSISTANT_VIEW.focus
+  const eye = STUDIO_VIEW.eye
+  const range = Math.hypot(x - eye[0], y - eye[1], z - eye[2])
+  const focal = view.h / (2 * Math.tan(fov * Math.PI / 360))
+  const pxPerUnit = Math.hypot(focal, view.w * (headX - 0.5), view.h * (headY - 0.5)) / range
+  const head = { x: view.w * headX, y: view.h * headY - 0.01235 * pxPerUnit }
+  return { head, tray: { x: head.x, y: head.y + 0.53822 * pxPerUnit }, pxPerUnit }
+}
+
 // Union of the projected head and face through the presenting beat, relative to
 // the desktop camera's fixed focus. Lens scale is proportional to viewport height.
 // The browser verifier measures mesh vertices independently of these outward bounds.
@@ -591,6 +606,16 @@ export function desktopHead(view: Viewport): Box {
   const top = Math.floor(y - view.h * 0.105)
   const bottom = Math.ceil(y + view.h * 0.060 + 0.5)
   return { x: left, y: top, w: right - left, h: bottom - top }
+}
+
+/** Outward bounds of the presenting torso and both mittens in the same camera frame.
+ * The bottom of the projected tip light is a separate landmark for the badge row. */
+export function desktopBody(view: Viewport) {
+  const x = view.w * ASSISTANT_VIEW.desktop.headX
+  const y = view.h * ASSISTANT_VIEW.desktop.headY
+  const left = Math.floor(x - view.h * 0.086), right = Math.ceil(x + view.h * 0.092)
+  const top = Math.floor(y + view.h * 0.049), bottom = Math.ceil(y + view.h * 0.165)
+  return { x: left, y: top, w: right - left, h: bottom - top, glowBottom: Math.ceil(y + view.h * 0.210) }
 }
 
 /** Tallest desktop card face (two title lines and a section), its actions,

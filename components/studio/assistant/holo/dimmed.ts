@@ -1,4 +1,4 @@
-import { desktopHead, type Box, type Size, type Viewport } from './layout'
+import { desktopBody, desktopHead, overlaps, type Box, type Size, type Viewport } from './layout'
 
 export type DimmedPlace = 'current' | 'full' | 'heading' | 'badge'
 export interface DimmedMetrics {
@@ -49,14 +49,14 @@ function headGapSquared(x: number, y: number, contact: Box) {
 }
 
 /** Test closest points on obstacle edges, their intersections and the head's 16px corner arcs. */
-function freePlaces(view: Viewport, target: Box, blocked: Box[], head: Box) {
+function freePlaces(view: Viewport, target: Box, blocked: Box[], head: Box, body: Box) {
   const maxX = view.w - GAP - target.w, maxY = view.h - GAP - target.h
   if (maxX < GAP || maxY < GAP) return []
   const xs = new Set([GAP, maxX, Math.max(GAP, Math.min(maxX, target.x))])
   const ys = new Set([GAP, maxY, Math.max(GAP, Math.min(maxY, target.y))])
   const part = shape(target.w, target.h)
   const contact = forbidden(part, head, 0)
-  for (const b of [...blocked, forbidden(part, head, GAP)]) {
+  for (const b of [...blocked, forbidden(part, head, GAP), forbidden(part, body)]) {
     for (const x of [b.x, b.x + b.w]) if (x >= GAP && x <= maxX) xs.add(x)
     for (const y of [b.y, b.y + b.h]) if (y >= GAP && y <= maxY) ys.add(y)
   }
@@ -80,20 +80,22 @@ function freePlaces(view: Viewport, target: Box, blocked: Box[], head: Box) {
       consider(cx + sx * Math.sqrt(GAP * GAP - (y - cy) ** 2), y)
   }
   const distance = (b: Box) => (b.x - target.x) ** 2 + (b.y - target.y) ** 2
-  return choices.sort((a, b) => distance(a) - distance(b))
+  return choices.sort((a, b) => Number(overlaps(a, body)) - Number(overlaps(b, body)) || distance(a) - distance(b))
 }
 
-export function arrangeDimmed(view: Viewport, panel: Box, open: Box, cards: readonly DimmedCard[], keepBadgeRow = false): DimmedSeat[] {
+export function arrangeDimmed(view: Viewport, panel: Box, open: Box, cards: readonly DimmedCard[]): DimmedSeat[] {
   const head = desktopHead(view)
+  const body = desktopBody(view)
   const seats = cards.map(({ box }): DimmedSeat => ({ box, place: 'current' }))
   const fixed = (part: Box) => [forbidden(part, panel), forbidden(part, open)]
   function badgeRow(): DimmedSeat[] {
     const w = cards.reduce((width, card) => width + card.badge.w, (cards.length - 1) * BADGE_GAP)
     const h = Math.max(...cards.map(card => card.badge.h))
     const target = { x: head.x + (head.w - w) / 2, y: head.y + head.h + GAP, w, h }
-    const locations = freePlaces(view, target, fixed(shape(w, h)), head)
-    // Prefer the space below the robot, even when the row must shift sideways.
-    const row = locations.find(b => b.y >= target.y) ?? locations[0]
+    const blocked = fixed(shape(w, h))
+    const below = freePlaces(view, { ...target, y: body.glowBottom }, blocked, head, body)
+    const row = below.find(b => b.y >= body.glowBottom) ??
+      freePlaces(view, target, blocked, head, body)[0]
     if (!row) throw new Error('No clear place for the dimmed source badges')
     let x = row.x
     return cards.map(({ badge }) => {
@@ -102,13 +104,13 @@ export function arrangeDimmed(view: Viewport, panel: Box, open: Box, cards: read
       return { box, place: 'badge' }
     })
   }
-  if (keepBadgeRow) return badgeRow()
   const inkAt = (i: number, b: Box) => cards[i].ink.map(part => {
     const scale = seats[i].place === 'current' ? cards[i].scale : 1
     return move({x: part.x * scale, y: part.y * scale, w: part.w * scale, h: part.h * scale}, b.x, b.y)
   })
   const above = (i: number, j: number) => cards[i].z > cards[j].z || (cards[i].z === cards[j].z && i > j)
   const moving: number[] = []
+  const mayShrink = new Set<number>()
   for (let i = 0; i < cards.length; i++) {
     const b = cards[i].box
     const part = shape(b.w, b.h)
@@ -118,8 +120,12 @@ export function arrangeDimmed(view: Viewport, panel: Box, open: Box, cards: read
       const other = cards[j].box
       blocked.push(forbidden(content(b, cards[i], cards[i].scale), move(content(other, cards[j], cards[j].scale), other.x, other.y)))
       for (const ink of inkAt(j, other)) blocked.push(forbidden(part, ink))
+      // Either button can come to the front on focus without moving its seat.
+      for (const ink of cards[i].ink) blocked.push(forbidden(ink, other))
     }
-    if (headGapSquared(b.x, b.y, forbidden(part, head, 0)) < GAP * GAP || blocked.some(r => inside(b.x, b.y, r))) moving.push(i)
+    if (headGapSquared(b.x, b.y, forbidden(part, head, 0)) < GAP * GAP || blocked.some(r => inside(b.x, b.y, r)))
+      mayShrink.add(i)
+    if (mayShrink.has(i) || overlaps(b, body)) moving.push(i)
   }
   if (!moving.length) return seats
 
@@ -130,6 +136,7 @@ export function arrangeDimmed(view: Viewport, panel: Box, open: Box, cards: read
     for (const i of pending) {
       const rest = pending.filter(j => j !== i)
       for (const place of ['full', 'heading'] as const) {
+        if (place === 'heading' && !mayShrink.has(i)) continue
         const left = headings - Number(place === 'heading')
         if (left < 0 || left > rest.length) continue
         const size = cards[i][place]
@@ -139,15 +146,12 @@ export function arrangeDimmed(view: Viewport, panel: Box, open: Box, cards: read
           const other = seats[j].box
           const scale = seats[j].place === 'current' ? cards[j].scale : 1
           blocked.push(forbidden(content(size, cards[i]), move(content(other, cards[j], scale), other.x, other.y)))
-          if (above(i, j)) {
-            for (const ink of inkAt(j, other)) blocked.push(forbidden(part, ink))
-          } else {
-            for (const ink of cards[i].ink) blocked.push(forbidden(ink, other))
-          }
+          for (const ink of inkAt(j, other)) blocked.push(forbidden(part, ink))
+          for (const ink of cards[i].ink) blocked.push(forbidden(ink, other))
         }
         const target = { ...cards[i].box, ...size }
-        for (const box of freePlaces(view, target, blocked, head)) {
-          seats[i] = { box, place }
+        for (const box of freePlaces(view, target, blocked, head, body)) {
+          seats[i] = { box, place: place === 'full' && box.x === target.x && box.y === target.y ? 'current' : place }
           reserved[i] = true
           if (fit(rest, left)) return true
           reserved[i] = false

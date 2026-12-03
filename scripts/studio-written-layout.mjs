@@ -2,7 +2,80 @@ import assert from 'node:assert/strict'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
-// These two functions run in the page. Read the drawn camera and meshes again for each sample.
+// Run in the page. Capture the last displayed boxes at activation, before React expands the card.
+async function watchOpening(face) {
+  const cards = [...document.querySelectorAll('[data-holo-card]')]
+  const positions = () => cards.map(el => {
+    const {x, y} = el.getBoundingClientRect()
+    const place = el.dataset.dimmedPlace || 'current'
+    const old = el.previousElementSibling
+    let blend = null
+    if (old?.inert && old.getAttribute('aria-hidden') === 'true') {
+      const duration = (node, id) => node.getAnimations().find(a => a.id === id)?.effect.getTiming().duration
+      blend = { out: duration(old, 'passage-form-out'), in: duration(el, 'passage-form-in'),
+        mixed: [el, old].every(node => { const opacity = +getComputedStyle(node).opacity; return opacity > 0 && opacity < 1 }) }
+    }
+    return {x, y, place, form: place === 'current' ? 'full' : place, blend}
+  })
+  const frame = () => new Promise(done => requestAnimationFrame(done))
+  // Exercise an opening from the returned orbit, including its actual incoming velocity.
+  const ready = performance.now() + 1200
+  while (performance.now() < ready) await frame()
+  let previous = {time: await frame(), cards: positions()}
+  let last = {time: await frame(), cards: positions()}
+  const frames = []
+  let ticket, clickTime
+  function sample(time) {
+    previous = last
+    last = {time, cards: positions()}
+    if (frames.length) frames.push(last)
+    ticket = requestAnimationFrame(sample)
+  }
+  ticket = requestAnimationFrame(sample)
+  face.addEventListener('click', () => {
+    clickTime = performance.now()
+    window.__openingClick = clickTime
+    frames.push(previous, {time: last.time, cards: positions()})
+  }, {capture: true, once: true})
+  window.__finishOpening = () => {
+    cancelAnimationFrame(ticket)
+    return {clickTime, frames}
+  }
+}
+
+function openingMotion({clickTime, frames}, settled, open, reduced) {
+  const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
+  assert.ok(frames.length > 3 && frames.at(-1).time - settled >= 4000, 'four seconds of presented frames after settle')
+  // stage.ts uses k=150, damping=17, semi-implicit Euler at <=1/120 s and <=50 ms/frame.
+  // A unit step from rest peaks at 5.74 units/s (5.65 in continuous time). Allow 10%
+  // plus the measured incoming speed, one integration substep of frame phase and 2px rounding/bob.
+  const peak = 5.74 * 1.10
+  const cards = frames[1].cards.map((start, i) => {
+    const end = frames.at(-1).cards[i]
+    const inherited = distance(frames[0].cards[i], start) / Math.max(0.001, (frames[1].time - frames[0].time) / 1000)
+    const speed = peak * distance(start, end) + inherited
+    let largest = {move: 0, bound: 0, at: 0, dt: 0}, excess = 0, after = 0, moves = 0
+    const forms = [start.form]
+    for (let j = 2; j < frames.length; j++) {
+      const before = frames[j - 1], current = frames[j], card = current.cards[i]
+      const move = distance(before.cards[i], card)
+      const dt = current.time - before.time
+      const bound = speed * Math.min(0.05, Math.max(0, dt) / 1000 + 1 / 120) + 2
+      if (move > largest.move) largest = {move, bound, at: current.time - clickTime, dt}
+      if (move > 0.02) moves++ // two 0.01px transform quanta
+      if (card.form !== forms.at(-1)) forms.push(card.form)
+      if (before.time >= settled) after = Math.max(after, move)
+      excess = Math.max(excess, move - bound)
+    }
+    const blends = frames.flatMap(f => f.cards[i].blend ? [f.cards[i].blend] : [])
+    const fadeOK = reduced ? !blends.length : forms.length === 1 ||
+      blends.some(b => b.mixed && b.out >= 150 && b.out <= 200 && b.in === b.out)
+    return {rank: i + 1, end, forms, largest, excess, after, moves, fadeOK,
+      passed: fadeOK && (reduced || excess === 0) && (i === open || (forms.length <= 2 && after <= 0.5 && (!reduced || moves <= 1)))}
+  })
+  return {samples: frames.length - 1, holdMs: frames.at(-1).time - settled, cards}
+}
+
 async function waitForOpenCard() {
   const card = document.querySelector('[data-holo-card][data-expanded=true]')
   const started = performance.now()
@@ -14,7 +87,7 @@ async function waitForOpenCard() {
       last = box
       quietSince = performance.now()
     }
-    if (performance.now() - started >= 550 && performance.now() - quietSince >= 150) return
+    if (performance.now() - started >= 550 && performance.now() - quietSince >= 150) return performance.now()
   }
   throw new Error('The opened passage did not settle')
 }
@@ -71,9 +144,9 @@ async function measureOpenCard() {
     let timer
     function sample() {
       try {
-        const {headBounds, head, tray} = window.__studioView('copilot', true)
+        const {headBounds, bodyBounds, glowBounds, head, tray} = window.__studioView('copilot', 'body')
         modes.add(stage.dataset.holoMode)
-        samples.push({ at: performance.now() - started, card: rect(card), head: headBounds, anchors: {head, tray},
+        samples.push({ at: performance.now() - started, card: rect(card), head: headBounds, body: bodyBounds, glow: glowBounds, anchors: {head, tray},
           panel: rect(panelNode), dimmed: dimmedSample() })
         if (samples.length >= 81 && samples.at(-1).at >= 4000) { clearInterval(timer); resolve() }
       } catch (error) { clearInterval(timer); reject(error) }
@@ -82,6 +155,7 @@ async function measureOpenCard() {
     sample()
   })
   const head = union(samples.map(s => s.head))
+  const body = union(samples.map(s => s.body)), glow = union(samples.map(s => s.glow))
   const distance = (a, b) => Math.hypot(Math.max(0, a.left - b.right, b.left - a.right),
     Math.max(0, a.top - b.bottom, b.top - a.bottom))
   const gap = Math.min(...samples.map(s => distance(s.card, head)))
@@ -131,11 +205,11 @@ async function measureOpenCard() {
     const clear = headGap >= 16 && !panelOverlap && !openOverlap && !interiorOverlap && !hides.length &&
       poses.every(p => p.place === 'current' || Math.min(p.box.left, innerWidth - p.box.right,
         p.box.top, innerHeight - p.box.bottom) >= 16) && poses.every(p => p.formOK) && rowOK && treatmentOK
-    return {rank: el.dataset.rank, box: union(poses.map(p => p.box)), gap: headGap, edge, placements,
+    return {rank: el.dataset.rank, box: union(poses.map(p => p.box)), gap: headGap, edge, placements, coversBody: poses.some(p => intersects(p.box, body)),
       name: button.getAttribute('aria-label'), openOverlap, panelOverlap, interiorOverlap, hides, rowOK, treatmentOK, clear,
       ...(crossing && {crossing: {open: crossing.card, dimmed: crossing.dimmed[i].box}})}
   })
-  return {card: union(samples.map(s => s.card)), head, gap, panel, panelGap, edgeGap, modes: [...modes], otherCards,
+  return {card: union(samples.map(s => s.card)), head, body, glow, gap, panel, panelGap, edgeGap, modes: [...modes], otherCards,
     visibleLines, maxHeight, headerHeight, naturalHeader, actionHeight, naturalActions,
     overflow: passage.scrollHeight > passage.clientHeight, scrollbar: style.scrollbarWidth,
     gutter: passage.offsetWidth - passage.clientWidth, scrollName: passage.getAttribute('aria-label'),
@@ -146,7 +220,7 @@ async function measureOpenCard() {
     reduced: matchMedia('(prefers-reduced-motion: reduce)').matches}
 }
 
-export async function checkWrittenLayout({ layout, width, height, read, click, send, until }) {
+export async function checkWrittenLayout({ layout, width, height, read, click, send, until, onFilmFrame }) {
   const length = layout.mode === 'layout-long' ? 527 : 303
   const ranks = length === 527 ? ['01', '03', '04'] : ['01']
   const record = (name, passed, detail) => {
@@ -199,15 +273,51 @@ export async function checkWrittenLayout({ layout, width, height, read, click, s
   if (length !== 527 || width === 390) return
   const names = await read("[...document.querySelectorAll('[data-holo-card] button')].map(b => b.getAttribute('aria-label'))")
   const faceAt = index => `document.querySelectorAll('[data-holo-card] button[data-hit-key]')[${index}]`
+  const review = layout.motion === 'no-preference' && process.env.STUDIO_SETTLED_STILLS_DIR
+  async function saveReview(dest, name, bytes) {
+    assert.ok(bytes.length < 300_000, 'review still size')
+    await mkdir(dest, { recursive: true })
+    await writeFile(join(dest, name + '.webp'), bytes)
+  }
+  async function holdStill(settled, delay, label) {
+    await read(`new Promise(done => setTimeout(done, ${settled + delay} - performance.now()))`)
+    const boxes = await read("[...document.querySelectorAll('[data-holo-card]')].map(el=>el.getBoundingClientRect().toJSON())")
+    const shot = await send('Page.captureScreenshot', {format: 'webp', quality: 78, fromSurface: true})
+    await saveReview(review, 'r2-finish3-hold-1024x768-' + label, Buffer.from(shot.data, 'base64'))
+    return boxes
+  }
+  // Use compositor timestamps to select the frame the visitor could actually see
+  // at each offset, including the frame already on screen at the moment of the click.
+  async function startGlide() {
+    const film = []
+    onFilmFrame(({metadata, data}) => { film.push({time: metadata.timestamp * 1000, data}) })
+    await send('Page.startScreencast', {format: 'jpeg', quality: 94, everyNthFrame: 1})
+    await until(() => film.length, 'first compositor frame before the click')
+    return async clickTime => {
+      await send('Page.stopScreencast')
+      onFilmFrame(undefined)
+      const sharp = (await import('sharp')).default
+      const offsets = []
+      for (const delay of [0, 120, 250, 500]) {
+        const frame = film.findLast(f => f.time <= clickTime + delay)
+        assert.ok(frame, 'compositor frame at ' + delay)
+        const bytes = await sharp(Buffer.from(frame.data, 'base64')).webp({quality: 78}).toBuffer()
+        await saveReview(review, 'r2-finish3-glide-1440x900-' + delay, bytes)
+        offsets.push({delay, frameMs: Math.round(frame.time - clickTime)})
+      }
+      assert.ok(new Set(offsets.map(o => o.frameMs)).size === 4, 'four distinct presented samples')
+      console.log('GLIDE ' + JSON.stringify(offsets))
+    }
+  }
   async function dimmedStill(index) {
-    const dest = process.env.STUDIO_DIMMED_STILLS_DIR
+    const dest = review || process.env.STUDIO_DIMMED_STILLS_DIR
     const cards = { '1440x900': [1, 2, 3], '1280x720': [1, 3], '1024x768': [1], '900x650': [1], '960x540': [1] }
     if (!dest || layout.motion !== 'no-preference' || !cards[`${width}x${height}`]?.includes(index)) return
     const shot = await send('Page.captureScreenshot', { format: 'webp', quality: 78, fromSurface: true })
     const bytes = Buffer.from(shot.data, 'base64')
     assert.ok(bytes.length < 300_000, 'dimmed card still size')
     await mkdir(dest, { recursive: true })
-    await writeFile(join(dest, `r2-finish-dimmed-0${index + 1}-${width}x${height}.webp`), bytes)
+    await writeFile(join(dest, `${review ? 'r2-finish3' : 'r2-finish'}-dimmed-0${index + 1}-${width}x${height}.webp`), bytes)
   }
   async function still(when) {
     const dest = process.env.STUDIO_PASSAGE_STILLS_DIR
@@ -221,11 +331,23 @@ export async function checkWrittenLayout({ layout, width, height, read, click, s
   for (let index = 0; index < 4; index++) {
     const face = faceAt(index)
     await read(face + '.focus({preventScroll:true})')
+    await read('(' + watchOpening + ')(' + face + ')')
+    const finishGlide = review && width === 1440 && index === 1 ? await startGlide() : null
     await key('Enter', 13)
     await until(() => read(face + ".getAttribute('aria-expanded') === 'true'"), 'opened card ' + (index + 1))
-    await read('(' + waitForOpenCard + ')()')
+    const settled = await read('(' + waitForOpenCard + ')()')
+    if (finishGlide) await finishGlide(await read('performance.timeOrigin + window.__openingClick'))
+    const holds = review && width === 1024 && height === 768 && index === 1
+      ? Promise.all([holdStill(settled, 1000, 'a'), holdStill(settled, 3000, 'b')]) : null
     if (index === 1) await still('start')
     const trace = await read('(' + measureOpenCard + ')()')
+    if (holds) {
+      const [first, second] = await holds
+      assert.deepEqual(first, second, 'all four full-frame card rectangles are identical at one and three seconds')
+    }
+    const frames = await read('new Promise(done => requestAnimationFrame(() => done(window.__finishOpening())))')
+    const motion = openingMotion(frames, settled, index, trace.reduced)
+    record('motion ' + (index + 1), motion.cards.every(card => card.passed), motion)
     await dimmedStill(index)
     if (index === 1) await still('end')
     assert.equal(trace.reduced, layout.motion === 'reduce')
@@ -249,6 +371,20 @@ export async function checkWrittenLayout({ layout, width, height, read, click, s
       (fixed || (trace.otherCards.length === 3 && trace.otherCards.every(other => other.clear &&
         other.name === names[Number(other.rank) - 1] && other.name.startsWith('Source ' + other.rank + ' of ')))) &&
       trace.modes.length === 1 && trace.modes[0] === (fixed ? 'fallback' : 'orbit'), trace)
+    if (width === 1024 && height === 768 && index === 1) {
+      const resting = "[...document.querySelectorAll('[data-holo-card]')].map(el => {const r=el.getBoundingClientRect(); return [el.dataset.dimmedPlace||'current',r.x,r.y]})"
+      const before = await read(resting)
+      await read(faceAt(3) + '.focus({preventScroll:true})')
+      await read('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))')
+      assert.deepEqual(await read(resting), before, 'focus holds every seat')
+      const resize = (w, h) => send('Emulation.setDeviceMetricsOverride', {width: w, height: h, deviceScaleFactor: 1, mobile: false})
+      await resize(960, 540)
+      await until(() => read("document.querySelectorAll('[data-holo-card][data-dimmed-place=badge]').length === 3"), 'resize chooses a badge row')
+      await resize(width, height)
+      await until(async () => JSON.stringify(await read(resting)) === JSON.stringify(before), 'resize restores the neutral composition')
+      await read(face + '.focus({preventScroll:true})')
+      record('focus and resize', true, {rest: before})
+    }
     await key('Escape', 27)
     await until(() => read(face + ".getAttribute('aria-expanded') === 'false'"), 'closed passage')
   }

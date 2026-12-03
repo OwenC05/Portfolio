@@ -26,10 +26,10 @@ What that settles:
 
 - **The current role's title.** The preview's line, "AI engineer at LexisNexis Risk Solutions", follows his CV, and he approved the preview. The site's sources say "AI engineering contractor". The line stands unless he says otherwise.
 - **The research log's first lines.** These must be his own words. Until he sends them, the log is empty and the raised screen shows only the published account.
-- **Three designs the coordinator will show him before they are built:**
-  - the invitation to inspect mode;
-  - where the answer trace sits in the Studio's answer view;
-  - the writing page as a research log.
+- **Three designs shown to him on the board, awaiting his answers:**
+  - the invitation to inspect mode, in version 2;
+  - the writing page as a research log, in version 2;
+  - where the answer trace sits in the Studio's answer view, in version 3. It is recorded under "The answer trace" below.
 
 ## Thinner bezels
 
@@ -41,6 +41,29 @@ These are the figures the coordinator rendered, in `monitor()` in `components/st
 - **Hinge block:** at `y = -height / 2 - 0.095`, up from `- 0.13`.
 - **Cable:** starts at `-height / 2 - 0.03`, up from `- 0.05`.
 - **Unchanged:** the screens themselves, their place and their textures. The screen corners on the page are identical to the pixel.
+
+## The answer trace
+
+The coordinator mocked this on the live room on 3 December and showed it on the board, version 3. It waits for the owner's answer.
+
+- **Where it sits.** Under each answer, below the passage numbers and the line "Check each claim against the numbered passages.", one link: **How this answer was made**.
+  - It is a disclosure button, with `aria-expanded`.
+  - It opens the trace in the same panel, under the answer, and the panel scrolls to it.
+- **What it says.** Three numbered steps, then a footnote:
+  1. **Searched the 7 published sources.** "Found 4 passages in 1 ms, ranked by how closely they match the question." One row per passage gives its number, its heading and its score.
+     - The numbers match the cards beside the panel.
+     - Cited numbers are filled, like the passage chips; uncited ones are outlined.
+  2. **Given only those passages.** "An AI model wrote the answer from them in 1.25 s."
+  3. **Checked every quote.** "All 3 quotes are word for word from the passage they cite. Open a numbered passage to see its quote marked."
+  - **The footnote: Ask's record.** "25 test questions on 1 December: 20 answered, 5 declined before any model call, none failed the checks. All 36 quotes exact."
+  - Each figure in the steps comes from the run itself: the catalog's source count, the retrieval event's hits and time, the answer's citations, and the time to the done event.
+  - The footnote comes from a committed record of the live test, with its date.
+- **On a phone.** While the trace is open, the panel rises to just under the source cards, through the holo layout's `--chat-y` and `--chat-max-h`. It settles back when the trace closes.
+- **The reading view.** `/ask` gets the same link under each answer.
+- **The model is never named.** The server already sends only "an AI model" as the writer, and the trace must never show anything else.
+- **Wording changed from the preview.** The trace claims only what the site checks:
+  - "Given only those passages" replaces "Wrote from those passages only", because the site checks the quotes, not every sentence;
+  - "none failed the checks" replaces "none refused".
 
 ## Lanes
 

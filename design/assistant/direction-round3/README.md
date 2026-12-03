@@ -135,3 +135,11 @@ The same as round 2, in `r3-<lane>-report.md` beside this README. Also report:
 - Nobody has timed the screens on a real phone yet.
 
 **Checks.** 282 studio and 293 assistant tests pass, with retrieval, typecheck, lint, the build, the script budget and 42 browser checks.
+
+### The three lanes together, 3 December
+
+The coordinator ran CI's checks on the branch at 13626b3, with all three lanes merged, in a clean copy:
+
+- 282 studio tests and 298 assistant tests pass. The second figure is the lanes' additions summed: 286 at the base, plus 3, 2 and 7.
+- The retrieval fixtures, typecheck, lint and the build pass.
+- The studio's static scripts measure 445,548 bytes with Brotli, within the budget.

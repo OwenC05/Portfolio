@@ -1124,7 +1124,7 @@ test('studio content keeps the room introduction and the three project diagrams'
   assert.equal(benchmark.lanes[0].steps[1].label, 'Versioned artifact')
 })
 
-test('the room, document header and About show the same role', () => {
+test('the room, document header and About use the same role text', () => {
   const h = host()
   const Shell = h.read(path.join(root, 'app/studio/StudioShell.tsx')).default
   const Home = h.read(path.join(root, 'app/(studio)/page.tsx')).default

@@ -519,11 +519,7 @@
     font-size: 1.45rem;
   }
 
-  .role {
-    margin-top: 0.275rem;
-    font-size: 0.9rem;
-  }
-
+  .role,
   .lede,
   .fullFact {
     display: none;

@@ -6,11 +6,11 @@ export interface ScreenFace {
   draw(time: number, still: boolean): boolean;
 }
 
-export function layer(document: Document, width: number, height: number) {
+export function layer(document: Document, width: number, height: number, opaque = false) {
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d', { alpha: !opaque, willReadFrequently: true });
   if (!ctx) throw new Error('Studio screen canvas unavailable');
   return ctx;
 }
@@ -73,7 +73,7 @@ export interface FaceOptions {
 
 export function face(ctx: Context, fonts: Fonts, options: FaceOptions, fixed?: (base: Context) => void) {
   const { width, height, ownerDocument } = ctx.canvas;
-  const base = layer(ownerDocument, width, height);
+  const base = layer(ownerDocument, width, height, true);
   const bg = base.createLinearGradient(0, 0, 0, height);
   bg.addColorStop(0, '#223142'); bg.addColorStop(1, '#18222e');
   base.fillStyle = bg; base.fillRect(0, 0, width, height);

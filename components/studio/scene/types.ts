@@ -1,8 +1,10 @@
 import type * as THREE from 'three';
 import type { ProjectId } from '@/lib/studio-contract';
 
+export type ScreenId = ProjectId | 'studio';
+
 export interface StudioTarget {
-  id: ProjectId;
+  id: ScreenId;
   surface: THREE.Mesh;
   /** Dedicated unlit border material, excluded from static instancing. */
   border: THREE.MeshBasicMaterial;
@@ -17,7 +19,7 @@ export interface StudioModel {
   assistant?: { activationSurfaces: readonly THREE.Mesh[]; occluders: readonly THREE.Mesh[] };
 }
 
-export type SceneActivation = { kind: 'project'; projectId: ProjectId } | { kind: 'assistant' };
+export type SceneActivation = { kind: 'project'; projectId: ProjectId } | { kind: 'assistant' } | { kind: 'research' };
 
 /** A validated, placed pilot with its own idempotent imported-resource owner. */
 export interface StudioPilotAsset {

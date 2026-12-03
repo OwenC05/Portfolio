@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { PROJECT_IDS, type ProjectId } from '@/lib/studio-contract';
-import type { SceneActivation, StudioModel } from './types';
+import type { SceneActivation, ScreenId, StudioModel } from './types';
 
+const screenIds = [...PROJECT_IDS, 'studio'] as const;
 const MIN_TOUCH_TARGET = 44;
 const EPSILON = 1e-6;
 
@@ -109,11 +110,11 @@ function closestOnPolygon(point: THREE.Vector2, polygon: THREE.Vector2[]) {
 }
 
 /** CPU-testable perspective picker. Coordinates and expansion are CSS pixels. */
-export function pickProject(model: StudioModel, camera: THREE.PerspectiveCamera, x: number, y: number, width: number, height: number, expandTouch: boolean): ProjectId | null {
+function pickScreen(model: StudioModel, camera: THREE.PerspectiveCamera, x: number, y: number, width: number, height: number, expandTouch: boolean): ScreenId | null {
   if (![x, y, width, height].every(Number.isFinite) || width <= 0 || height <= 0 || x < 0 || y < 0 || x > width || y > height) return null;
   model.scene.updateMatrixWorld(true);
   camera.updateMatrixWorld(true);
-  const targets = PROJECT_IDS.flatMap((id) => model.targets.filter((target) => target.id === id && visible(target.surface, camera)));
+  const targets = screenIds.flatMap((id) => model.targets.filter((target) => target.id === id && visible(target.surface, camera)));
   const occluders = [...model.occluders, ...(model.assistant?.occluders ?? [])].filter((object) => visible(object, camera));
   const raycaster = new THREE.Raycaster();
   raycaster.layers.mask = camera.layers.mask;
@@ -147,9 +148,9 @@ export function pickProject(model: StudioModel, camera: THREE.PerspectiveCamera,
   // of another target may cover the finger while leaving the sample ray clear.
   const inputBlocker = opaqueHits([...occluders, ...targets.map((target) => target.surface)])[0];
   const point = new THREE.Vector2(x, y);
-  let nearest: ProjectId | null = null;
+  let nearest: ScreenId | null = null;
   let nearestDistance = Infinity;
-  for (const id of PROJECT_IDS) {
+  for (const id of screenIds) {
     const target = targets.find((candidate) => candidate.id === id);
     if (!target) continue;
     const polygons = projectedTriangles(target.surface, camera, width, height);
@@ -184,7 +185,13 @@ export function pickProject(model: StudioModel, camera: THREE.PerspectiveCamera,
   return nearest;
 }
 
-/** One discriminated picker; only the project's existing touch area is expanded. */
+/** Project-only callers still see the raised screen as an opaque foreground target. */
+export function pickProject(model: StudioModel, camera: THREE.PerspectiveCamera, x: number, y: number, width: number, height: number, expandTouch: boolean): ProjectId | null {
+  const id = pickScreen(model, camera, x, y, width, height, expandTouch);
+  return id === 'studio' ? null : id;
+}
+
+/** Exact robot hits and depth-tested screen targets share the same activation gesture. */
 export function pickScene(model: StudioModel, camera: THREE.PerspectiveCamera, x: number, y: number, width: number, height: number, expandTouch: boolean): SceneActivation | null {
   if (![x, y, width, height].every(Number.isFinite) || width <= 0 || height <= 0 || x < 0 || y < 0 || x > width || y > height) return null;
   if (model.assistant) {
@@ -207,6 +214,7 @@ export function pickScene(model: StudioModel, camera: THREE.PerspectiveCamera, x
       if (!blocker || blocker.distance >= hit.distance - EPSILON) return { kind: 'assistant' };
     }
   }
-  const projectId = pickProject(model, camera, x, y, width, height, expandTouch);
+  const projectId = pickScreen(model, camera, x, y, width, height, expandTouch);
+  if (projectId === 'studio') return { kind: 'research' };
   return projectId ? { kind: 'project', projectId } : null;
 }

@@ -3,6 +3,8 @@ import type { AnchorChannel } from './studio-anchors';
 
 export const PROJECT_IDS = ['dissertation', 'copilot', 'typeforge'] as const;
 
+export const RESEARCH_DESTINATION = '/writing';
+
 export type ProjectId = typeof PROJECT_IDS[number];
 export type SceneStatus = 'loading' | 'ready' | 'unavailable';
 
@@ -24,6 +26,7 @@ export interface StudioSceneProps {
   selectedProjectId: ProjectId | null;
   reducedMotion: boolean;
   onSelectProject: (id: ProjectId) => void;
+  onOpenResearch?: () => void;
   onStatusChange: (status: SceneStatus) => void;
   viewCommand?: StudioViewCommand | null;
   interactionEnabled?: boolean;

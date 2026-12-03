@@ -285,20 +285,22 @@ export function screenTexture(resources: SceneResources, project: ProjectId | 's
   const portrait = project === 'copilot' || project === 'typeforge';
   const width = portrait ? 400 : 768;
   const height = portrait ? 640 : 432;
-  const night = tone === 'night';
+  // The active room's player paints this backing store after both web fonts resolve.
+  // The imported full-kit variants below retain their original static artwork.
+  if (tone === 'night') {
+    const canvas = document.createElement('canvas');
+    canvas.width = width; canvas.height = height;
+    const texture = resources.texture(new THREE.CanvasTexture(canvas));
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.anisotropy = 8;
+    return texture;
+  }
   const texture = canvasTexture(resources, width, height, (ctx) => {
-    if (night) {
-      const panel = ctx.createLinearGradient(0, 0, 0, height);
-      panel.addColorStop(0, '#223142');
-      panel.addColorStop(1, '#18222e');
-      ctx.fillStyle = panel;
-    } else {
-      ctx.fillStyle = '#161e20';
-    }
+    ctx.fillStyle = '#161e20';
     ctx.fillRect(0, 0, width, height);
     const glow = ctx.createLinearGradient(0, 0, width, height);
-    glow.addColorStop(0, night ? '#6f93b826' : '#73645130');
-    glow.addColorStop(1, night ? '#10283818' : '#19353420');
+    glow.addColorStop(0, '#73645130');
+    glow.addColorStop(1, '#19353420');
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, width, height);
     ctx.fillStyle = '#e0b982';
@@ -335,7 +337,7 @@ export function screenTexture(resources: SceneResources, project: ProjectId | 's
       ctx.fillStyle = '#ede1cb'; ctx.fillText('Copilot', 30, 154);
       ['01  EVIDENCE', '02  DRAFT', '03  HUMAN REVIEW'].forEach((label, index) => {
         const y = 235 + index * 105;
-        ctx.fillStyle = night ? '#2b3a49' : '#2d3734'; ctx.fillRect(30, y, 340, 78);
+        ctx.fillStyle = '#2d3734'; ctx.fillRect(30, y, 340, 78);
         ctx.fillStyle = '#d9c3a0'; ctx.font = '19px monospace'; ctx.fillText(label, 48, y + 45);
       });
       ctx.fillStyle = '#adb7ab'; ctx.font = '17px monospace'; ctx.fillText('02 / IN DEVELOPMENT', 30, 603);

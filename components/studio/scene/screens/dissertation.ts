@@ -1,4 +1,4 @@
-import { box, ease, face, font, highlight, outline, progress, text, type Context, type Fonts, type ScreenFace } from './paint';
+import { box, ease, face, font, highlight, layer, mixColor, outline, progress, text, type Context, type Fonts, type Rect, type ScreenFace } from './paint';
 
 export const dissertationTiming = { period: 11, still: 7.6, clear: 9.8, questions: 20 } as const;
 const boxes = [
@@ -11,40 +11,50 @@ const paragraphs = ['¶ 3', '¶ 9', '¶ 14'];
 const scores = ['REQUIRED FACTS', 'UNSUPPORTED CLAIMS', 'CITATION SUPPORT', 'ABSTENTION'];
 
 export function createDissertation(ctx: Context, fonts: Fonts): ScreenFace {
-  function node(c: Context, i: number, lit: boolean) {
+  const halos = boxes.map(({w,h}) => {
+    const c = layer(ctx.canvas.ownerDocument, w+72, h+72);
+    c.shadowColor = 'rgba(255,185,104,.35)'; c.shadowBlur = 18;
+    c.fillRect(36,36,w,h); c.clearRect(36,36,w,h);
+    return c.canvas;
+  });
+  function node(c: Context, i: number, alpha: number) {
     const {x, y, w, h, label} = boxes[i];
-    if (lit) {
-      c.save(); c.shadowBlur = 18; c.shadowColor = 'rgba(255,185,104,.35)';
-      box(c, x, y, w, h, 'rgba(255,185,104,.12)'); c.restore();
+    if (alpha) {
+      c.globalAlpha = alpha; c.drawImage(halos[i], x-36, y-36);
+      box(c, x, y, w, h, 'rgba(255,185,104,.12)'); c.globalAlpha = 1;
     }
-    outline(c, x, y, w, h, lit ? '#ffc88a' : i === 1 ? '#cda970' : '#6e8e89');
+    outline(c, x, y, w, h, mixColor(i === 1 ? 0xcda970 : 0x6e8e89, 0xffc88a, alpha));
     font(c, fonts.mono, 14, 500, .03);
     label.forEach((line, n) => text(c, line, x + (w - c.measureText(line).width) / 2,
       y + (h - label.length * 16.1) / 2 + n * 16.1, 16.1, '#ede1cb'));
   }
   const scoreWidths: number[] = [];
-  function score(c: Context, i: number, x: number, lit: boolean) {
+  function score(c: Context, i: number, x: number, alpha: number) {
     font(c, fonts.mono, 12.5, 500, .04);
     const w = scoreWidths[i];
-    if (lit) box(c, x, 352, w, 28.5, 'rgba(255,185,104,.1)', 3);
-    outline(c, x, 352, w, 28.5, lit ? '#e0b982' : '#4c6360', 3);
-    text(c, scores[i], x + 11, 360, 12.5, lit ? '#ffe0b4' : '#8c9a92');
+    if (alpha) box(c, x, 352, w, 28.5, `rgba(255,185,104,${.1 * alpha})`, 3);
+    outline(c, x, 352, w, 28.5, mixColor(0x4c6360,0xe0b982,alpha), 3);
+    text(c, scores[i], x + 11, 360, 12.5, mixColor(0x8c9a92,0xffe0b4,alpha));
   }
+  // Counter, two particles, citation, node glows, paragraph tags, answer bars and scores.
+  const regions: Rect[] = [
+    [549, 18, 193, 30], [116, 172, 366, 64], [116, 249, 366, 64], [682, 275, 58, 32],
+    ...boxes.map(({x,y,w,h}): Rect => [x-36,y-36,w+72,h+72]),
+    ...paragraphs.map((): Rect => [196,312,166,38]),
+    ...Array.from({length:6}, (_,i): Rect => [598,(i<3 ? 188 : 264) + i%3*11,134,10]),
+    ...scores.map((): Rect => [28,349,708,35]),
+  ];
   const paint = face(ctx, fonts, { label: 'SELECTED WORK', heading: ['Retrieval & inference'],
     sub: 'PLAIN / RETRIEVAL-AUGMENTED', footer: '01   DISSERTATION ENGINEERING' }, base => {
     for (const [x,y,w] of [[148,204,302],[148,281,52],[368,281,82],[560,204,30],[560,281,30]]) box(base,x,y,w,1.5,'#6e8e89');
     font(base, fonts.mono, 12, 400, .05);
     text(base, 'PLAIN', 172, 186, 12, '#93a59c'); text(base, 'WITH RETRIEVAL', 202, 238, 12, '#93a59c');
-    boxes.forEach((_, i) => node(base, i, false));
     base.setLineDash([3, 2]);
     for (const y of [180, 256]) outline(base, 590, y, 148, 50, '#56706b');
     base.setLineDash([]);
     font(base, fonts.mono, 12.5, 500, .04);
-    let x = 30;
-    scores.forEach((value, i) => {
-      scoreWidths.push(base.measureText(value).width + 22); score(base, i, x, false); x += scoreWidths[i] + 10;
-    });
-  });
+    scores.forEach(value => scoreWidths.push(base.measureText(value).width + 22));
+  }, regions);
   function dot(x: number, y: number) {
     if (!x) return;
     ctx.save(); ctx.shadowColor = 'rgba(255,185,104,.7)'; ctx.shadowBlur = 15;
@@ -67,7 +77,7 @@ export function createDissertation(ctx: Context, fonts: Fonts): ScreenFace {
       font(ctx, fonts.mono, 15, 400, .02);
       const count = `QUESTION ${String(n).padStart(2,'0')} OF 20`;
       text(ctx, count, 738 - ctx.measureText(count).width, 24, 15, '#acb6ac');
-      lights.forEach((alpha, i) => { if (alpha) { ctx.globalAlpha = alpha; node(ctx, i, true); } });
+      lights.forEach((alpha, i) => node(ctx, i, alpha));
       ctx.globalAlpha = 1;
       bars.forEach((scale, i) => {
         if (!scale) return;
@@ -92,7 +102,8 @@ export function createDissertation(ctx: Context, fonts: Fonts): ScreenFace {
         x += w + 8;
       });
       x = 30;
-      marks.forEach((alpha,i) => { if (alpha) {ctx.globalAlpha = alpha; score(ctx,i,x,true);} x += scoreWidths[i]+10; });
+      ctx.globalAlpha = 1;
+      marks.forEach((alpha,i) => { score(ctx,i,x,alpha); x += scoreWidths[i]+10; });
       ctx.globalAlpha = 1; dot(a,204); dot(b,281);
     });
   } };

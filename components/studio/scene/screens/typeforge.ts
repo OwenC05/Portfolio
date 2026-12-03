@@ -1,4 +1,4 @@
-import { box, clamp, cssEase, face, font, text, type Context, type Fonts, type ScreenFace } from './paint';
+import { box, clamp, cssEase, face, font, mixColor, text, type Context, type Fonts, type Rect, type ScreenFace } from './paint';
 
 export const typingTiming = { period: 9.5, reset: 9.1, still: 99 } as const;
 export const practice = ['a small practice.', 'a steady rhythm.', 'a space to focus.'] as const;
@@ -23,15 +23,16 @@ function keystrokes() {
 const keys = keystrokes();
 
 export function createTypeforge(ctx: Context, fonts: Fonts): ScreenFace {
+  const caretRegion: Rect = [28, 247, 305, 164];
+  const regions: Rect[] = [[28,247,344,285], caretRegion,
+    ...keys.map(({line,col}): Rect => [Math.floor(28 + col*15.6), 244 + line*65, 21, 41])];
   const paint = face(ctx, fonts, { label: 'SELECTED WORK', heading: ['TypeForge'], sub: 'LOCAL-FIRST / TYPING', subY: 134, footer: '03 / TYPEFORGE' }, base => {
-    font(base, fonts.mono, 26);
-    practice.forEach((line, i) => text(base,line,30,232+i*65,65,'#6f8279'));
     box(base,30,529,340,1,'#56706b');
     font(base, fonts.mono, 12, 400, .05);
     box(base,30,544,9,12,'#5f7d78',2); text(base,'INTERVAL',46,544,12,'#93a59c');
     const x = 46 + base.measureText('INTERVAL').width + 18;
     box(base,x,549,16,2,'#e0b982'); text(base,'PREDICTED',x+23,544,12,'#93a59c');
-  });
+  }, regions);
   const last = keys[keys.length - 1];
   return { still: typingTiming.still, draw(time, still) {
     const {period, reset} = typingTiming, t = time % period;
@@ -41,20 +42,20 @@ export function createTypeforge(ctx: Context, fonts: Fonts): ScreenFace {
     const blinkStart = t >= last.time ? last.time : time >= period ? last.time - period : 0;
     const caret = !idle || still || (t - blinkStart) % 1 < .5;
     const fade = !still && t > reset ? 1 - cssEase((t-reset)/.12) : 0;
-    const colors = keys.map((key,i) => i < count ? still ? 1 : cssEase((t-key.time)/.12) : fade);
+    const colors = keys.map((key,i) => key.char === ' ' ? Number(i < count) : i < count ? still ? 1 : cssEase((t-key.time)/.12) : fade);
     return paint([count, Number(caret), ...colors], () => {
       font(ctx, fonts.mono, 26);
-      // Draw each settled prefix as a run. Only the last few letters are in transition.
+      // Paint each glyph once; settled neighbours share a single Canvas text run.
       let offset = 0;
-      practice.forEach((line, i) => {
-        let end = 0;
-        while (end < line.length && colors[offset+end] === 1) end++;
-        if (end) text(ctx,line.slice(0,end),30,232+i*65,65,'#e0b982');
-        for (let k = end; k < line.length && colors[offset+k] > 0; k++) {
-          ctx.globalAlpha = colors[offset+k];
-          text(ctx,line[k],30+k*15.6,232+i*65,65,'#e0b982');
+      practice.forEach((line, row) => {
+        for (let start = 0; start < line.length;) {
+          const alpha = colors[offset+start];
+          let end = start+1;
+          while (end < line.length && colors[offset+end] === alpha) end++;
+          text(ctx, line.slice(start,end), 30+start*15.6, 232+row*65, 65, mixColor(0x6f8279,0xe0b982,alpha));
+          start = end;
         }
-        ctx.globalAlpha = 1; offset += line.length;
+        offset += line.length;
       });
       const typed = keys[count-1];
       if (caret) box(ctx,30+(typed ? typed.col+1 : 0)*15.6,249+(typed?.line ?? 0)*65,3,30,'#e0b982');

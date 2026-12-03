@@ -1,4 +1,4 @@
-import { box, ease, face, font, highlight, outline, progress, text, type Context, type Fonts, type ScreenFace } from './paint';
+import { box, ease, face, font, highlight, outline, progress, text, type Context, type Fonts, type Rect, type ScreenFace } from './paint';
 
 export const copilotTiming = { period: 10, still: 8.6, clear: 9.6 } as const;
 const rows = ['01  EVIDENCE', '02  DRAFT', '03  HUMAN REVIEW'];
@@ -11,11 +11,18 @@ export function createCopilot(ctx: Context, fonts: Fonts): ScreenFace {
     if (lit) box(c, 30, y, 3, 78, '#e0b982');
     font(c, fonts.mono, 17); text(c, rows[i], 49, y + 12, 17, '#d9c3a0');
   }
+  const pillRegion: Rect = [240, 12, 139, 34], reviewRegion: Rect = [46, 483, 265, 29];
+  const regions: Rect[] = [pillRegion, pillRegion, reviewRegion, reviewRegion,
+    ...rows.map((_,i): Rect => [29,234+105*i,342,80]),
+    ...rows.map((_,i): Rect => [47+i*103,273,112,30]),
+    ...rows.map((_,i): Rect => [47,378+i*11,312,9]),
+    [359,374,22,21], [313,386,22,21],
+  ];
   const paint = face(ctx, fonts, { label: 'SELECTED WORK', heading: ['Application', 'Copilot'], footer: '02 / IN DEVELOPMENT' }, base => {
     rows.forEach((_, i) => row(base, i, false));
     font(base, fonts.mono, 13, 400, .05);
     text(base, 'DURABLE JOBS / EXPLICIT STATE', 30, 540, 13, '#93a59c');
-  });
+  }, regions);
   return { still: copilotTiming.still, draw(time, still) {
     const {period, clear} = copilotTiming, t = time % period;
     const lit = (a: number, b: number, duration = .3) => highlight(t, a, b, duration, period, still);

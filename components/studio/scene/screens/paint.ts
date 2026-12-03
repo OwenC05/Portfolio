@@ -25,7 +25,15 @@ export function text(ctx: Context, value: string, x: number, top: number, height
   const metrics = ctx.measureText(value);
   const offset = (height + metrics.fontBoundingBoxAscent - metrics.fontBoundingBoxDescent) / 2;
   ctx.fillStyle = color;
-  ctx.fillText(value, x, top + Math.round(offset));
+  ctx.fillText(value, x, top + Math.floor(offset));
+}
+
+export function mixColor(from: number, to: number, amount: number) {
+  const mix = (shift: number) => {
+    const a = (from >> shift) & 255, b = (to >> shift) & 255;
+    return Math.round(a + (b-a)*amount);
+  };
+  return `rgb(${mix(16)},${mix(8)},${mix(0)})`;
 }
 
 export function box(ctx: Context, x: number, y: number, w: number, h: number, color: string, radius = 0) {
@@ -67,11 +75,13 @@ export function highlight(time: number, start: number, end: number, duration: nu
   return age < span ? cssEase(age / duration) : 1 - cssEase((age - span) / duration);
 }
 
+export type Rect = readonly [x: number, y: number, width: number, height: number];
+
 export interface FaceOptions {
   label: string; footer: string; heading?: string[]; sub?: string; subY?: number;
 }
 
-export function face(ctx: Context, fonts: Fonts, options: FaceOptions, fixed?: (base: Context) => void) {
+export function face(ctx: Context, fonts: Fonts, options: FaceOptions, fixed?: (base: Context) => void, regions?: readonly Rect[]) {
   const { width, height, ownerDocument } = ctx.canvas;
   const base = layer(ownerDocument, width, height, true);
   const bg = base.createLinearGradient(0, 0, 0, height);
@@ -97,10 +107,19 @@ export function face(ctx: Context, fonts: Fonts, options: FaceOptions, fixed?: (
   let previous: readonly number[] = [];
   return function paint(state: readonly number[], draw: () => void) {
     if (previous.length === state.length && state.every((value, i) => value === previous[i])) return false;
+    ctx.save();
+    // Repaint the old and new footprint of each changing element. The immutable
+    // backing and the final sheen use the same clip, so their pixels still match.
+    if (previous.length && regions) {
+      ctx.beginPath();
+      state.forEach((value, i) => { if (value !== previous[i]) ctx.rect(...regions[i]); });
+      ctx.clip();
+    }
     previous = state;
     ctx.drawImage(base.canvas, 0, 0);
     draw();
     ctx.fillStyle = sheen; ctx.fillRect(0, 0, width, height);
+    ctx.restore();
     return true;
   };
 }

@@ -1,0 +1,79 @@
+# Studio direction, round 3
+
+On 3 December 2026 the owner asked for "an artifact preview for 1, 2 and 3. regarding the screens, i think the 4th screen should show up to date information about my dissertation and research." The coordinator built that preview over the room as `feature/studio-round2` draws it at 6bcfb64. It is a private artifact, and its source is `preview/` here. Open `preview/index.html` in Chrome to see it; the fonts come from Google Fonts.
+
+The three directions previewed:
+
+1. **Inspect mode.** One switch turns the room into a warm line drawing of how it is built. Notes are pinned to the robot, the screens and the room, and every answer can show how it was made.
+2. **Screens that run.** Each screen plays a short loop of its project. The raised fourth screen shows the dissertation and research, and stays current.
+3. **The ten-second read.** Three short lines under the role say where the owner works and studies.
+
+## What the owner decided, 3 December 2026
+
+His answer, in his words:
+
+> "10 second read is good, inspect mode also looks great, there should be instructions to lead interested users to go to inspect mode to see what is on the screen. it shouldnt name the model. 5 yes. it should go to some sort of blog page perhaps. monitor bezels need to be thinner. cv button can be added later. screens that run is amazing i like the designs"
+
+What that settles:
+
+- **The ten-second read** is built as previewed, without the CV button. The button comes later.
+- **Screens that run** is built as previewed: the four loops, their timing and their words.
+- **The raised screen opens a page.** He answered yes to question 5, "whether the top screen opens a research page when clicked". The page is the writing page, `/writing`, the site's blog. Its new design waits for him.
+- **Inspect mode** is built. Visitors are told how to reach it, to see what is on the screens. It never names the model or its maker.
+- **The monitor bezels are thinner.** The coordinator rendered the change on 6bcfb64. `bezel-compare.jpg` (desktop) and `bezel-compare-phone.jpg` (phone) show before above or left, after below or right. The figures are under "Thinner bezels" below.
+
+## Still open
+
+- **The current role's title.** The preview's line, "AI engineer at LexisNexis Risk Solutions", follows his CV, and he approved the preview. The site's sources say "AI engineering contractor". The line stands unless he says otherwise.
+- **The research log's first lines.** These must be his own words. Until he sends them, the log is empty and the raised screen shows only the published account.
+- **Three designs the coordinator will show him before they are built:**
+  - the invitation to inspect mode;
+  - where the answer trace sits in the Studio's answer view;
+  - the writing page as a research log.
+
+## Thinner bezels
+
+These are the figures the coordinator rendered, in `monitor()` in `components/studio/scene/build-studio.ts`:
+
+- **Housing:** `[width + 0.06, height + 0.06, 0.1]`, down from `+ 0.13`. That leaves 0.03 of black on every side.
+- **Metal strip** under each screen: removed.
+- **Selection border plane:** `[width + 0.024, height + 0.024]`, down from `+ 0.055`. That leaves 0.012 of bronze on every side.
+- **Hinge block:** at `y = -height / 2 - 0.095`, up from `- 0.13`.
+- **Cable:** starts at `-height / 2 - 0.03`, up from `- 0.05`.
+- **Unchanged:** the screens themselves, their place and their textures. The screen corners on the page are identical to the pixel.
+
+## Lanes
+
+Each lane is one Codex worker in its own worktree and branch, cut from `feature/studio-round3`. A lane edits only what it owns.
+
+| Lane | Builds | Owns |
+| --- | --- | --- |
+| `r3-read` | The ten-second read | `RoomHeader` in `app/studio/StudioShell.tsx`; the hero rules in `app/studio/studio-room.module.css`; the hero fields of `studioProfile` in `lib/studio-content.ts`; the hero assertions in `tests/assistant/studio-panel.test.cjs`; a new `tests/assistant/studio-read.test.cjs`; a new `scripts/verify-studio-read.mjs` |
+| `r3-screens` | The loops, the raised screen's link, thin bezels and the research log's data | `components/studio/scene/textures.ts`; `monitor()` in `scene/build-studio.ts`; new files under `scene/screens/`; the parts of `scene/controller.ts` that draw, refresh and pick screens; `scene/verify-controller.mjs`; the scene part of `lib/studio-contract.ts`; the selection handling in `components/studio/StudioExperience.tsx` and `StudioScene.tsx`; a new `lib/knowledge/research-log.ts`; tests and verifiers for these |
+| `r3-inspect` (later) | Inspect mode | Starts after `r3-screens` is merged and the owner has seen the invitation |
+| `r3-trace` (later) | "How this answer was made" | Starts after the owner has seen where it sits |
+| `r3-blog` (later) | The writing page as a research log | Starts after the owner has seen its design |
+
+`r3-read` and `r3-screens` both touch files that sit beside each other: `StudioShell.tsx` and `StudioExperience.tsx`. Neither edits the other's part. If you need a change in a file you do not own, ask the coordinator.
+
+## Rules for every lane
+
+These are round 2's "Rules for every lane", in `../direction-round2/README.md`, with these changes:
+
+- **Branches.** Your base branch is `feature/studio-round3`. Leave it, `feature/studio-round2`, `main` and every other branch alone.
+- **The design is in the preview.** The screens' words, colours, sizes and timings are in `preview/index.html`:
+  - the CSS rules under `/* Top screen */`, `/* Centre screen */`, `/* Left screen */` and `/* Right screen */`;
+  - the `BUILD` object in the script, which holds each loop's timeline in seconds.
+
+  Match them. Where the canvas cannot match the HTML exactly, ask the coordinator before you choose.
+- **Facts about the owner** come only from `lib/knowledge/catalog.ts`, or from this README where it quotes him.
+- **Do not name the model.** Never name the model or its maker anywhere a visitor can see it.
+- **No CV.** Add no CV button or link.
+- **No live model.** You call no model and need no key. The stub serves any answers your checks need.
+
+## What every lane reports
+
+The same as round 2, in `r3-<lane>-report.md` beside this README. Also report:
+
+- the frame cost you measured before and after;
+- screenshots of what changed, at each size your task names.

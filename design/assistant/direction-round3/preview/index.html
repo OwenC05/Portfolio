@@ -1,0 +1,1051 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- The round 3 preview as published, 3 December 2026. The artifact host wraps the page in this skeleton. -->
+<style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
+</head>
+<body>
+<title>Studio direction, round 3</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Besley:wght@400;500;600&family=Hanken+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+:root {
+  --night: #0d0e12; --wall: #17181e; --panel: #121318; --rule: #2b2c34;
+  --cream: #f3e9d6; --dim: #aaa191; --faint: #7f786b;
+  --lamp: #ffb968; --lamp-line: rgba(255, 185, 104, .62); --lamp-wash: rgba(255, 185, 104, .1); --lamp-ink: #2a1a08;
+  --site-text: #f6ecd9; --site-dim: rgba(246, 236, 217, .76);
+  --display: 'Besley', Georgia, 'Times New Roman', serif;
+  --ui: 'Hanken Grotesk', system-ui, 'Segoe UI', Arial, sans-serif;
+  --mono: 'IBM Plex Mono', ui-monospace, Consolas, monospace;
+  color-scheme: dark;
+  background: var(--night);
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--night); color: var(--cream);
+  font: 400 16.5px/1.6 var(--ui);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 0;
+  -webkit-font-smoothing: antialiased;
+}
+.page { max-width: 1240px; margin: 0 auto; padding-block: 48px 72px; }
+h1, h2, h3, h4 { font-family: var(--display); font-weight: 500; text-wrap: balance; margin: 0; }
+p { margin: 0; }
+a { color: var(--lamp); }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--lamp); outline-offset: 3px; border-radius: 6px; }
+
+/* Masthead */
+.masthead { display: grid; gap: 14px; max-width: 760px; margin-bottom: 28px; }
+.masthead h1 { font-size: clamp(34px, 5vw, 52px); line-height: 1.04; letter-spacing: -0.012em; }
+.dek { font-size: 18px; line-height: 1.55; color: var(--cream); max-width: 64ch; }
+.meta { font-size: 14px; color: var(--dim); }
+
+/* Controls */
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 14px; }
+.toggle, .hold, .device button {
+  display: inline-flex; align-items: center; gap: 10px; min-height: 42px; padding: 0 16px 0 8px;
+  border-radius: 999px; border: 1px solid var(--rule); background: var(--wall); color: var(--dim);
+  font-weight: 600; font-size: 15px; cursor: pointer; transition: background .2s, color .2s, border-color .2s;
+}
+.toggle .num {
+  display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%;
+  font: 600 15px/1 var(--display); background: #23242c; color: var(--dim); transition: inherit;
+}
+.toggle[aria-pressed="true"] { background: #21170d; border-color: var(--lamp-line); color: #ffe7c4; box-shadow: 0 0 18px rgba(255, 160, 70, .16); }
+.toggle[aria-pressed="true"] .num { background: var(--lamp); color: var(--lamp-ink); }
+.hold { padding: 0 16px; user-select: none; -webkit-user-select: none; touch-action: none; }
+.hold[data-active="1"] { background: var(--cream); color: var(--night); border-color: var(--cream); }
+.spacer { flex: 1 1 0; }
+.device { display: inline-flex; border: 1px solid var(--rule); border-radius: 999px; padding: 3px; background: var(--wall); }
+.device button { min-height: 34px; border: 0; padding: 0 14px; background: transparent; }
+.device button[aria-pressed="true"] { background: #2a2b33; color: var(--cream); }
+
+/* Stage */
+.stage { position: relative; width: 100%; background: #08090c; border: 1px solid var(--rule); border-radius: 12px; overflow: hidden; }
+.stage-note { margin-top: 10px; font-size: 14.5px; color: var(--dim); min-height: 1.6em; }
+.room { position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: hidden; background: #08090c; }
+.room[hidden] { display: none !important; }
+.room.phone { border-radius: 34px; box-shadow: 0 0 0 10px #1b1c22, 0 0 0 11px #34353e, 0 30px 60px rgba(0, 0, 0, .5); }
+.room > * { position: absolute; }
+.room .plate, .room .bp, .room .screens, .room .inspect { left: 0; top: 0; width: 100%; height: 100%; }
+.room img { display: block; }
+.room .plate { object-fit: fill; }
+.room .bp { opacity: 0; transition: opacity .45s ease; isolation: isolate; }
+.room .bp img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.room .bp-photo { filter: grayscale(1) sepia(.5) brightness(.34) contrast(1.08); }
+.room .bp-lines { mix-blend-mode: screen; opacity: .95; }
+.room .bp-grid { position: absolute; inset: 0; background-image: linear-gradient(rgba(255, 185, 104, .055) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 185, 104, .055) 1px, transparent 1px); background-size: 24px 24px; }
+.room .bp-robot { -webkit-mask-image: radial-gradient(ellipse 104px 138px at 1130px 318px, #000 55%, transparent 100%); mask-image: radial-gradient(ellipse 104px 138px at 1130px 318px, #000 55%, transparent 100%); }
+.room .ui-top, .room .ui-rest, .room .hero3, .room .inspect { transition: opacity .35s ease; }
+.room .hero3, .room .inspect { opacity: 0; pointer-events: none; }
+.room[data-d1="1"] .bp { opacity: 1; }
+.room[data-d3="1"] .ui-top, .room[data-d1="1"] .ui-top, .room[data-d1="1"] .ui-rest { opacity: 0; }
+.room[data-d3="1"]:not([data-d1="1"]) .hero3 { opacity: 1; pointer-events: auto; }
+.room[data-d1="1"] .inspect { opacity: 1; pointer-events: auto; }
+
+/* Screens, in texture pixels */
+.scr { position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: hidden; background: linear-gradient(#223142, #18222e); color: #ede1cb; font-family: var(--ui); box-shadow: 0 0 0 2px #1f2c3b; }
+.screens .scr { opacity: 0; transition: opacity .35s ease; }
+.room[data-d2="1"] .screens .scr, .room[data-d1="1"] .screens .scr { opacity: 1; }
+.scr::after { content: ''; position: absolute; inset: 0; background: linear-gradient(135deg, #6f93b826, #10283818); pointer-events: none; }
+.face { position: absolute; inset: 0; transition: opacity .4s ease; }
+.face.spec { opacity: 0; background-color: #15110d; background-image: linear-gradient(rgba(255, 185, 104, .07) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 185, 104, .07) 1px, transparent 1px); background-size: 24px 24px; }
+.room[data-d1="1"] .face.spec { opacity: 1; }
+.room[data-d1="1"] .face.loop { opacity: 0; }
+.face.spec svg { display: block; width: 100%; height: 100%; }
+.scr .lab { position: absolute; left: 30px; top: 22px; font: 500 18px/1 var(--mono); color: #e0b982; letter-spacing: .02em; white-space: nowrap; }
+.scr .rule { position: absolute; left: 30px; right: 30px; top: 58px; height: 1px; background: #9caa9e3a; }
+.scr .h { position: absolute; left: 30px; top: 82px; font: 500 32px/43px var(--ui); color: #ede1cb; }
+.scr .sub { position: absolute; left: 32px; font: 400 15px/1 var(--mono); color: #acb6ac; letter-spacing: .02em; }
+.scr .foot { position: absolute; left: 30px; bottom: 22px; font: 400 15px/1 var(--mono); color: #b7b8a6; letter-spacing: .02em; white-space: pre; }
+.scr .mono { font-family: var(--mono); }
+
+/* Top screen: dissertation and research */
+.scr-studio .upd { position: absolute; right: 30px; top: 24px; font: 400 15px/1 var(--mono); color: #acb6ac; letter-spacing: .02em; }
+.scr-studio .card { position: absolute; left: 30px; right: 30px; top: 80px; bottom: 62px; opacity: 0; transition: opacity .6s ease; }
+.scr-studio .card.on { opacity: 1; }
+.scr-studio .card h3 { font: 500 36px/1.1 var(--ui); color: #ede1cb; margin: 0 0 14px; }
+.scr-studio .card p { font: 400 21px/1.38 var(--ui); color: #cdd1c4; max-width: 680px; margin: 0 0 10px; }
+.scr-studio .card p.key { color: #e0b982; font-weight: 500; }
+.scr-studio .card ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 9px; }
+.scr-studio .card li { font: 400 20px/1.32 var(--ui); color: #cdd1c4; padding-left: 22px; position: relative; }
+.scr-studio .card ul li::before { content: ''; position: absolute; left: 2px; top: 11px; width: 8px; height: 2px; background: #e0b982; }
+.scr-studio .stats { position: absolute; left: 0; bottom: 0; display: flex; gap: 46px; }
+.scr-studio .stats div { display: grid; gap: 6px; }
+.scr-studio .stats b { font: 500 34px/1 var(--mono); color: #e0b982; }
+.scr-studio .stats span { font: 400 13px/1 var(--mono); color: #acb6ac; letter-spacing: .04em; }
+.scr-studio .latest ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.scr-studio .latest li { display: grid; grid-template-columns: 92px 1fr; gap: 14px; align-items: baseline; }
+.scr-studio .latest .d { font: 500 15px/1 var(--mono); color: #e0b982; letter-spacing: .03em; }
+.scr-studio .latest .x { font: 400 21px/1.32 var(--ui); color: #ede1cb; overflow-wrap: anywhere; }
+.scr-studio .dots { position: absolute; right: 30px; bottom: 24px; display: flex; gap: 8px; }
+.scr-studio .dots i { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid #8e9a90; }
+.scr-studio .dots i.on { background: #e0b982; border-color: #e0b982; }
+
+/* Centre screen: retrieval and inference */
+.scr-dissertation .count { position: absolute; right: 30px; top: 24px; font: 400 15px/1 var(--mono); color: #acb6ac; letter-spacing: .02em; }
+.scr-dissertation .box { position: absolute; border: 1.5px solid #6e8e89; display: grid; place-items: center; font: 500 14px/1.15 var(--mono); color: #ede1cb; text-align: center; letter-spacing: .03em; transition: border-color .3s, box-shadow .3s, background .3s; }
+.scr-dissertation .box.r { border-color: #cda970; }
+.scr-dissertation .box.on { border-color: #ffc88a; background: rgba(255, 185, 104, .12); box-shadow: 0 0 18px rgba(255, 185, 104, .35); }
+.scr-dissertation .wire { position: absolute; height: 1.5px; background: #6e8e89; }
+.scr-dissertation .lane { position: absolute; font: 400 12px/1 var(--mono); color: #93a59c; letter-spacing: .05em; }
+.scr-dissertation .ans { position: absolute; border: 1.5px dashed #56706b; padding: 9px 10px; display: grid; gap: 6px; align-content: start; }
+.scr-dissertation .ans i { display: block; height: 5px; border-radius: 3px; background: #b9c2b4; transform-origin: left center; transform: scaleX(0); }
+.scr-dissertation .ans i:nth-child(2) { width: 86%; } .scr-dissertation .ans i:nth-child(3) { width: 58%; }
+.scr-dissertation .ans em { position: absolute; right: 6px; bottom: 5px; font: normal 500 12px/1 var(--mono); color: #2a1a08; background: #e0b982; padding: 3px 5px; border-radius: 3px; opacity: 0; transition: opacity .3s; }
+.scr-dissertation .ans em.on { opacity: 1; }
+.scr-dissertation .paras { position: absolute; display: flex; gap: 8px; }
+.scr-dissertation .paras span { font: 500 13px/1 var(--mono); color: #e0b982; border: 1px solid #cda970; padding: 5px 7px; border-radius: 3px; opacity: 0; transform: translateY(4px); transition: opacity .3s, transform .3s; }
+.scr-dissertation .paras span.on { opacity: 1; transform: none; }
+.scr-dissertation .dot { position: absolute; left: -7px; top: -7px; width: 14px; height: 14px; border-radius: 50%; background: #ffd9a8; box-shadow: 0 0 12px 3px rgba(255, 185, 104, .7); opacity: 0; }
+.scr-dissertation .scores { position: absolute; display: flex; gap: 10px; }
+.scr-dissertation .scores span { font: 500 12.5px/1 var(--mono); letter-spacing: .04em; color: #8c9a92; border: 1.5px solid #4c6360; padding: 7px 10px; border-radius: 3px; transition: color .35s, border-color .35s, background .35s; }
+.scr-dissertation .scores span.on { color: #ffe0b4; border-color: #e0b982; background: rgba(255, 185, 104, .1); }
+
+/* Left screen: Application Copilot */
+.scr-copilot .pill { position: absolute; right: 24px; top: 15px; font: 500 13px/1 var(--mono); letter-spacing: .05em; color: #ffd9a8; border: 1.5px solid #cda970; padding: 6px 9px; border-radius: 999px; background: rgba(255, 185, 104, .08); transition: opacity .3s; }
+.scr-copilot .row { position: absolute; left: 30px; width: 340px; height: 78px; background: #2b3a49; border-left: 3px solid transparent; transition: border-color .3s, background .3s; }
+.scr-copilot .row.on { border-left-color: #e0b982; background: #33465a; }
+.scr-copilot .rl { position: absolute; left: 16px; top: 12px; font: 400 17px/1 var(--mono); color: #d9c3a0; white-space: pre; }
+.scr-copilot .chips { position: absolute; left: 16px; top: 40px; display: flex; gap: 9px; }
+.scr-copilot .chips i { width: 94px; height: 26px; border: 1px solid #8fa59d; border-radius: 3px; background: linear-gradient(#c3cabd, #c3cabd) 8px 7px / 60px 3px no-repeat, linear-gradient(#93a097, #93a097) 8px 15px / 42px 3px no-repeat; opacity: 0; transform: translateX(14px); transition: opacity .35s, transform .35s; }
+.scr-copilot .chips i.on { opacity: 1; transform: none; }
+.scr-copilot .lines { position: absolute; left: 16px; top: 40px; width: 306px; display: grid; gap: 6px; }
+.scr-copilot .lines i { display: block; height: 5px; border-radius: 3px; background: #c3cabd; transform-origin: left center; transform: scaleX(0); }
+.scr-copilot .lines i:nth-child(2) { width: 84%; } .scr-copilot .lines i:nth-child(3) { width: 52%; }
+.scr-copilot .lines b { position: absolute; font: 500 11px/1 var(--mono); color: #2a1a08; background: #e0b982; padding: 2px 4px; border-radius: 2px; opacity: 0; transition: opacity .3s; }
+.scr-copilot .lines b.on { opacity: 1; }
+.scr-copilot .review { position: absolute; left: 16px; top: 42px; font: 500 16px/1.2 var(--ui); }
+.scr-copilot .review span { position: absolute; white-space: nowrap; opacity: 0; transition: opacity .35s; }
+.scr-copilot .review .wait { color: #b9c2b4; } .scr-copilot .review .ok { color: #ffe0b4; }
+.scr-copilot .review span.on { opacity: 1; }
+.scr-copilot .note { position: absolute; left: 30px; top: 540px; font: 400 13px/1 var(--mono); color: #93a59c; letter-spacing: .05em; }
+
+/* Right screen: TypeForge */
+.scr-typeforge .type { position: absolute; left: 30px; top: 232px; font: 400 26px/65px var(--mono); white-space: pre; }
+.scr-typeforge .type span { color: #6f8279; transition: color .12s; }
+.scr-typeforge .type span.on { color: #e0b982; }
+.scr-typeforge .caret { position: absolute; width: 3px; height: 30px; background: #e0b982; left: 0; top: 0; }
+.scr-typeforge .caret.idle { animation: blink 1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+.scr-typeforge .strip { position: absolute; left: 30px; top: 434px; width: 340px; height: 96px; border-bottom: 1px solid #56706b; }
+.scr-typeforge .strip i { position: absolute; bottom: 0; width: 9px; background: #5f7d78; border-radius: 2px 2px 0 0; }
+.scr-typeforge .strip svg { position: absolute; inset: 0; overflow: visible; }
+.scr-typeforge .legend { position: absolute; left: 30px; top: 544px; display: flex; gap: 18px; align-items: center; font: 400 12px/1 var(--mono); color: #93a59c; letter-spacing: .05em; }
+.scr-typeforge .legend span { display: inline-flex; align-items: center; gap: 7px; }
+.scr-typeforge .legend .k1::before { content: ''; width: 9px; height: 12px; background: #5f7d78; border-radius: 2px 2px 0 0; }
+.scr-typeforge .legend .k2::before { content: ''; width: 16px; height: 2px; background: #e0b982; }
+
+/* Proposed hero, in the room's own pixels */
+.hero3 { left: 0; top: 0; }
+.hero3 .scrim { position: absolute; left: 0; top: 0; pointer-events: none; }
+.hero3 .name { position: absolute; margin: 0; font-family: var(--display); font-weight: 500; line-height: 1; color: var(--site-text); white-space: nowrap; }
+.hero3 .role { position: absolute; margin: 0; display: flex; align-items: center; gap: 10px; font-family: var(--ui); font-weight: 600; color: var(--site-dim); white-space: nowrap; }
+.hero3 .cv { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 11px 0 10px; border-radius: 999px; border: 1px solid var(--lamp-line); background: rgba(33, 23, 13, .9); color: rgb(255, 231, 196); font: 600 13.5px/1 var(--ui); text-decoration: none; box-shadow: 0 0 16px rgba(255, 160, 70, .22); }
+.hero3 .cv svg { width: 12px; height: 12px; }
+.hero3 .lead { position: absolute; margin: 0; font-family: var(--ui); font-weight: 400; color: var(--site-text); }
+.hero3 .proof { position: absolute; margin: 0; display: grid; font-family: var(--ui); }
+.hero3 .proof dt { color: rgba(246, 236, 217, .58); font-weight: 600; }
+.hero3 .proof dd { margin: 0; color: var(--site-text); white-space: nowrap; }
+.hero3 .nav { position: absolute; display: flex; }
+.hero3 .nav span { display: inline-flex; align-items: center; height: 44px; font: 600 14.72px/1 var(--ui); color: var(--site-text); }
+
+.hero3.desk .scrim { width: 640px; height: 420px; background: radial-gradient(ellipse 520px 360px at 0 0, rgba(8, 9, 12, .88) 0%, rgba(8, 9, 12, .8) 25%, rgba(8, 9, 12, .62) 50%, rgba(8, 9, 12, .32) 75%, rgba(8, 9, 12, .1) 90%, rgba(8, 9, 12, 0) 100%); }
+.hero3.desk .name { left: 28.8px; top: 52px; font-size: 44.64px; letter-spacing: -0.012em; }
+.hero3.desk .role { left: 28.8px; top: 103px; font-size: 15.68px; line-height: 26px; }
+.hero3.desk .lead { left: 28.8px; top: 138px; width: 376px; font-size: 17.12px; line-height: 25.68px; }
+.hero3.desk .proof { left: 28.8px; top: 200px; grid-template-columns: 56px auto; row-gap: 2px; font-size: 15.2px; line-height: 21px; }
+.hero3.desk .proof dt { font-size: 13.6px; }
+
+.hero3.phone .scrim { width: 390px; height: 230px; background: linear-gradient(rgba(8, 9, 12, .95) 0, rgba(8, 9, 12, .92) 134px, rgba(8, 9, 12, .34) 150px, rgba(8, 9, 12, 0) 172px); }
+.hero3.phone .name { left: 16px; top: 14.4px; font-size: 23.2px; letter-spacing: -0.012em; }
+.hero3.phone .nav { left: 0; top: 4.8px; width: 390px; height: 44px; }
+.hero3.phone .nav span { position: absolute; top: 0; justify-content: center; }
+.hero3.phone .role { left: 16px; top: 42px; font-size: 14.4px; line-height: 26px; gap: 8px; }
+.hero3.phone .cv { height: 24px; font-size: 12.5px; padding: 0 9px 0 8px; }
+.hero3.phone .proof { left: 16px; top: 76px; grid-template-columns: 54px auto; row-gap: 2px; font-size: 14px; line-height: 19px; }
+.hero3.phone .proof dt { font-size: 12.5px; }
+
+/* Inspect overlay, in the room's own pixels */
+.inspect svg.leads { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.inspect .leads path { fill: none; stroke: rgba(255, 200, 138, .78); stroke-width: 1.2; }
+.inspect .leads circle.ring { fill: none; stroke: #ffc88a; stroke-width: 1.4; }
+.inspect .leads circle.pin { fill: #ffc88a; }
+.inspect .note { position: absolute; padding: 11px 13px 12px; background: rgba(16, 12, 8, .8); border: 1px solid rgba(255, 185, 104, .3); border-radius: 5px; color: var(--site-text); }
+.inspect .note h4 { font: 500 19px/1.15 var(--display); color: #ffe7c4; margin: 0 0 5px; }
+.inspect .note p { font: 400 13.4px/1.42 var(--ui); color: rgba(246, 236, 217, .88); margin: 0; }
+.inspect .note .data { margin-top: 7px; font: 500 11.2px/1.4 var(--mono); color: #ffc88a; letter-spacing: .02em; }
+.inspect .tag { position: absolute; font: 500 11.5px/1 var(--mono); color: #ffd9ae; letter-spacing: .03em; white-space: nowrap; padding: 5px 7px; background: rgba(16, 12, 8, .72); border-radius: 3px; }
+.inspect .block { position: absolute; padding: 16px 16px 14px; background: rgba(16, 12, 8, .84); border: 1px solid rgba(255, 185, 104, .45); border-radius: 4px; color: var(--site-text); }
+.inspect .block h4 { font: 500 26px/1.1 var(--display); color: #ffe7c4; margin: 0 0 8px; }
+.inspect .block p { font: 400 13.6px/1.45 var(--ui); color: rgba(246, 236, 217, .9); margin: 0 0 12px; }
+.inspect .block dl { margin: 0; display: grid; grid-template-columns: auto 1fr; border-top: 1px solid rgba(255, 185, 104, .4); }
+.inspect .block dt, .inspect .block dd { margin: 0; padding: 6px 0; border-bottom: 1px solid rgba(255, 185, 104, .22); font: 500 11.2px/1.3 var(--mono); letter-spacing: .04em; }
+.inspect .block dt { color: #c9a36f; padding-right: 16px; }
+.inspect .block dd { color: #ffe7c4; }
+.inspect .leave { position: absolute; display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--lamp-line); background: rgba(33, 23, 13, .92); color: rgb(255, 231, 196); font: 600 14.5px/1 var(--ui); cursor: pointer; box-shadow: 0 0 22px rgba(255, 160, 70, .25); }
+
+/* Sections */
+.direction { margin-top: 88px; display: grid; gap: 28px; }
+.direction > header { display: grid; grid-template-columns: auto 1fr; gap: 6px 18px; align-items: start; max-width: 860px; }
+.badge { grid-row: span 2; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: var(--lamp); color: var(--lamp-ink); font: 600 26px/1 var(--display); }
+.direction h2 { font-size: clamp(28px, 3.4vw, 36px); line-height: 1.1; padding-top: 6px; }
+.lede { font-size: 18px; line-height: 1.55; max-width: 66ch; }
+.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 36px; align-items: start; }
+.prose { display: grid; gap: 14px; max-width: 64ch; }
+.prose h3 { font-size: 22px; line-height: 1.2; margin-top: 10px; }
+.prose ul { margin: 0; padding-left: 20px; display: grid; gap: 8px; }
+.prose li::marker { color: var(--lamp); }
+.prose .quiet { color: var(--dim); font-size: 15px; }
+.facts { display: grid; gap: 10px; margin: 0; }
+.facts div { display: grid; grid-template-columns: 92px 1fr; gap: 12px; padding-top: 10px; border-top: 1px solid var(--rule); }
+.facts dt { font-weight: 600; color: var(--dim); font-size: 15px; }
+.facts dd { margin: 0; font-size: 15.5px; }
+q { quotes: '“' '”'; color: #ffe7c4; }
+.effort { display: inline-flex; gap: 8px; align-items: baseline; padding: 8px 14px; border-radius: 8px; background: var(--wall); border: 1px solid var(--rule); font-size: 15px; width: fit-content; }
+.effort b { color: var(--lamp); font-weight: 600; }
+
+/* Answer trace */
+.trace { display: grid; gap: 14px; }
+.tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+.tabs button { min-height: 40px; padding: 8px 14px; border-radius: 10px; border: 1px solid var(--rule); background: var(--wall); color: var(--dim); font-weight: 600; font-size: 14.5px; text-align: left; cursor: pointer; line-height: 1.3; }
+.tabs button[aria-selected="true"] { color: #ffe7c4; border-color: var(--lamp-line); background: #21170d; }
+.holo { position: relative; padding: 22px 24px 20px; border-radius: 14px; color: rgb(255, 244, 226); background: radial-gradient(120% 90% at 0% 0%, rgba(126, 76, 28, .32), transparent 62%), rgba(29, 19, 12, .94); border: 1px solid rgba(240, 168, 92, .45); box-shadow: 0 0 44px rgba(255, 160, 70, .12), inset 0 0 0 1px rgba(255, 214, 150, .05); }
+.holo .q { font: 500 13px/1.3 var(--mono); letter-spacing: .04em; color: rgb(238, 214, 182); margin-bottom: 8px; }
+.holo .a { font: 400 17px/1.6 var(--ui); }
+.holo .a sup { font: 600 11px/1 var(--mono); color: var(--lamp-ink); background: #ffc88a; padding: 2px 4px; border-radius: 3px; margin-left: 3px; vertical-align: 3px; }
+.holo .by { margin-top: 10px; font-size: 13.5px; color: rgba(238, 214, 182, .8); }
+.made { margin-top: 18px; border-top: 1px solid rgba(240, 168, 92, .3); padding-top: 14px; }
+.made h3 { font: 500 19px/1.2 var(--display); color: #ffe7c4; margin-bottom: 10px; }
+.made ol { margin: 0; padding: 0; list-style: none; counter-reset: step; display: grid; gap: 12px; }
+.made li { counter-increment: step; display: grid; grid-template-columns: 28px 1fr; gap: 10px; }
+.made li::before { content: counter(step); display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; border: 1px solid rgba(255, 185, 104, .6); font: 600 12.5px/1 var(--mono); color: #ffc88a; }
+.made .t { font-weight: 600; color: #ffe7c4; }
+.made .d { font-size: 14.5px; color: rgba(255, 244, 226, .86); }
+.made .rows { margin-top: 6px; display: grid; gap: 4px; font: 400 12.5px/1.45 var(--mono); color: rgb(238, 214, 182); }
+.made .rows div { display: flex; justify-content: space-between; gap: 12px; padding: 4px 8px; background: rgba(255, 185, 104, .06); border-radius: 4px; }
+.made .rows .quote { display: block; font: 400 13.5px/1.5 var(--ui); color: rgb(255, 244, 226); }
+.made .rows .quote b { color: #b9e3a0; font-weight: 600; margin-right: 6px; }
+.caption { font-size: 14px; color: var(--dim); }
+
+/* Screens grid */
+.screens-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 22px; align-items: start; }
+.shot-card { margin: 0; display: grid; gap: 12px; }
+.shot-card.s7 { grid-column: span 7; } .shot-card.s6 { grid-column: span 6; } .shot-card.s3 { grid-column: span 3; }
+.shot { position: relative; width: 100%; border-radius: 8px; overflow: hidden; background: #0b0c10; box-shadow: 0 0 0 1px rgba(117, 101, 75, .55), 0 0 0 7px #1a1b20, 0 0 0 8px #2c2d35; margin: 8px; width: calc(100% - 16px); }
+.shot.land { aspect-ratio: 768 / 432; } .shot.tall { aspect-ratio: 400 / 640; }
+.shot .scr { box-shadow: none; }
+.shot-card figcaption { display: grid; gap: 4px; font-size: 15px; line-height: 1.5; }
+.shot-card figcaption b { font-family: var(--display); font-weight: 500; font-size: 18px; color: var(--cream); }
+.shot-card figcaption span { color: var(--dim); }
+.update { grid-column: span 5; display: grid; gap: 12px; padding: 20px; border-radius: 12px; background: var(--wall); border: 1px solid var(--rule); }
+.update h3 { font-size: 21px; }
+.update label { display: grid; gap: 6px; font-size: 14px; font-weight: 600; color: var(--dim); }
+.update input { font: inherit; font-weight: 400; font-size: 16px; color: var(--cream); background: var(--night); border: 1px solid #3a3b45; border-radius: 8px; padding: 10px 12px; min-width: 0; width: 100%; }
+.update input:focus { border-color: var(--lamp); outline: none; box-shadow: 0 0 0 3px rgba(255, 185, 104, .2); }
+.update .row { display: grid; grid-template-columns: 150px 1fr; gap: 10px; align-items: end; }
+.update .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.btn { min-height: 42px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--lamp-line); background: #21170d; color: #ffe7c4; font-weight: 600; font-size: 15px; cursor: pointer; }
+.btn.quiet { border-color: var(--rule); background: transparent; color: var(--dim); }
+.update .msg { font-size: 14px; color: var(--lamp); min-height: 1.4em; }
+.update .small { font-size: 13.5px; color: var(--dim); }
+
+/* Ten-second read comparison */
+.compare { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.wall { position: relative; padding: 22px 22px 24px; border-radius: 12px; background: radial-gradient(130% 120% at 0 0, #1a1611, #0e0f13 70%); border: 1px solid var(--rule); min-width: 0; }
+.wall .which { font-size: 13.5px; font-weight: 600; color: var(--dim); margin-bottom: 14px; }
+.wall .n { font: 500 34px/1 var(--display); letter-spacing: -0.012em; color: var(--site-text); }
+.wall .r { margin-top: 9px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-weight: 600; font-size: 15px; color: var(--site-dim); }
+.wall .l { margin-top: 12px; font-size: 16.5px; line-height: 1.5; color: var(--site-text); max-width: 34ch; }
+.wall .i { margin-top: 8px; font-size: 15px; line-height: 1.5; color: var(--site-dim); max-width: 36ch; }
+.wall .p { margin: 14px 0 0; display: grid; grid-template-columns: 62px 1fr; gap: 4px 6px; font-size: 15px; line-height: 1.45; }
+.wall .p dt { color: rgba(246, 236, 217, .58); font-weight: 600; font-size: 13.6px; padding-top: 1px; }
+.wall .p dd { margin: 0; color: var(--site-text); }
+.wall .cv { display: inline-flex; align-items: center; height: 26px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--lamp-line); background: rgba(33, 23, 13, .9); color: rgb(255, 231, 196); font: 600 13.5px/1 var(--ui); }
+.gone { text-decoration: line-through; text-decoration-color: rgba(255, 185, 104, .7); color: var(--faint) !important; }
+
+/* Decide */
+.decide { margin-top: 88px; padding: 28px; border-radius: 14px; background: var(--wall); border: 1px solid var(--rule); display: grid; gap: 14px; }
+.decide h2 { font-size: clamp(26px, 3vw, 32px); }
+.decide ol { margin: 0; padding-left: 22px; display: grid; gap: 10px; max-width: 72ch; }
+.decide li::marker { color: var(--lamp); font-weight: 600; }
+footer.end { margin-top: 32px; font-size: 13.5px; color: var(--faint); max-width: 80ch; }
+
+@media (max-width: 980px) {
+  .two, .compare { grid-template-columns: minmax(0, 1fr); }
+  .shot-card.s7, .shot-card.s6, .update { grid-column: span 12; }
+  .shot-card.s3 { grid-column: span 6; }
+}
+@media (max-width: 560px) {
+  .page { padding-block: 28px 56px; }
+  .spacer { display: none; }
+  .controls { gap: 8px; }
+  .toggle { font-size: 14px; }
+  .shot-card.s3 { grid-column: span 12; }
+  .update .row { grid-template-columns: minmax(0, 1fr); }
+  .direction { margin-top: 64px; }
+  .badge { width: 44px; height: 44px; font-size: 22px; }
+  .facts div { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0s !important; animation: none !important; }
+}
+</style>
+
+<main class="page">
+  <header class="masthead">
+    <h1>Studio direction, round 3</h1>
+    <p class="dek">The three directions you picked, laid over the room exactly as the preview draws it today. Switch each one on or off, or hold Compare to see the site as it is now. Nothing here is built yet.</p>
+    <p class="meta">3 December 2026. The room, its words and the screen corners were captured from build 6bcfb64 at 1440 by 900 and 390 by 844.</p>
+  </header>
+
+  <section aria-label="Preview of the three directions">
+    <div class="controls">
+      <button class="toggle" type="button" data-dir="1" aria-pressed="false"><span class="num">1</span>Inspect mode</button>
+      <button class="toggle" type="button" data-dir="2" aria-pressed="true"><span class="num">2</span>Screens that run</button>
+      <button class="toggle" type="button" data-dir="3" aria-pressed="true"><span class="num">3</span>The ten-second read</button>
+      <span class="spacer"></span>
+      <button class="hold" type="button" id="hold">Hold to compare</button>
+      <div class="device" role="group" aria-label="Window size">
+        <button type="button" data-device="desk" aria-pressed="true">Desktop</button>
+        <button type="button" data-device="phone" aria-pressed="false">Phone</button>
+      </div>
+    </div>
+    <div class="stage" id="stage" role="img" aria-label="The studio room with the selected directions applied"></div>
+    <p class="stage-note" id="stage-note" aria-live="polite"></p>
+  </section>
+
+  <section class="direction" id="d1" aria-labelledby="d1-title">
+    <header>
+      <span class="badge" aria-hidden="true">1</span>
+      <h2 id="d1-title">Inspect mode</h2>
+      <p class="lede">Your headline says the work is made of “workflows people can inspect”. This makes the studio prove it: one switch turns the room into a drawing of how it is built, and every answer from the robot shows its working.</p>
+    </header>
+    <div class="two">
+      <div class="prose">
+        <h3>In the room</h3>
+        <ul>
+          <li>The room turns to warm line work, with notes on the robot, the screens and the page itself. The robot stays in colour, as the one live thing.</li>
+          <li>Each screen swaps its loop for a drawing of the project’s parts, its status and what is public, all from the project’s own text.</li>
+          <li>The switch sits in the bottom bar beside the look controls. While it is on, the page’s words step aside, as they do when a project opens.</li>
+        </ul>
+        <h3>Behind every answer</h3>
+        <p>Under each answer a small link opens how it was made: the passages found, the quotes checked, and Ask’s test record. The passages, their scores, the timings and the checked quotes already reach the browser with each answer, so this shows visitors what is already there.</p>
+        <p class="effort"><b>Effort</b> Medium: one worker for the room, one for the answer panel.</p>
+        <p class="quiet">Your call: should inspect mode name the model? The site says only “an AI model” today, and that question is still open from round 2.</p>
+      </div>
+      <div class="trace">
+        <div class="tabs" role="tablist" aria-label="Example answers">
+          <button type="button" role="tab" id="tab-who" aria-selected="true" aria-controls="holo">Who is Owen?</button>
+          <button type="button" role="tab" id="tab-trap" aria-selected="false" aria-controls="holo">How much did LightGBM improve customer revenue?</button>
+        </div>
+        <div class="holo" id="holo" role="tabpanel" aria-labelledby="tab-who"></div>
+        <p class="caption">Both are real answers from the preview’s live test on 1 December, written by Claude Haiku 5.5 from the passages shown. The second question assumes a figure that was never published, and the answer says so.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="direction" id="d2" aria-labelledby="d2-title">
+    <header>
+      <span class="badge" aria-hidden="true">2</span>
+      <h2 id="d2-title">Screens that run</h2>
+      <p class="lede">Each screen plays a short loop of its project, so the room shows the work before anyone clicks. The top screen becomes your dissertation and research, and stays current.</p>
+    </header>
+    <div class="screens-grid">
+      <figure class="shot-card s7">
+        <div class="shot land" data-screen="studio"></div>
+        <figcaption><b>Top screen: dissertation and research</b><span>Cycles through where the research stands, how the comparison works and what it exposed, in the words of the site’s published account. Lines you add come first, and the date at the top follows them. The sources were last updated on 15 November.</span></figcaption>
+      </figure>
+      <form class="update" id="update" novalidate>
+        <h3>Try a line on the screen</h3>
+        <label>Your line
+          <input id="line-text" maxlength="90" autocomplete="off" placeholder="Where the research is now">
+        </label>
+        <div class="row">
+          <label>Date <input id="line-date" type="date"></label>
+          <div class="actions"><button class="btn" type="submit">Put it on the screen</button></div>
+        </div>
+        <div class="actions"><button class="btn quiet" type="button" id="line-clear">Remove my test lines</button></div>
+        <p class="msg" id="line-msg" aria-live="polite"></p>
+        <p class="small">Saved in this browser only, to see the look. Nothing reaches the site.</p>
+      </form>
+      <figure class="shot-card s6">
+        <div class="shot land" data-screen="dissertation"></div>
+        <figcaption><b>Centre screen: Retrieval &amp; inference</b><span>One question runs down the plain path and the retrieval path, then the four scoring checks light in turn. It shows the method only. No scores appear, because none are published.</span></figcaption>
+      </figure>
+      <figure class="shot-card s3">
+        <div class="shot tall" data-screen="copilot"></div>
+        <figcaption><b>Left: Application Copilot</b><span>A job moves from evidence to draft to human review, with its state at the top. It stops at a person, as the project does.</span></figcaption>
+      </figure>
+      <figure class="shot-card s3">
+        <div class="shot tall" data-screen="typeforge"></div>
+        <figcaption><b>Right: TypeForge</b><span>The practice line types itself while each keystroke’s timing builds up beside a predicted line. The timings are drawn for this preview; the real screen could run TypeForge’s own browser model.</span></figcaption>
+      </figure>
+    </div>
+    <div class="two">
+      <div class="prose">
+        <h3>How the top screen stays current</h3>
+        <p>The screen reads a short research log kept with the site’s sources, the same place Ask answers from. You send me a line, or edit one file, and after the next deploy the screen and Ask both have it.</p>
+        <p>Your dissertation repository is private, so the site reads nothing from it. If you want a sign of activity, the screen could show only the days you committed, through a read-only GitHub token you add to Vercel yourself. That needs your word.</p>
+        <p class="effort"><b>Effort</b> Medium: the loops draw into the screens’ own textures at a low frame rate, only while the room is idle and in view.</p>
+      </div>
+      <div class="prose">
+        <h3>What I need from you</h3>
+        <ul>
+          <li>A first line or two for the log: where the dissertation is now, in words you are happy to publish.</li>
+          <li>Whether the top screen opens a research page when clicked, as the project screens open theirs.</li>
+        </ul>
+        <h3>On a phone</h3>
+        <p>The top screen sits under the dark band that keeps the page’s words readable. The ten-second read shortens that band, which uncovers most of the screen. Switch to Phone above to see it. With reduced motion, every screen holds a still frame.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="direction" id="d3" aria-labelledby="d3-title">
+    <header>
+      <span class="badge" aria-hidden="true">3</span>
+      <h2 id="d3-title">The ten-second read</h2>
+      <p class="lede">The first thing a visitor reads says where you work and study: three short lines under your role, and a CV button beside it.</p>
+    </header>
+    <div class="compare">
+      <div class="wall">
+        <p class="which">Now</p>
+        <p class="n">Owen Cheung</p>
+        <p class="r">Data scientist and AI engineer</p>
+        <p class="l">I build software around AI: retrieval, evaluation and workflows people can inspect.</p>
+        <p class="i gone">This is my studio. Open a screen to read a project, or ask the robot about my work.</p>
+      </div>
+      <div class="wall">
+        <p class="which">Proposed</p>
+        <p class="n">Owen Cheung</p>
+        <p class="r">Data scientist and AI engineer <span class="cv">CV</span></p>
+        <p class="l">I build software around AI: retrieval, evaluation and workflows people can inspect.</p>
+        <dl class="p">
+          <dt>Now</dt><dd>AI engineer at LexisNexis Risk Solutions</dd>
+          <dt>Before</dt><dd>Data scientist there, 2025 to 2026, on fraud models</dd>
+          <dt>Study</dt><dd>Computer Science and AI at Bath, final year</dd>
+        </dl>
+      </div>
+    </div>
+    <div class="two">
+      <div class="prose">
+        <h3>Why one button</h3>
+        <p>An Ask button in the left column would sit on the Copilot screen, and the robot’s tag already does that job, so the preview adds one button: CV.</p>
+        <p>The invitation sentence goes. The screens, the robot’s tag and the project links already show what to do. On a phone the header keeps the name, role and three lines and drops the headline sentence, so the research screen shows.</p>
+        <p class="effort"><b>Effort</b> Small: one short worker lane, checked at 1440 by 900, 1280 by 720 and on a phone.</p>
+      </div>
+      <div class="prose">
+        <h3>Where the facts come from</h3>
+        <dl class="facts">
+          <div><dt>Now</dt><dd>Your CV calls the current role AI Engineer. The site’s sources say <q>AI engineering contractor from August 2026</q>.</dd></div>
+          <div><dt>Before</dt><dd><q>Data Scientist on industrial placement at LexisNexis Risk Solutions from July 2025 to August 2026</q>, with <q>two fraud-model optimisations</q>.</dd></div>
+          <div><dt>Study</dt><dd><q>Final-year Computer Science and Artificial Intelligence student at the University of Bath, with graduation expected in 2027</q>.</dd></div>
+        </dl>
+        <h3>What I need from you</h3>
+        <ul>
+          <li>Which title the site uses for the current role: “AI engineer”, as on your CV, or “AI engineering contractor”, as in the sources.</li>
+          <li>A CV for the button. Your CV build makes an AI-roles PDF; the site needs a copy without your phone number, and your OK to publish it.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="decide" aria-labelledby="decide-title">
+    <h2 id="decide-title">What to decide</h2>
+    <ol>
+      <li>Which of the three to build, and in what order. My suggestion: 3 first, since it is small and changes the first impression; then 2 with the research screen; then 1.</li>
+      <li>For 3: the title for the current role, and the CV file.</li>
+      <li>For 2: the first lines for the research log, and whether the top screen opens a page.</li>
+      <li>For 1: whether inspect mode names the model.</li>
+    </ol>
+    <p>Nothing goes to a worker until you say which.</p>
+  </section>
+
+  <footer class="end">A private preview for Owen. The room, its words and the screen corners come from build 6bcfb64 running on this PC. The answers in section 1 come from the preview’s live test on 1 December. The figures in inspect mode come from the checks on 6bcfb64 and the worker’s report on the same code.</footer>
+</main>
+
+<script>
+(() => {
+  'use strict';
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const NS = 'http://www.w3.org/2000/svg';
+  const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+  const prog = (t, a, b) => clamp((t - a) / (b - a));
+  const ease = (x) => (1 - Math.cos(Math.PI * clamp(x))) / 2;
+  const lerp = (a, b, x) => a + (b - a) * x;
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+  const parseDate = (iso) => { const [y, m, d] = String(iso).split('-').map(Number); return { y, m, d }; };
+  const fmtShort = (iso) => { const { m, d } = parseDate(iso); return `${d} ${MONTHS[m - 1] ?? ''}`; };
+  const fmtHuman = (iso) => { const { y, m, d } = parseDate(iso); return `${d} ${['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][m - 1] ?? ''} ${y}`; };
+  const fmtLong = (iso) => { const { y, m, d } = parseDate(iso); return `${d} ${MONTHS[m - 1] ?? ''} ${y}`; };
+  const todayIso = () => { const t = new Date(); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; };
+
+  /* Owner's test lines for the research screen, kept in this browser only. */
+  const STORE = 'studio-r3-research-lines';
+  const research = {
+    lines() {
+      try {
+        const raw = JSON.parse(window.localStorage.getItem(STORE) || '[]');
+        return Array.isArray(raw) ? raw.filter((l) => l && typeof l.text === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(l.date)).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.n - a.n)) : [];
+      } catch { return []; }
+    },
+    save(lines) { try { window.localStorage.setItem(STORE, JSON.stringify(lines)); return true; } catch { return false; } },
+    memory: null,
+  };
+  const memoryLines = [];
+  const allLines = () => { const stored = research.lines(); return stored.length || !memoryLines.length ? stored : [...memoryLines].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.n - a.n)); };
+
+  /* Screen corners, read from the live scene of build 6bcfb64 (texture top-left first, clockwise). */
+  const DEVICES = {
+    desk: {
+      w: 1440, h: 900, plate: 'img/desk-plate.webp', lines: 'img/desk-edges.jpg', top: 'img/desk-ui-hero.webp', topBox: [0, 0, 520, 330], rest: 'img/desk-ui-rest.webp',
+      quads: {
+        studio: [[458.27, 140.39], [722.88, 135.19], [722.82, 291.05], [463.23, 292.68]],
+        dissertation: [[370.83, 340.43], [784.1, 339.55], [782.17, 575.14], [380.97, 567.94]],
+        copilot: [[130.97, 292.25], [332.11, 295.82], [346.35, 585.04], [153.67, 596.04]],
+        typeforge: [[821.94, 292.84], [1018.2, 286.45], [1005.82, 613.8], [818.04, 594.24]],
+      },
+    },
+    phone: {
+      w: 390, h: 844, plate: 'img/phone-plate.webp', lines: 'img/phone-edges.jpg', top: 'img/phone-ui-top.webp', topBox: [0, 0, 390, 280], rest: 'img/phone-ui-rest.webp',
+      quads: {
+        studio: [[91.65, 144], [309.85, 129.98], [306.83, 264.3], [94.18, 268.65]],
+        dissertation: [[23.09, 307.78], [359.14, 305.45], [352.44, 506.33], [29.38, 487.72]],
+        copilot: [[-149.82, 271.71], [-5.63, 272.53], [3.58, 500.02], [-133.76, 502.52]],
+        typeforge: [[393.76, 264.62], [576.66, 256.29], [554.23, 548.5], [383.38, 523.8]],
+      },
+    },
+  };
+  const SIZES = { studio: [768, 432], dissertation: [768, 432], copilot: [400, 640], typeforge: [400, 640] };
+
+  /* Maps a w by h element onto a quad (Heckbert's square-to-quad), as a CSS matrix3d. */
+  function quadMatrix(w, h, q) {
+    const [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = q;
+    const sx = x0 - x1 + x2 - x3, sy = y0 - y1 + y2 - y3;
+    const dx1 = x1 - x2, dx2 = x3 - x2, dy1 = y1 - y2, dy2 = y3 - y2;
+    const den = dx1 * dy2 - dx2 * dy1;
+    const g = (sx * dy2 - dx2 * sy) / den, k = (dx1 * sy - sx * dy1) / den;
+    const a = x1 - x0 + g * x1, b = x3 - x0 + k * x3, d = y1 - y0 + g * y1, e = y3 - y0 + k * y3;
+    const m = [a / w, d / w, 0, g / w, b / h, e / h, 0, k / h, 0, 0, 1, 0, x0, y0, 0, 1];
+    return `matrix3d(${m.map((v) => +v.toFixed(9)).join(',')})`;
+  }
+
+  /* Blueprint faces for inspect mode, from each project's published text. */
+  function svg(w, h, body) { return `<svg viewBox="0 0 ${w} ${h}" xmlns="${NS}" font-family="IBM Plex Mono, ui-monospace, Consolas, monospace">${body}</svg>`; }
+  const ST = 'stroke="#ffc88a" stroke-width="1.6" fill="none"';
+  const node = (x, y, w, h, label, sub, size = 15) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="rgba(255,185,104,.07)" stroke="#ffc88a" stroke-width="1.6"/><text x="${x + w / 2}" y="${y + (sub ? h / 2 - 3 : h / 2 + 5)}" text-anchor="middle" font-size="${size}" font-weight="500" fill="#ffe7c4" letter-spacing=".6">${label}</text>${sub ? `<text x="${x + w / 2}" y="${y + h / 2 + 15}" text-anchor="middle" font-size="12" fill="#d8b98f">${sub}</text>` : ''}`;
+  const arrow = (d) => `<path d="${d}" ${ST} marker-end="url(#ah)"/>`;
+  const defs = '<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#ffc88a"/></marker></defs>';
+  const head = (w, label) => `<text x="30" y="38" font-size="17" font-weight="500" fill="#ffc88a" letter-spacing="1">${label}</text><line x1="30" y1="58" x2="${w - 30}" y2="58" stroke="#ffc88a" stroke-opacity=".5"/>`;
+  const notes = (x, y, rows, width) => rows.map(([k, v], i) => `<text x="${x}" y="${y + i * 30}" font-size="13" fill="#c9a36f" letter-spacing=".8">${k}</text><text x="${x + width}" y="${y + i * 30}" font-size="13.5" fill="#ffe7c4">${v}</text><line x1="${x}" y1="${y + i * 30 + 10}" x2="${x + width + 600}" y2="${y + i * 30 + 10}" stroke="#ffc88a" stroke-opacity=".18"/>`).join('');
+  const SPEC = {
+    studio: svg(768, 432, defs + head(768, 'DISSERTATION AND RESEARCH') +
+      node(30, 96, 206, 64, 'RESEARCH LOG', 'Owen’s lines, newest first') + arrow('M236 128 H282') +
+      node(284, 96, 206, 64, 'SITE SOURCES', 'the published account') + arrow('M490 128 H512 V100 H536') + arrow('M512 128 V170 H536') +
+      node(538, 78, 200, 44, 'THIS SCREEN') + node(538, 148, 200, 44, 'ASK') +
+      notes(30, 262, [['STATUS', 'Research in progress'], ['SOURCE', 'Owner-reported, updated 15 Nov 2026'], ['PRIVATE', 'Nothing read from the dissertation repository']], 104)),
+    dissertation: svg(768, 432, defs + head(768, 'RETRIEVAL & INFERENCE') +
+      `<path d="M86 104 V80 H534 V102" ${ST} stroke-dasharray="5 4" marker-end="url(#ah)"/><text x="300" y="73" font-size="12" fill="#d8b98f" letter-spacing=".8">PLAIN</text>` +
+      node(30, 104, 112, 44, 'QUESTION', '', 14) + arrow('M142 126 H168') + node(170, 104, 136, 44, 'TF-IDF', '', 14) + arrow('M306 126 H332') +
+      node(334, 104, 128, 44, 'PARAGRAPHS', '', 14) + arrow('M462 126 H488') + node(490, 104, 88, 44, 'QWEN', '', 14) + arrow('M578 126 H600') + node(602, 104, 136, 44, 'ANSWER', '', 14) +
+      `<text x="174" y="172" font-size="12" fill="#d8b98f" letter-spacing=".8">WITH RETRIEVAL</text>` + arrow('M670 148 V190') +
+      ['REQUIRED FACTS', 'UNSUPPORTED CLAIMS', 'CITATION SUPPORT', 'ABSTENTION'].map((s, i) => node(30 + i * 179, 194, 168, 36, s, '', 12)).join('') +
+      notes(30, 284, [['STATUS', 'Preparatory benchmark completed'], ['SCALE', '20 questions, 40 primary outputs, a university GPU'], ['EVIDENCE', 'Owner-reported; materials not published']], 104)),
+    copilot: svg(400, 640, defs + head(400, 'APPLICATION COPILOT') +
+      node(30, 92, 200, 48, 'RETRIEVAL', 'finds the evidence', 14) + arrow('M130 140 V172') + node(30, 174, 200, 48, 'DRAFTING', 'cites what it used', 14) + arrow('M130 222 V254') + node(30, 256, 200, 48, 'HUMAN REVIEW', 'a person decides', 14) +
+      `<path d="M246 92 H256 V304 H246" ${ST}/>` + ['DURABLE', 'JOBS', 'EXPLICIT', 'JOB STATE', 'IDEMPOTENCY', ''].map((s, i) => `<text x="266" y="${150 + i * 22 + (i > 1 ? 14 : 0) + (i > 3 ? 14 : 0)}" font-size="12.5" fill="#ffe7c4" letter-spacing=".6">${s}</text>`).join('') +
+      notes(30, 372, [['STATUS', 'In development'], ['EVIDENCE', 'Public repository'], ['TESTS', 'Synthetic workflow tests'], ['OPEN', 'Recovery and quality to qualify']], 86)),
+    typeforge: svg(400, 640, defs + head(400, 'TYPEFORGE') +
+      node(30, 92, 240, 52, 'PYTHON BENCHMARK', 'baseline against candidate', 14) + arrow('M150 144 V174') + node(30, 176, 240, 44, 'VERSIONED MODEL', '', 14) + arrow('M150 220 V250') +
+      node(30, 252, 240, 44, 'BROWSER INFERENCE', '', 14) + arrow('M150 296 V326') + node(30, 328, 240, 44, 'ON-DEVICE STORAGE', '', 14) +
+      notes(30, 412, [['STATUS', 'In development'], ['EVIDENCE', 'Public repo, pinned benchmark'], ['MEASURES', 'Transition-timing prediction'], ['OPEN', 'Effect on speed or learning']], 86)),
+  };
+
+  /* Screen builders: each returns update(t) for its loop and refresh() for new data. */
+  const BUILD = {
+    studio(loop) {
+      loop.innerHTML = '<div class="lab">DISSERTATION AND RESEARCH</div><div class="upd"></div><div class="rule"></div><div class="cards"></div><div class="foot">UNIVERSITY OF BATH / FINAL YEAR</div><div class="dots"></div>';
+      const cardsEl = loop.querySelector('.cards'), upd = loop.querySelector('.upd'), dots = loop.querySelector('.dots');
+      let cards = [], current = -1, origin = null;
+      function refresh() {
+        const lines = allLines();
+        const parts = [];
+        if (lines.length) parts.push(`<section class="card latest"><h3>Latest</h3><ol>${lines.slice(0, 3).map((l) => `<li><span class="d">${esc(fmtShort(l.date))}</span><span class="x">${esc(l.text)}</span></li>`).join('')}</ol></section>`);
+        parts.push('<section class="card"><h3>Research in progress</h3><p>Preparatory benchmark completed: plain Qwen against the same model given paragraph-level TF-IDF retrieval.</p><div class="stats"><div><b>20</b><span>QUESTIONS</span></div><div><b>40</b><span>PRIMARY OUTPUTS</span></div><div><b>4</b><span>SCORING CHECKS</span></div></div></section>');
+        parts.push('<section class="card"><h3>How the comparison works</h3><ul><li>Same questions and generation settings for both conditions.</li><li>Reference answers kept out of generation; warm-up calls left out of results.</li><li>Scoring separates required facts, unsupported claims, citation support and abstention.</li></ul></section>');
+        parts.push('<section class="card"><h3>What it exposed</h3><p>Answers that contradicted themselves, missed a condition or cited an unrelated paragraph.</p><p class="key">Finding evidence and supporting an answer are separate problems.</p></section>');
+        cardsEl.innerHTML = parts.join('');
+        cards = [...cardsEl.children];
+        dots.innerHTML = cards.map(() => '<i></i>').join('');
+        upd.textContent = `UPDATED ${fmtLong(lines.length ? lines[0].date : '2026-11-15')}`;
+        current = -1; origin = null;
+      }
+      function update(t) {
+        if (origin === null) origin = t;
+        const i = Math.floor((t - origin) / 7) % cards.length;
+        if (i === current) return;
+        current = i;
+        cards.forEach((c, k) => c.classList.toggle('on', k === i));
+        [...dots.children].forEach((d, k) => d.classList.toggle('on', k === i));
+      }
+      refresh();
+      return { update, refresh, still: 0 };
+    },
+
+    dissertation(loop) {
+      loop.innerHTML = `<div class="lab">SELECTED WORK</div><div class="count"></div><div class="rule"></div>
+        <div class="h">Retrieval &amp; inference</div><div class="sub" style="top:130px">PLAIN / RETRIEVAL-AUGMENTED</div>
+        <div class="box q" style="left:30px;top:168px;width:118px;height:150px">QUESTION</div>
+        <div class="wire" style="left:148px;top:204px;width:302px"></div><div class="lane" style="left:172px;top:186px">PLAIN</div>
+        <div class="wire" style="left:148px;top:281px;width:52px"></div><div class="lane" style="left:202px;top:238px">WITH RETRIEVAL</div>
+        <div class="box r" style="left:200px;top:256px;width:168px;height:50px">TF-IDF<br>RETRIEVAL</div>
+        <div class="wire" style="left:368px;top:281px;width:82px"></div>
+        <div class="box ma" style="left:450px;top:180px;width:110px;height:50px">QWEN</div>
+        <div class="box mb" style="left:450px;top:256px;width:110px;height:50px">QWEN</div>
+        <div class="wire" style="left:560px;top:204px;width:30px"></div><div class="wire" style="left:560px;top:281px;width:30px"></div>
+        <div class="ans aa" style="left:590px;top:180px;width:148px;height:50px"><i></i><i></i><i></i></div>
+        <div class="ans ab" style="left:590px;top:256px;width:148px;height:50px"><i></i><i></i><i></i><em>¶ 9</em></div>
+        <div class="paras" style="left:200px;top:316px"><span>¶ 3</span><span>¶ 9</span><span>¶ 14</span></div>
+        <div class="dot da"></div><div class="dot db"></div>
+        <div class="scores" style="left:30px;top:352px"><span>REQUIRED FACTS</span><span>UNSUPPORTED CLAIMS</span><span>CITATION SUPPORT</span><span>ABSTENTION</span></div>
+        <div class="foot">01   DISSERTATION ENGINEERING</div>`;
+      const $ = (s) => loop.querySelector(s), $$ = (s) => [...loop.querySelectorAll(s)];
+      const count = $('.count'), q = $('.q'), r = $('.r'), ma = $('.ma'), mb = $('.mb'), da = $('.da'), db = $('.db');
+      const ansA = $$('.aa i'), ansB = $$('.ab i'), cite = $('.ab em'), paras = $$('.paras span'), scores = $$('.scores span');
+      let lastN = -1;
+      const put = (el, x, y, o) => { el.style.transform = `translate(${x}px, ${y}px)`; el.style.opacity = o; };
+      const grow = (bars, p) => bars.forEach((b, i) => { b.style.transform = `scaleX(${ease(clamp(p * 3 - i))})`; });
+      function update(T) {
+        const t = T % 11, n = Math.floor(T / 11) % 20;
+        if (n !== lastN) { count.textContent = `QUESTION ${String(n + 1).padStart(2, '0')} OF 20`; lastN = n; }
+        const live = t < 9.8;
+        q.classList.toggle('on', t < 0.9);
+        const pa = prog(t, 0.4, 1.8);
+        put(da, lerp(148, 450, ease(pa)), 204, t > 0.38 && t < 1.82 ? 1 : 0);
+        ma.classList.toggle('on', t >= 1.8 && t < 2.7);
+        grow(ansA, live ? prog(t, 2.6, 3.5) : 0);
+        const pb1 = prog(t, 0.4, 0.85), pb2 = prog(t, 2.0, 2.6);
+        if (t < 0.9) put(db, lerp(148, 200, ease(pb1)), 281, t > 0.38 ? 1 : 0);
+        else if (t >= 2.0 && t < 2.62) put(db, lerp(368, 450, ease(pb2)), 281, 1);
+        else put(db, 0, 281, 0);
+        r.classList.toggle('on', t >= 0.85 && t < 2.1);
+        paras.forEach((p, i) => p.classList.toggle('on', live && t >= 1.1 + i * 0.3));
+        mb.classList.toggle('on', t >= 2.6 && t < 3.5);
+        grow(ansB, live ? prog(t, 3.4, 4.3) : 0);
+        cite.classList.toggle('on', live && t >= 4.3);
+        scores.forEach((s, i) => s.classList.toggle('on', live && t >= 4.9 + i * 0.7));
+      }
+      return { update, still: 7.6 };
+    },
+
+    copilot(loop) {
+      loop.innerHTML = `<div class="lab">SELECTED WORK</div><div class="pill">QUEUED</div><div class="rule"></div>
+        <div class="h">Application<br>Copilot</div>
+        <div class="row r1" style="top:235px"><span class="rl">01  EVIDENCE</span><div class="chips"><i></i><i></i><i></i></div></div>
+        <div class="row r2" style="top:340px"><span class="rl">02  DRAFT</span><div class="lines"><i></i><i></i><i></i><b style="left:312px;top:-3px">1</b><b style="left:266px;top:8px">2</b></div></div>
+        <div class="row r3" style="top:445px"><span class="rl">03  HUMAN REVIEW</span><div class="review"><span class="wait">Waiting for a person</span><span class="ok">Approved by a person</span></div></div>
+        <div class="note">DURABLE JOBS / EXPLICIT STATE</div>
+        <div class="foot">02 / IN DEVELOPMENT</div>`;
+      const $ = (s) => loop.querySelector(s), $$ = (s) => [...loop.querySelectorAll(s)];
+      const pill = $('.pill'), rows = $$('.row'), chips = $$('.chips i'), lines = $$('.lines i'), marks = $$('.lines b'), wait = $('.wait'), ok = $('.ok');
+      let lastState = '';
+      function update(T) {
+        const t = T % 10;
+        const state = t < 0.8 ? 'QUEUED' : t < 3.2 ? 'RETRIEVING' : t < 6 ? 'DRAFTING' : t < 8 ? 'IN REVIEW' : 'APPROVED';
+        if (state !== lastState) { pill.textContent = state; lastState = state; }
+        pill.style.opacity = t > 9.6 ? 0 : 1;
+        const live = t < 9.6;
+        rows[0].classList.toggle('on', t >= 0.8 && t < 3.2);
+        rows[1].classList.toggle('on', t >= 3.2 && t < 6);
+        rows[2].classList.toggle('on', t >= 6 && t < 9.6);
+        chips.forEach((c, i) => c.classList.toggle('on', live && t >= 1 + i * 0.6));
+        lines.forEach((l, i) => { l.style.transform = `scaleX(${live ? ease(prog(t, 3.4 + i * 0.75, 4.1 + i * 0.75)) : 0})`; });
+        marks.forEach((m, i) => m.classList.toggle('on', live && t >= 4.3 + i * 0.8));
+        wait.classList.toggle('on', t >= 6.1 && t < 8);
+        ok.classList.toggle('on', t >= 8 && t < 9.6);
+      }
+      return { update, still: 8.6 };
+    },
+
+    typeforge(loop) {
+      const TEXT = ['a small practice.', 'a steady rhythm.', 'a space to focus.'];
+      loop.innerHTML = `<div class="lab">SELECTED WORK</div><div class="rule"></div><div class="h">TypeForge</div>
+        <div class="sub" style="top:134px;color:#90aaa1;font-size:17px">LOCAL-FIRST / TYPING</div>
+        <div class="type">${TEXT.map((line) => [...line].map((c) => `<span>${c}</span>`).join('')).join('\n')}</div>
+        <div class="caret"></div>
+        <div class="strip"><svg viewBox="0 0 340 96" preserveAspectRatio="none"><polyline fill="none" stroke="#e0b982" stroke-width="2" stroke-linejoin="round" points=""/></svg></div>
+        <div class="legend"><span class="k1">INTERVAL</span><span class="k2">PREDICTED</span></div>
+        <div class="foot">03 / TYPEFORGE</div>`;
+      const spans = [...loop.querySelectorAll('.type span')], caret = loop.querySelector('.caret'), strip = loop.querySelector('.strip'), poly = loop.querySelector('polyline');
+      const chars = [], gaps = [];
+      let time = 0.5, idx = 0;
+      TEXT.forEach((line, li) => {
+        [...line].forEach((c, ci) => {
+          const prev = ci ? line[ci - 1] : '';
+          const gap = 0.1 + 0.045 * Math.sin(idx * 1.93) + 0.03 * Math.sin(idx * 0.71 + 1.2) + (c === ' ' ? 0.05 : 0) + (prev === ' ' ? 0.03 : 0);
+          time += gap;
+          chars.push({ t: time, line: li, col: ci });
+          gaps.push(gap);
+          idx++;
+        });
+        time += 0.32;
+      });
+      const CHAR_W = 15.6, LINE_H = 65, TOP = 232;
+      let shown = -1;
+      function drawStrip(n) {
+        strip.querySelectorAll('i').forEach((b) => b.remove());
+        const from = Math.max(0, n - 26), pts = [];
+        for (let i = from; i < n; i++) {
+          const k = i - from, h = clamp((gaps[i] - 0.04) / 0.16) * 84 + 6;
+          const bar = document.createElement('i');
+          bar.style.left = `${k * 13}px`; bar.style.height = `${h}px`;
+          strip.appendChild(bar);
+          const ph = clamp(h * (1 + 0.2 * Math.sin(i * 2.31 + 0.6)) , 4, 94);
+          pts.push(`${k * 13 + 4.5},${96 - ph}`);
+        }
+        poly.setAttribute('points', pts.join(' '));
+      }
+      function update(T) {
+        const t = T % 9.5;
+        let n = 0;
+        while (n < chars.length && chars[n].t <= t) n++;
+        if (t > 9.1) n = 0;
+        if (n === shown) return;
+        shown = n;
+        spans.forEach((s, i) => s.classList.toggle('on', i < n));
+        const last = n ? chars[n - 1] : null;
+        const line = last ? last.line : 0, col = last ? last.col + 1 : 0;
+        caret.style.transform = `translate(${30 + col * CHAR_W}px, ${TOP + line * LINE_H + 17}px)`;
+        caret.classList.toggle('idle', n === 0 || n === chars.length);
+        drawStrip(n);
+      }
+      return { update, still: 99 };
+    },
+  };
+
+  const instances = [];
+  function makeScreen(id, where) {
+    const [w, h] = SIZES[id];
+    const root = document.createElement('div');
+    root.className = `scr scr-${id}`;
+    root.style.width = `${w}px`; root.style.height = `${h}px`;
+    const loop = document.createElement('div'); loop.className = 'face loop';
+    const spec = document.createElement('div'); spec.className = 'face spec'; spec.innerHTML = SPEC[id];
+    root.append(loop, spec);
+    const api = BUILD[id](loop);
+    const inst = { id, root, where, update: api.update, refresh: api.refresh, still: api.still, visible: true };
+    instances.push(inst);
+    return inst;
+  }
+
+  /* Rooms */
+  const stage = document.getElementById('stage');
+  const rooms = {};
+  const OBJ = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
+  const CV_ICON = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.5v6M3.5 5.2 6 7.7l2.5-2.5M2 10.3h8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+  function heroDesk() {
+    return OBJ(`<div class="hero3 desk"><div class="scrim"></div>
+      <p class="name">Owen Cheung</p>
+      <p class="role">Data scientist and AI engineer <a class="cv" href="#d3">CV ${CV_ICON}</a></p>
+      <p class="lead">I build software around AI: retrieval, evaluation and workflows people can inspect.</p>
+      <dl class="proof"><dt>Now</dt><dd>AI engineer at LexisNexis Risk Solutions</dd><dt>Before</dt><dd>Data scientist there, 2025 to 2026, on fraud models</dd><dt>Study</dt><dd>Computer Science and AI at Bath, final year</dd></dl>
+    </div>`);
+  }
+  function heroPhone() {
+    return OBJ(`<div class="hero3 phone"><div class="scrim"></div>
+      <p class="name">Owen Cheung</p>
+      <div class="nav"><span style="left:204.1px;width:52.3px">Work</span><span style="left:258px;width:56.2px">About</span><span style="left:315.8px;width:69.4px">Contact</span></div>
+      <p class="role">Data scientist and AI engineer <a class="cv" href="#d3">CV ${CV_ICON}</a></p>
+      <dl class="proof"><dt>Now</dt><dd>AI engineer at LexisNexis Risk Solutions</dd><dt>Before</dt><dd>Data scientist there, 2025 to 2026</dd><dt>Study</dt><dd>Computer Science and AI at Bath, final year</dd></dl>
+    </div>`);
+  }
+
+  function leads(w, h, items) {
+    const s = document.createElementNS(NS, 'svg');
+    s.setAttribute('class', 'leads'); s.setAttribute('viewBox', `0 0 ${w} ${h}`);
+    s.innerHTML = items.map(([ax, ay, d]) => `<path d="${d}"/><circle class="ring" cx="${ax}" cy="${ay}" r="5"/><circle class="pin" cx="${ax}" cy="${ay}" r="1.8"/>`).join('');
+    return s;
+  }
+  function inspectDesk() {
+    const box = OBJ('<div class="inspect"></div>');
+    box.append(leads(1440, 900, [
+      [1188, 296, 'M1193 296 H1203 V196 H1214'],
+      [1176, 394, 'M1181 394 H1203 V486 H1214'],
+      [724, 212, 'M729 212 H744 V70 H762'],
+      [243, 600, 'M243 605 V766'],
+      [1186, 664, 'M1191 664 H1206 V694 H1232'],
+      [640, 704, 'M640 709 V752'],
+      [148, 688, 'M148 693 V712'],
+    ]));
+    box.insertAdjacentHTML('beforeend', `
+      <div class="block" style="left:28.8px;top:44px;width:404px">
+        <h4>How this studio is built</h4>
+        <p>The room is a three.js scene, drawn once and kept; only the robot’s layer redraws each frame. The words are plain HTML, so they read before the room loads.</p>
+        <dl><dt>BUILD</dt><dd>6bcfb64, 3 DEC 2026</dd><dt>SCRIPT</dt><dd>437 KB COMPRESSED, ALL ROUTES</dd><dt>PASSING</dt><dd>280 SCENE, 286 ASSISTANT, 17 RETRIEVAL</dd></dl>
+      </div>
+      <div class="note" style="left:1214px;top:132px;width:208px"><h4>Ask</h4><p>Finds passages in the 7 published sources, writes only from them, and checks every quote before the answer appears.</p><p class="data">LAST TEST, 1 DEC: 25 QUESTIONS, 20 ANSWERED, 5 DECLINED, 0 REFUSED</p></div>
+      <div class="note" style="left:1214px;top:448px;width:208px"><h4>One beat</h4><p>Head, body, hands and ribbon move on one 3.5-second beat, each a little after the one before.</p></div>
+      <div class="note" style="left:762px;top:26px;width:300px"><h4>Dissertation and research</h4><p>Reads the research log kept with the site’s sources, so it changes when Owen adds a line.</p></div>
+      <div class="note" style="left:28.8px;top:766px;width:430px"><h4>Projects</h4><p>Each screen opens its project beside the screen. In this mode each one shows the project’s parts, its status and what is public.</p></div>
+      <span class="tag" style="left:1232px;top:684px">SPECIALTY COFFEE</span>
+      <span class="tag" style="left:560px;top:752px">CUSTOM MECHANICAL KEYBOARDS</span>
+      <span class="tag" style="left:94px;top:712px">LISTENING TO AND MAKING MUSIC</span>
+      <button class="leave" type="button" style="left:1236px;top:838px">Leave inspect mode</button>`);
+    return box;
+  }
+  function inspectPhone() {
+    const box = OBJ('<div class="inspect"></div>');
+    box.append(leads(390, 844, [[200, 134, 'M200 129 V112'], [190, 499, 'M190 504 V530']]));
+    box.insertAdjacentHTML('beforeend', `
+      <div class="note" style="left:16px;top:16px;width:358px"><h4>Dissertation and research</h4><p>Reads the research log kept with the site’s sources, so it changes when Owen adds a line.</p></div>
+      <div class="note" style="left:16px;top:530px;width:358px"><h4>Projects</h4><p>Each screen opens its project. In this mode it shows the project’s parts, status and what is public.</p></div>
+      <div class="block" style="left:16px;top:632px;width:358px;padding:12px 14px 10px">
+        <h4 style="font-size:20px;margin-bottom:6px">How this studio is built</h4>
+        <dl><dt>BUILD</dt><dd>6bcfb64, 3 DEC 2026</dd><dt>SCRIPT</dt><dd>437 KB COMPRESSED</dd><dt>PASSING</dt><dd>280 SCENE, 286 ASSISTANT</dd></dl>
+      </div>
+      <button class="leave" type="button" style="left:96px;top:782px">Leave inspect mode</button>`);
+    return box;
+  }
+
+  function buildRoom(name) {
+    const D = DEVICES[name];
+    const room = document.createElement('div');
+    room.className = `room ${name}`;
+    room.style.width = `${D.w}px`; room.style.height = `${D.h}px`;
+    room.append(OBJ(`<img class="plate" src="${D.plate}" alt="" width="${D.w}" height="${D.h}">`));
+    const bp = OBJ(`<div class="bp" aria-hidden="true"><img class="bp-photo" src="${D.plate}" alt=""><img class="bp-lines" src="${D.lines}" alt=""><div class="bp-grid"></div>${name === 'desk' ? `<img class="bp-robot" src="${D.plate}" alt="">` : ''}</div>`);
+    room.append(bp);
+    const screens = OBJ('<div class="screens" aria-hidden="true"></div>');
+    for (const id of ['studio', 'dissertation', 'copilot', 'typeforge']) {
+      const inst = makeScreen(id, room);
+      const [w, h] = SIZES[id];
+      inst.root.style.transform = quadMatrix(w, h, D.quads[id]);
+      screens.append(inst.root);
+    }
+    room.append(screens);
+    const [tx, ty, tw, th] = D.topBox;
+    room.append(OBJ(`<img class="ui-top" src="${D.top}" alt="" style="left:${tx}px;top:${ty}px;width:${tw}px;height:${th}px">`));
+    room.append(OBJ(`<img class="ui-rest" src="${D.rest}" alt="" style="left:0;top:0;width:${D.w}px;height:${D.h}px">`));
+    room.append(name === 'desk' ? heroDesk() : heroPhone());
+    room.append(name === 'desk' ? inspectDesk() : inspectPhone());
+    room.querySelector('.leave').addEventListener('click', () => setDir('1', false));
+    stage.append(room);
+    rooms[name] = room;
+    return room;
+  }
+  buildRoom('desk');
+  buildRoom('phone');
+
+  /* State */
+  const state = { d1: false, d2: true, d3: true, compare: false, device: window.matchMedia('(max-width: 700px)').matches ? 'phone' : 'desk' };
+  const note = document.getElementById('stage-note');
+  function apply() {
+    for (const room of Object.values(rooms)) {
+      room.dataset.d1 = state.d1 && !state.compare ? '1' : '0';
+      room.dataset.d2 = state.d2 && !state.compare ? '1' : '0';
+      room.dataset.d3 = state.d3 && !state.compare ? '1' : '0';
+    }
+    document.querySelectorAll('.toggle').forEach((b) => b.setAttribute('aria-pressed', String(state['d' + b.dataset.dir])));
+    const on = [state.d1 && 'inspect mode', state.d2 && 'screens that run', state.d3 && 'the ten-second read'].filter(Boolean);
+    const where = state.device === 'desk' ? 'at 1440 by 900' : 'on a 390 by 844 phone';
+    if (state.compare || !on.length) note.textContent = `The site as it is now, ${where}.`;
+    else note.textContent = `Showing ${on.length > 1 ? on.slice(0, -1).join(', ') + ' and ' + on[on.length - 1] : on[0]}, ${where}.${state.d1 ? ' In inspect mode the page’s words step aside and the screens show how each project is built.' : ''}`;
+    schedule();
+  }
+  function setDir(n, value) { state['d' + n] = value; apply(); }
+  document.querySelectorAll('.toggle').forEach((b) => b.addEventListener('click', () => setDir(b.dataset.dir, !state['d' + b.dataset.dir])));
+  const hold = document.getElementById('hold');
+  const holdOn = () => { state.compare = true; hold.dataset.active = '1'; apply(); };
+  const holdOff = () => { if (!state.compare) return; state.compare = false; hold.dataset.active = '0'; apply(); };
+  hold.addEventListener('pointerdown', (e) => { e.preventDefault(); hold.setPointerCapture?.(e.pointerId); holdOn(); });
+  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((t) => hold.addEventListener(t, holdOff));
+  hold.addEventListener('keydown', (e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); holdOn(); } });
+  hold.addEventListener('keyup', (e) => { if (e.key === ' ' || e.key === 'Enter') holdOff(); });
+  hold.addEventListener('blur', holdOff);
+  document.querySelectorAll('.device button').forEach((b) => b.addEventListener('click', () => {
+    state.device = b.dataset.device;
+    document.querySelectorAll('.device button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    rooms.desk.hidden = state.device !== 'desk';
+    rooms.phone.hidden = state.device !== 'phone';
+    layout(); apply();
+  }));
+  document.addEventListener('keydown', (e) => {
+    if (e.target.closest('input, textarea, [contenteditable]') || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (['1', '2', '3'].includes(e.key)) setDir(e.key, !state['d' + e.key]);
+  });
+
+  /* Scale the room to the stage */
+  function layout() {
+    const W = stage.clientWidth;
+    if (state.device === 'desk') {
+      const k = W / 1440;
+      rooms.desk.style.transform = `scale(${k})`;
+      stage.style.height = `${900 * k}px`;
+    } else {
+      const maxH = Math.min(760, Math.max(480, window.innerHeight * 0.78));
+      const k = Math.min(maxH / 844, (W - 48) / 390);
+      rooms.phone.style.transform = `translate(${(W - 390 * k) / 2}px, 26px) scale(${k})`;
+      stage.style.height = `${844 * k + 52}px`;
+    }
+  }
+  new ResizeObserver(layout).observe(stage);
+  window.addEventListener('resize', layout);
+
+  /* Close-up screens */
+  document.querySelectorAll('.shot').forEach((shot) => {
+    const inst = makeScreen(shot.dataset.screen, shot);
+    shot.append(inst.root);
+    const fit = () => { inst.root.style.transform = `scale(${shot.clientWidth / SIZES[inst.id][0]})`; };
+    new ResizeObserver(fit).observe(shot);
+    fit();
+  });
+
+  /* Research lines form */
+  const form = document.getElementById('update'), textIn = document.getElementById('line-text'), dateIn = document.getElementById('line-date'), msg = document.getElementById('line-msg');
+  dateIn.value = todayIso();
+  const refreshStudio = () => { instances.filter((i) => i.id === 'studio').forEach((i) => i.refresh()); schedule(true); };
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const text = textIn.value.trim(), date = dateIn.value || todayIso();
+    if (!text) { msg.textContent = 'Write a line first.'; textIn.focus(); return; }
+    const lines = research.lines();
+    const entry = { date, text: text.slice(0, 90), n: Date.now() };
+    const saved = research.save([...lines, entry]);
+    if (!saved) memoryLines.push(entry);
+    textIn.value = '';
+    msg.textContent = `On the screen now, dated ${fmtHuman(date)}. It shows first, for seven seconds in each cycle.`;
+    refreshStudio();
+  });
+  document.getElementById('line-clear').addEventListener('click', () => {
+    research.save([]); memoryLines.length = 0;
+    msg.textContent = 'Your test lines are gone.';
+    refreshStudio();
+  });
+
+  /* Answer trace */
+  const ANSWERS = {
+    who: {
+      q: 'Who is Owen?',
+      a: 'Owen Cheung is a final-year Computer Science and Artificial Intelligence student at the University of Bath, graduating in 2027, whose work combines software engineering and applied AI.<sup>1</sup> He worked as a Data Scientist on industrial placement at LexisNexis Risk Solutions from July 2025 to August 2026, then continued as an AI engineering contractor from August 2026.<sup>2</sup>',
+      found: [['About Owen, Background', '5.31'], ['LexisNexis Risk Solutions, Placement and continuing work', '2.86'], ['About Owen, Reading and application', '1.63']],
+      ms: 1, server: '1.25',
+      quotes: [['1', 'About Owen, Background', 'Owen Cheung is a final-year Computer Science and Artificial Intelligence student at the University of Bath'], ['2', 'LexisNexis Risk Solutions, Placement and continuing work', 'Owen worked as a Data Scientist on industrial placement at LexisNexis Risk Solutions from July 2025 to August 2026']],
+    },
+    trap: {
+      q: 'How much did LightGBM improve customer revenue?',
+      a: 'The passages do not establish how much LightGBM improved customer revenue. Owen\'s work on LightGBM rule mining is described as improving speed, quality and ease of use for the team\'s data scientists, but no numerical speed-up, quality metric or customer-specific result is published.<sup>1</sup>',
+      found: [['LexisNexis Risk Solutions, Placement and continuing work', '3.58'], ['LexisNexis Risk Solutions, ML tooling for the team', '3.58'], ['LexisNexis Risk Solutions, Evidence and disclosure', '2.68'], ['LexisNexis Risk Solutions, From demonstration to internal pilot', '1.79']],
+      ms: 1, server: '1.04',
+      quotes: [['1', 'LexisNexis Risk Solutions, ML tooling for the team', 'No numerical speed-up, quality metric or customer-specific result is supplied.']],
+    },
+  };
+  const holo = document.getElementById('holo');
+  function showAnswer(key) {
+    const A = ANSWERS[key];
+    const n = A.quotes.length;
+    holo.innerHTML = `<p class="q">ASKED: ${esc(A.q.toUpperCase())}</p>
+      <p class="a">${A.a}</p>
+      <p class="by">Written by an AI model from the passages below.</p>
+      <div class="made"><h3>How this answer was made</h3><ol>
+        <li><div><p class="t">Searched the 7 published sources</p><p class="d">Found ${A.found.length} passages in ${A.ms} ms.</p><div class="rows">${A.found.map(([s, v]) => `<div><span>${esc(s)}</span><span>${v}</span></div>`).join('')}</div></div></li>
+        <li><div><p class="t">Wrote from those passages only</p><p class="d">${A.server} s on the server.</p></div></li>
+        <li><div><p class="t">Checked every quote</p><p class="d">${n} of ${n} ${n === 1 ? 'quote is' : 'quotes are'} exact text of the passage cited.</p><div class="rows">${A.quotes.map(([i, s, t]) => `<div><span class="quote"><b>${i} exact</b>“${esc(t)}”<br><span style="color:rgb(238,214,182);font-size:12.5px">${esc(s)}</span></span></div>`).join('')}</div></div></li>
+        <li><div><p class="t">Ask’s test record</p><p class="d">25 test questions on 1 December: 20 answered, 5 declined before any model call, none refused. All 36 quotes exact.</p></div></li>
+      </ol></div>`;
+  }
+  const tabs = [document.getElementById('tab-who'), document.getElementById('tab-trap')];
+  tabs.forEach((tab) => tab.addEventListener('click', () => {
+    tabs.forEach((t) => t.setAttribute('aria-selected', String(t === tab)));
+    holo.setAttribute('aria-labelledby', tab.id);
+    showAnswer(tab.id === 'tab-who' ? 'who' : 'trap');
+  }));
+  document.querySelector('[role=tablist]').addEventListener('keydown', (e) => {
+    if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+    const i = tabs.indexOf(document.activeElement); if (i < 0) return;
+    const next = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
+    next.focus(); next.click();
+  });
+  showAnswer('who');
+
+  /* Animation: one clock for every screen, paused when nothing is in view. */
+  const seen = new Map();
+  const io = new IntersectionObserver((entries) => { entries.forEach((e) => seen.set(e.target, e.isIntersecting)); schedule(); }, { rootMargin: '80px' });
+  io.observe(stage);
+  document.querySelectorAll('.shot').forEach((s) => io.observe(s));
+  const start = performance.now();
+  let raf = 0;
+  function activeFor(inst) {
+    if (inst.where instanceof HTMLElement && inst.where.classList.contains('shot')) return seen.get(inst.where) !== false;
+    const room = inst.where;
+    return !room.hidden && seen.get(stage) !== false && (room.dataset.d2 === '1');
+  }
+  function frame(now) {
+    raf = 0;
+    const t = (now - start) / 1000;
+    let any = false;
+    for (const inst of instances) if (activeFor(inst)) { inst.update(t); any = true; }
+    if (any && !document.hidden) raf = requestAnimationFrame(frame);
+  }
+  function schedule(force) {
+    if (reduce) { for (const inst of instances) inst.update(inst.still); return; }
+    if (force) for (const inst of instances) inst.update((performance.now() - start) / 1000);
+    if (!raf) raf = requestAnimationFrame(frame);
+  }
+  document.addEventListener('visibilitychange', () => schedule());
+  rooms.desk.hidden = state.device !== 'desk';
+  rooms.phone.hidden = state.device !== 'phone';
+  document.querySelectorAll('.device button').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.device === state.device)));
+  apply();
+  layout();
+})();
+</script>
+</body>
+</html>

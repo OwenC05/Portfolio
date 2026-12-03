@@ -26,7 +26,7 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 1rem;
-  padding: max(4.4rem, env(safe-area-inset-top))
+  padding: max(clamp(0.25rem, 30svh - 13.625rem, 3.25rem), env(safe-area-inset-top))
     max(var(--p-pad), env(safe-area-inset-right)) 0
     max(var(--p-pad), env(safe-area-inset-left));
   pointer-events: none;
@@ -45,15 +45,17 @@
 
 .top::before {
   left: 0;
-  width: min(45rem, 100%);
-  height: 31rem;
+  width: min(40rem, 100%);
+  height: max(26.25rem, 100%);
   background: radial-gradient(
-    ellipse 100% 100% at 0 0,
-    rgba(var(--p-night), 0.92) 0%,
-    rgba(var(--p-night), 0.7) 36%,
-    rgba(var(--p-night), 0) 70%
+    ellipse 32.5rem 22.5rem at 0 0,
+    rgba(var(--p-night), 0.88) 0%,
+    rgba(var(--p-night), 0.8) 25%,
+    rgba(var(--p-night), 0.62) 50%,
+    rgba(var(--p-night), 0.32) 75%,
+    rgba(var(--p-night), 0.1) 90%,
+    rgba(var(--p-night), 0) 100%
   );
-  transition: opacity 0.6s ease-out;
 }
 
 .top::after {
@@ -68,7 +70,12 @@
 }
 
 .title {
-  max-width: 23.5rem;
+  max-width: 100%;
+  pointer-events: none;
+}
+
+.title > * {
+  width: fit-content;
   pointer-events: auto;
 }
 
@@ -82,15 +89,16 @@
 }
 
 .role {
-  margin-top: 0.55rem;
+  margin-top: 0.4rem;
   color: var(--p-dim);
   font-size: 0.98rem;
   font-weight: 600;
-  line-height: 1.3;
+  line-height: 1.625rem;
 }
 
 .lede {
-  margin-top: 1.05rem;
+  max-width: 23.5rem;
+  margin-top: 0.5625rem;
   color: var(--p-cream);
   font-size: 1.07rem;
   line-height: 1.5;
@@ -98,33 +106,51 @@
   text-shadow: 0 1px 14px rgba(0, 0, 0, 0.6);
 }
 
-.invite {
+.facts {
+  --fact-label: 3.5rem;
   display: grid;
-  grid-template-rows: 1fr;
-  color: var(--p-dim);
+  width: max-content;
+  /* The raised screen begins about 29% of the room height left of centre. */
+  max-width: clamp(15rem, 50vw - 29.1svh - var(--p-pad) - 1.25rem, 100%);
+  margin-top: 0.6875rem;
+  row-gap: 0.125rem;
+  color: var(--p-cream);
   font-size: 0.95rem;
-  line-height: 1.5;
-  text-wrap: pretty;
-  text-shadow: 0 1px 14px rgba(0, 0, 0, 0.6);
-  transition:
-    grid-template-rows 0.5s ease,
-    opacity 0.4s ease;
+  font-weight: 400;
+  line-height: 1.3125rem;
 }
 
-.invite > span {
-  min-height: 0;
-  padding-top: 0.6rem;
-  overflow: hidden;
+.facts > div {
+  display: grid;
+  grid-template-columns: var(--fact-label) minmax(0, 1fr);
 }
 
-/* After the first move the instructions have done their job. */
-.root[data-intro='done'] .invite {
-  grid-template-rows: 0fr;
-  opacity: 0;
+.facts dt {
+  color: rgba(246, 236, 217, 0.58);
+  font-size: 0.85rem;
+  font-weight: 600;
 }
 
-.root[data-intro='done'] .top::before {
-  opacity: 0.8;
+.compactFact {
+  display: none;
+}
+
+/* On smaller desks the lede fits above the raised screen on one line.
+   The narrower facts can then wrap down its left side at their usual size. */
+@media (min-width: 48rem) and (max-width: 82rem) and (min-height: 34.01rem) {
+  .top {
+    padding-top: max(clamp(0.25rem, 5vw - 3rem, 1rem), env(safe-area-inset-top));
+  }
+
+  .role {
+    margin-top: 0.3rem;
+    line-height: 1.3;
+  }
+
+  .lede {
+    max-width: none;
+    margin-top: 0.35rem;
+  }
 }
 
 .nav {
@@ -470,17 +496,14 @@
 
   .top::before {
     width: 100%;
-    height: calc(100% + 5.5rem);
+    height: calc(100% + 2.1875rem);
     background: linear-gradient(
       to bottom,
       rgba(var(--p-night), 0.95) 0,
-      rgba(var(--p-night), 0.92) calc(100% - 5rem),
+      rgba(var(--p-night), 0.92) calc(100% - 2.375rem),
+      rgba(var(--p-night), 0.34) calc(100% - 1.375rem),
       rgba(var(--p-night), 0) 100%
     );
-  }
-
-  .root[data-intro='done'] .top::before {
-    opacity: 0.7;
   }
 
   .top::after {
@@ -497,24 +520,29 @@
   }
 
   .role {
-    margin-top: 0.4rem;
+    margin-top: 0.275rem;
     font-size: 0.9rem;
   }
 
-  .lede {
-    max-width: 21.5rem;
-    margin-top: 0.8rem;
-    font-size: 1rem;
-  }
-
-  .invite {
-    max-width: 21.5rem;
-    font-size: 0.92rem;
-  }
-
-  /* On a small screen the statement steps back with the instructions. */
-  .root[data-intro='done'] .lede {
+  .lede,
+  .fullFact {
     display: none;
+  }
+
+  .facts {
+    --fact-label: 3.375rem;
+    max-width: 100%;
+    margin-top: 0.5rem;
+    font-size: 0.875rem;
+    line-height: 1.1875rem;
+  }
+
+  .facts dt {
+    font-size: 0.78125rem;
+  }
+
+  .compactFact {
+    display: inline;
   }
 
   .nav {
@@ -621,7 +649,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .invite,
   .hint,
   .tag,
   .top,

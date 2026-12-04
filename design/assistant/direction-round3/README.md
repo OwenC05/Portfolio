@@ -22,14 +22,24 @@ What that settles:
 - **Inspect mode** is built. Visitors are told how to reach it, to see what is on the screens. It never names the model that writes Ask's answers, or its maker.
 - **The monitor bezels are thinner.** The coordinator rendered the change on 6bcfb64. `bezel-compare.jpg` (desktop) and `bezel-compare-phone.jpg` (phone) show before above or left, after below or right. The figures are under "Thinner bezels" below.
 
+## What the owner decided, 4 December 2026
+
+His answer to the board, versions 2 and 3, in his words:
+
+> "the corners of the monitors shouldnt be that curved, yes wording is right. the traces look right. regarding the research, lets do a pass exploring the dissertation directory to find out more about what we should put on there"
+
+What that settles:
+
+- **The way into inspect mode** is built as version 2 showed it, with its words: "What's on the screens?" and **Inspect the studio**. See "The way into inspect mode" below. Lane `r3-inspect` builds it with inspect mode itself.
+- **The answer trace** is built as version 3 showed it. See "The answer trace" below. Lane `r3-trace`.
+- **The monitor corners are squarer.** See "Squarer monitor corners" below. Lane `r3-corners`.
+- **What the research screen says** comes from a pass over his dissertation folder, which he asked the coordinator to make. Nothing from that folder reaches the site, these notes or the board until he picks the lines.
+
 ## Still open
 
 - **The current role's title.** The preview's line, "AI engineer at LexisNexis Risk Solutions", follows his CV, and he approved the preview. The site's sources say "AI engineering contractor". The line stands unless he says otherwise.
-- **The research log's first lines.** These must be his own words. Until he sends them, the log is empty and the raised screen shows only the published account.
-- **Three designs shown to him on the board, awaiting his answers:**
-  - the invitation to inspect mode, in version 2;
-  - the writing page as a research log, in version 2;
-  - where the answer trace sits in the Studio's answer view, in version 3. It is recorded under "The answer trace" below.
+- **The research log's first lines.** These must be his own words, or lines he picks. Until he does, the log is empty and the raised screen shows only the published account.
+- **Where the research block lives:** at the top of the writing page, or on a page of its own. It waits on the same pass. Lane `r3-blog` starts after it.
 
 ## Thinner bezels
 
@@ -44,7 +54,7 @@ These are the figures the coordinator rendered, in `monitor()` in `components/st
 
 ## The answer trace
 
-The coordinator mocked this on the live room on 3 December and showed it on the board, version 3. It waits for the owner's answer.
+The coordinator mocked this on the live room on 3 December and showed it on the board, version 3. The owner approved it on 4 December: "the traces look right". The board's images are in `board/`: `trace-desk.webp` (1440 by 900, open), `trace-closed.webp` (the link, closed) and `trace-phone.webp` (390 by 844, open, the panel raised). The mock's markup and CSS are in `board/trace-mock.mjs`, for reference only.
 
 - **Where it sits.** Under each answer, below the passage numbers and the line "Check each claim against the numbered passages.", one link: **How this answer was made**.
   - It is a disclosure button, with `aria-expanded`.
@@ -64,6 +74,36 @@ The coordinator mocked this on the live room on 3 December and showed it on the 
 - **Wording changed from the preview.** The trace claims only what the site checks:
   - "Given only those passages" replaces "Wrote from those passages only", because the site checks the quotes, not every sentence;
   - "none failed the checks" replaces "none refused".
+- **Ask's record in code.** The footnote and inspect mode's note on Ask read one module, `lib/assistant/ask-record.ts`, whose figures come from "The push and the second live test, 1 December" in `../direction-round2/README.md`. Both `r3-trace` and `r3-inspect` create it with the same bytes, given in their briefs, so the two branches join cleanly.
+
+## The way into inspect mode
+
+The owner approved this on 4 December: "yes wording is right". The board's images are in `board/`: `way-desk.webp` (1440 by 900, after the arrival), `way-bar.webp` (the one glow), `way-leave.webp` (inside inspect mode) and `way-phone.webp` (390 by 844). The mock's markup and CSS are in `board/way-in-mock.mjs`, for reference only.
+
+- **During the arrival** the middle of the bottom bar says "Drag to look around", as it does now.
+- **Once the room settles**, the same place asks "What's on the screens?" beside a button, **Inspect the studio**, with the mock's viewfinder icon.
+- **The button glows once**, when it first appears, and never again in that visit. With reduced motion it does not glow.
+- **Inside inspect mode** the same button, in the same place, reads **Leave inspect mode**, filled in dark amber, so the way out is where the way in was. Escape also leaves.
+- **On a phone** it sits just above the Ask button.
+- **On narrower windows** the question drops and the button stays. At 1440 by 900 the pair is about 334 px wide; at 1280 by 720 the question must already drop, because it would crowd the bar's other contents.
+- The mock's values, the reference for the build:
+  - the pair: `gap: 14px`, `min-height: 44px`;
+  - the question: `0.92rem`, weight 500, the bar's colour, `text-shadow: 0 1px 12px rgba(0, 0, 0, 0.7)`;
+  - the button: `height: 36px`, `padding: 0 15px 0 12px`, fully rounded, `1px solid rgba(246, 236, 217, 0.3)` on `rgba(14, 11, 9, 0.62)` with a 6 px backdrop blur, `#f6ecd9` text at `0.875rem`, weight 600, and a 16 px icon stroked `#ffc88a` at 1.5;
+  - the glow: `box-shadow: 0 0 0 5px rgba(255, 185, 104, 0.16), 0 0 18px rgba(255, 170, 80, 0.22)` with the border at `rgba(255, 200, 138, 0.62)`, fading out;
+  - leaving: the border at `rgba(255, 185, 104, 0.62)` on `rgb(33, 23, 13)`, text `#ffe7c4`;
+  - under 700 px wide: `gap: 10px`, the question at `0.875rem`, the button 34 px high with `padding: 0 13px 0 11px`.
+
+## Squarer monitor corners
+
+The owner, 4 December: "the corners of the monitors shouldnt be that curved". `board/bezel-desk.jpg` shows the corners he saw, below the line.
+
+- **Why they curve.** `monitor()` in `components/studio/scene/build-studio.ts` builds each housing by scaling the shared unit `RoundedBoxGeometry(1, 1, 1, 2, 0.07)` from `scene/resources.ts` to `[width + 0.06, height + 0.06, 0.1]`. The radius scales with each axis:
+  - the centre screen's housing, 1.94 by 1.12, has front corners of 0.136 by 0.078 world units, more than four times the 0.03 of black around the screen;
+  - the side screens' housings have 0.06 by 0.098, so every housing curves differently;
+  - at the centre screen's corners the bronze border plane reaches past the housing's curve.
+- **Wanted.** Every monitor housing, the raised screen's included, gets round corners of one true radius, the same in width and height and the same on every monitor whatever its size. The lane starts at 0.014 world units and the coordinator picks the final radius from close-ups. The depth edges round by no more than that.
+- **Unchanged:** the housings' size, place, material and shadows; the screens, their textures and the bronze border planes; hinges, feet, posts and cables; and every other object that uses the shared rounded box.
 
 ## Lanes
 
@@ -73,11 +113,14 @@ Each lane is one Codex worker in its own worktree and branch, cut from `feature/
 | --- | --- | --- |
 | `r3-read` | The ten-second read | `RoomHeader` in `app/studio/StudioShell.tsx`; the hero rules in `app/studio/studio-room.module.css`; the hero fields of `studioProfile` in `lib/studio-content.ts`; the hero assertions in `tests/assistant/studio-panel.test.cjs`; a new `tests/assistant/studio-read.test.cjs`; a new `scripts/verify-studio-read.mjs` |
 | `r3-screens` | The loops, the raised screen's link, thin bezels and the research log's data | `components/studio/scene/textures.ts`; `monitor()` in `scene/build-studio.ts`; new files under `scene/screens/`; the parts of `scene/controller.ts` that draw, refresh and pick screens; `scene/verify-controller.mjs`; the scene part of `lib/studio-contract.ts`; the selection handling in `components/studio/StudioExperience.tsx` and `StudioScene.tsx`; a new `lib/knowledge/research-log.ts`; tests and verifiers for these |
-| `r3-inspect` (later) | Inspect mode | Starts after `r3-screens` is merged and the owner has seen the invitation |
-| `r3-trace` (later) | "How this answer was made" | Starts after the owner has seen where it sits |
-| `r3-blog` (later) | The writing page as a research log | Starts after the owner has seen its design |
+| `r3-inspect` | Inspect mode and the way into it, from 4 December | New files under `components/studio/inspect/` and `components/studio/scene/inspect/`; the middle of the bottom bar; the inspect state in `StudioExperience.tsx` and `StudioScene.tsx`; the smallest hooks it needs in `scene/controller.ts`, `scene/render/pipeline.ts` and `scene/render/look.ts`; blueprint faces as new files under `scene/screens/`; `lib/assistant/ask-record.ts`, shared; a new `tests/assistant/studio-inspect.test.cjs` and `scripts/verify-studio-inspect.mjs` |
+| `r3-trace` | "How this answer was made", from 4 December | The answer block and its CSS in `components/studio/assistant/`; the phone rise in `assistant/holo/`; the answer view in `components/assistant/AssistantWorkbench.tsx` and its CSS; `lib/assistant/ask-record.ts`, shared; a new `tests/assistant/answer-trace.test.cjs` and `scripts/verify-answer-trace.mjs` |
+| `r3-corners` | Squarer monitor corners, from 4 December | The housing in `monitor()`; a helper in `scene/resources.ts` if needed; the tests that pin the housing |
+| `r3-blog` (later) | The writing page as a research log | Starts after the owner picks the research content |
 
 `r3-read` and `r3-screens` both touch files that sit beside each other: `StudioShell.tsx` and `StudioExperience.tsx`. Neither edits the other's part. If you need a change in a file you do not own, ask the coordinator.
+
+`r3-inspect`, `r3-trace` and `r3-corners` run at the same time, from the same base. `r3-inspect` stays out of `monitor()` and out of the answer panels; `r3-trace` stays out of the scene and the shell; `r3-corners` touches only the housings.
 
 ## Rules for every lane
 

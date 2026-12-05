@@ -467,3 +467,48 @@ Merged locally as 65431d9, from the lane's commits 86926d5 to 42d23e5. The merge
 - **The PASSING record** reads 461 KB and 283 / 317 / 20, measured at 41a4dc2. Scripts grew by 1,767 Brotli bytes (0.38%), with one file added.
 - **The next live run on the preview** will make 23 model calls instead of 20, because the retrieval fixtures grew. The 1 December record stays as it was.
 - **To check later:** Ask's links to the four practice sections land inside the closed scoring panel. Chrome opens a closed panel when the link targets something inside it. Check that Safari and a real phone do the same.
+
+### `r3-tablet` merged, 5 December
+
+Merged locally as fd19862, from the lane's commits 01954ff to 2af792b. The merged tree is the lane's own. The report is `r3-tablet-report.md`. It is not live yet: `main` stays at 0d4e816 until the owner says so.
+
+- **Why.** After going live, the coordinator swept the live site at about 50 window sizes. Phones and windows 1100 px and wider were clean. Between 768 and 1100 px:
+  - The bar's middle column shrank to about 50 px. The 166 px Inspect switch spilled over TypeForge and Look left, and most clicks on TypeForge reached Inspect.
+  - Upright tablets had no Ask entry once the room settled.
+  - On upright tablets the lamp's light bar shone through the header copy, at contrast as low as 1.00:1.
+- **The change.** It is all in `app/studio/studio-room.module.css`:
+  - From 768 to 1100 px wide, the bar's middle column is never narrower than the Inspect switch, so the project links wrap instead.
+  - Upright tablets (portrait, 48rem and wider):
+    - The bar stacks into two rows: Projects and its links, then Inspect at the left with Ask and the look controls at the right.
+    - The phone's Ask button shows once the room has settled and the robot is out of the shot.
+    - The header backdrop reaches across the copy and fades out above the highest screen. Each fact takes one line.
+    - Short upright tablets tighten the facts' spacing.
+- **The coordinator's calls during the lane:**
+  - Wider facts on upright tablets, because after rotating the Study lines sat on the raised screen.
+  - Tighter facts spacing at 1120 px tall and below.
+  - Two rows for the bar on upright tablets, because the first project title wrapped at 768 px.
+- **Unchanged:** every bar control and header element keeps an identical box at 1180 × 820, 1280 × 800, 1366 × 1024, 1440 × 900, 390 × 844, 360 × 800 and 844 × 390.
+- **Checks:**
+  - 283 scene, 317 assistant and 20 retrieval;
+  - typecheck, lint and both builds;
+  - 113 controller, 64 reading, 375 inspect, 41 screen, 64 research and 142 trace;
+  - 341 in the new `scripts/verify-studio-bar.mjs`.
+- **Results:**
+  - 303 settled centre clicks hit their own control.
+  - On upright tablets, header contrast is at least 5.37:1, and the copy clears every screen face by at least 17.79 px.
+  - The PASSING record still holds, since its three suites kept their totals.
+- **Open, and older than this lane:**
+  - In near-square landscape windows (880 to 960 px wide, and 960 × 940), the Before and Study lines sit on the raised screen, by up to 49 × 20 px.
+  - On wide landscape windows the lamp's light bar sits behind the name. Measured against its brightest pixel, the name reaches 2.70:1 at 1440 × 900 and 2.99:1 at 1366 × 1024.
+  - After a rotation the camera settles at a different heading than on a fresh load: yaw −4° and pitch −6°, against −13° and −8°. Both pass the new checks.
+
+## Live, 5 December
+
+- **The push.** With the owner's word, `main` moved from e42b010 to 0d4e816 as a fast-forward of this branch.
+  - Vercel's production deployment finished at 17:51, and CI passed at 17:52.
+  - owencdev.info now serves the studio, with Ask's written answers on.
+- **Checked on the live site:**
+  - `/`, `/research`, `/work`, `/writing` and `/ask` load.
+  - `/work/dissertation` answers with a permanent redirect to `/research`.
+  - The old site was a single page. Its `/cv/Owen_Cheung_CV.pdf` and `/projects` links were already missing, so no working address was lost.
+- **Waiting.** `r3-tablet` (fd19862) waits for the owner's word to go live.

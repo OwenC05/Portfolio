@@ -651,6 +651,21 @@ export function createStudio(resources: SceneResources, pilotRoot: THREE.Group |
   }
 
   scene.updateMatrixWorld(true);
+  // Batching removes the original children. Read their already updated transforms
+  // while the keyboard, headphones and mug still own all their mesh vertices.
+  const vertex = new THREE.Vector3();
+  function boundsOf(group: THREE.Group) {
+    const bounds = new THREE.Box3();
+    group.traverse(child => {
+      if (!(child instanceof THREE.Mesh)) return;
+      const positions = child.geometry.getAttribute('position');
+      for (let i = 0; i < positions.count; i++) {
+        bounds.expandByPoint(vertex.fromBufferAttribute(positions, i).applyMatrix4(child.matrixWorld));
+      }
+    });
+    return bounds;
+  }
+  const inspectBounds = { coffee: boundsOf(mug), keyboards: boundsOf(keyboard), music: boundsOf(headphones) };
   instanceStaticMeshes(scene, resources);
   scene.updateMatrixWorld(true);
   // Gather blockers only now: batching detaches the source meshes it replaces.
@@ -661,5 +676,5 @@ export function createStudio(resources: SceneResources, pilotRoot: THREE.Group |
     if (Array.isArray(material) || material.transparent || material.opacity < 1 || !material.depthWrite) return;
     occluders.push(object);
   });
-  return { scene, targets, occluders };
+  return { scene, targets, occluders, inspectBounds };
 }

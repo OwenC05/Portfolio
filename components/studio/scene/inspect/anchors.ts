@@ -18,13 +18,25 @@ export function projectInspectRoom(model: StudioModel, camera: PerspectiveCamera
     keyboards: project(model.scene.getObjectByName('Compact frosted pastel keyboard')!, 0, .11, .10),
     music: project(model.scene.getObjectByName('Listening headphones on desk')!, 0, 0, 0),
   };
-  const screens = model.targets.map(({surface}) => {
-    const xs: number[] = [], ys: number[] = [];
-    for (const x of [-.5, .5]) for (const y of [-.5, .5]) {
-      point.set(x, y, 0).applyMatrix4(surface.matrixWorld).project(camera);
-      xs.push((point.x + 1) * width / 2); ys.push((1 - point.y) * height / 2);
-    }
+  const rectangle = (points: { x: number; y: number }[]) => {
+    const xs = points.map(p => p.x), ys = points.map(p => p.y);
     return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+  };
+  const screens = model.targets.map(({surface}) => {
+    const corners = [];
+    for (const x of [-.5, .5]) for (const y of [-.5, .5]) corners.push(project(surface, x, y, 0));
+    return rectangle(corners);
   });
-  return { width, height, beatSeconds: SYNC.beat, pins: anchors, screens };
+  const objects: InspectProjection['objects'] = {};
+  for (const id of ['coffee', 'keyboards', 'music'] as const) {
+    const box = model.inspectBounds?.[id];
+    if (!box) continue;
+    const corners = [];
+    for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) {
+      point.set(x, y, z).project(camera);
+      corners.push({ x: (point.x + 1) * width / 2, y: (1 - point.y) * height / 2 });
+    }
+    objects[id] = rectangle(corners);
+  }
+  return { width, height, beatSeconds: SYNC.beat, pins: anchors, screens, objects };
 }

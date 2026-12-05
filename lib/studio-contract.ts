@@ -22,13 +22,16 @@ export interface StudioAssistantInput {
 /** How the scene frames a selected project's monitor while its sheet is open. */
 export type ProjectFraming = 'rail' | 'screen';
 
-export type InspectObject = 'research' | 'projects' | 'coffee' | 'keyboards' | 'music';
+export type InspectTag = 'coffee' | 'keyboards' | 'music';
+export type InspectObject = 'research' | 'projects' | InspectTag;
+export interface InspectRect { x: number; y: number; w: number; h: number }
 export interface InspectProjection {
   width: number;
   height: number;
   beatSeconds: number;
   pins: Record<InspectObject, { x: number; y: number }>;
-  screens: Array<{ x: number; y: number; w: number; h: number }>;
+  screens: InspectRect[];
+  objects: Partial<Record<InspectTag, InspectRect>>;
 }
 
 export interface StudioSceneProps {

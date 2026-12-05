@@ -54,10 +54,39 @@ What that settles:
   - Of 43 citations, 8 supported their claim.
 - **The page lists the papers the work builds on**, grouped by theme.
 
+## What the owner approved, 5 December 2026, later
+
+The coordinator showed him the `/research` mock in the browser. Alongside it went the raised screen's four cards and the change to Ask's dissertation source. His answer, in his words:
+
+> "all approved, maybe add the notes i wrote on each research paper so people can see my analysis of them and how i approach it"
+
+What that settles:
+
+- **The page as mocked:**
+  - the title, and the research question quoted word for word;
+  - the explanation and the figure of the prediction;
+  - the plan, with its two stages and what gets measured;
+  - progress, with what comes next;
+  - the practice run;
+  - the papers by theme;
+  - the scoring panel, which reuses the published account.
+- **The raised screen's four cards:** Latest, with the three log lines; The question; The plan; The practice run. The screen opens `/research`.
+- **Ask's dissertation source matches the page.** The question and the plan are added. The practice-run sections keep their ids. `/work/dissertation` sends visitors to `/research`.
+- **His reading notes join the page.**
+  - Sixteen of the 23 papers have a note he wrote.
+  - Each noted paper gets a "My notes" toggle that shows the note's opening question, and the note opens beneath it.
+  - The list becomes one column, so a note reads comfortably.
+  - One line above the list says how he reads, taken from the notes' shared shape: what the paper asks, how it was tested, what the evidence supports, and what it means for his study.
+  - The notes appear as he wrote them. The coordinator copies them into the lane's brief, so no worker reads his folder.
+  - By the coordinator's default, which he can change, the notes stay outside Ask's sources, like the reading list.
+
 ## Still open
 
 - **The current role's title.** The preview's line, "AI engineer at LexisNexis Risk Solutions", follows his CV, and he approved the preview. The site's sources say "AI engineering contractor". The line stands unless he says otherwise.
-- **The research page's look and words.** The coordinator shows him a mock first. Lane `r3-research` builds it after he approves.
+- **Spelling in the reading notes.** They are copied as written, typos included. He chooses one of three:
+  - publish them as written;
+  - the coordinator fixes spelling and capitals only, with no other change;
+  - he fixes them himself first.
 
 ## Thinner bezels
 
@@ -161,7 +190,7 @@ Each lane is one Codex worker in its own worktree and branch, cut from `feature/
 | `r3-trace2` | The phone panel holds still with the trace open, from 5 December | The trace placement in `components/studio/assistant/holo/stage.ts` and its rules in `components/studio/assistant/assistant.module.css`; `scripts/verify-answer-trace.mjs`; `tests/assistant/answer-trace.test.cjs` |
 | `r3-inspect2` | Notes that never cover a screen or hide a tag's object, from 5 December | `components/studio/inspect/placement.ts`, `InspectNotes.tsx` and `inspect.module.css`; `scripts/verify-studio-inspect.mjs`; `tests/assistant/studio-inspect.test.cjs` |
 | `r3-join` (after `r3-trace2` and `r3-inspect2`) | Every check on the joined branch, and a fresh SCRIPT and PASSING record | `components/studio/inspect/verified-record.ts`, through `scripts/refresh-studio-inspect-record.mjs` |
-| `r3-research` (after `r3-join` and the owner's approval of the mock) | The research page, `/research`; the raised screen's cards and link; the research log | Set in its brief. It refreshes the PASSING record at the end. |
+| `r3-research` (after `r3-join`) | The research page, `/research`, with his reading notes; the raised screen's cards and link; the research log; Ask's dissertation source and the redirect from `/work/dissertation` | Set in its brief. It refreshes the PASSING record at the end. |
 
 `r3-read` and `r3-screens` both touch files that sit beside each other: `StudioShell.tsx` and `StudioExperience.tsx`. Neither edits the other's part. If you need a change in a file you do not own, ask the coordinator.
 

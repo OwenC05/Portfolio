@@ -347,7 +347,8 @@ async function sweepHeights(cdp,w,first,last) {
   try {
     await page.s('Page.bringToFront')
     await navigate(page,base+'/');await settle(page)
-    await evaluate(page,`${button}.click()`);await waitFor(page,`${canvas}.dataset.studioInspectMix==='1.000'`)
+    await evaluate(page,`${button}.click()`)
+    await waitFor(page,`${canvas}.dataset.studioInspectMix==='1.000' && !!document.querySelector('[data-placed="true"]')`)
     const ranges=[],failures=[]
     for(let height=first;height<=last;height++){
       await page.s('Emulation.setDeviceMetricsOverride',{width:w,height,deviceScaleFactor:1,mobile:false})
@@ -421,8 +422,8 @@ try {
   for(const [w,h] of matrix) {try{await layoutRun(cdp,w,h)}catch(e){check(w+'x'+h+' browser run',false,e.message)}}
   await layoutRun(cdp,390,844,true)
   await layoutRun(cdp,1024,768,false,true)
-  await sweepHeights(cdp,320,340,570)
-  await sweepHeights(cdp,480,250,390)
+  await sweepHeights(cdp,320,340,932)
+  await sweepHeights(cdp,480,250,510)
   if(!process.argv.includes('--layout-only'))for(const [w,h] of [[1440,900],[390,844]])await performanceRun(cdp,w,h)
   check('no uncaught browser errors',errors.length===0,errors)
 } finally {

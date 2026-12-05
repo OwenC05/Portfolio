@@ -592,6 +592,59 @@
   .inspectWay button { height: 34px; padding: 0 13px 0 11px; }
 }
 
+@media (min-width: 48rem) and (max-width: 68.75rem) {
+  .bottom {
+    grid-template-columns: minmax(0, auto) minmax(max-content, 1fr) auto;
+  }
+}
+
+@media (min-width: 48rem) and (orientation: portrait) {
+  .facts {
+    max-width: 100%;
+  }
+
+  .top::before {
+    width: 100%;
+    /* The highest resting screen starts at 15.4% of the portrait room height. */
+    height: min(calc(100% + 1.25rem), 15svh);
+    background: linear-gradient(
+      to right,
+      rgba(var(--p-night), 0.88) 0,
+      rgba(var(--p-night), 0.84) 40.5rem,
+      rgba(var(--p-night), 0) 57rem
+    );
+    mask-image: linear-gradient(to bottom, black calc(100% - 1.25rem), transparent);
+  }
+
+  .bottom {
+    grid-template-columns: minmax(max-content, 1fr) auto auto;
+    grid-template-areas:
+      'projects projects projects'
+      'hint ask look';
+    gap: 0.75rem;
+  }
+
+  .hint,
+  .inspectWay {
+    justify-self: start;
+  }
+
+  .root[data-arrival='settled'] :global(#studio:not([data-robot-in-view])) .ask {
+    grid-area: ask;
+    display: flex;
+    justify-self: end;
+    width: max-content;
+  }
+}
+
+@media (min-width: 48rem) and (orientation: portrait) and (max-height: 70rem) {
+  .facts {
+    margin-top: 0;
+    row-gap: 0;
+    line-height: 1.1875rem;
+  }
+}
+
 /* ---------- Compact rooms: phones and short landscape windows ---------- */
 
 @property --studio-before-shortfall {

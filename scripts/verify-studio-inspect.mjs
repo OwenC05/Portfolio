@@ -13,6 +13,7 @@ const base = process.env.STUDIO_BASE || 'http://127.0.0.1:4363'
 const output = resolve(process.argv.slice(2).find(arg => !arg.startsWith('--')) || 'design/assistant/direction-round3/r3-inspect2')
 const record = new Set(['1440x900','1280x720','1024x768','390x844','360x800','320x568','844x390'])
 const matrix = [[1440,900],[1280,720],[1024,768],[390,844],[360,800],[320,568],[844,390],[1920,1080],[2560,1440],[1366,768],[414,896],[430,932],[320,844],[375,667],[667,375],[568,320],[320,480],[320,500],[320,400],[320,360],[480,270]]
+const uprightTablets = [[768,1024],[820,1180],[834,1194],[912,1368],[1024,1366]]
 const readers = new Set(['320x400','320x360','480x270'])
 const canvas = "document.querySelector('#studio canvas')"
 const button = "document.getElementById('studio-inspect-switch')"
@@ -211,7 +212,7 @@ async function shot(page,name,w,h) {
 }
 function clearances(layout) {
   const separation=(a,b)=>Math.hypot(Math.max(a.x-b.x-b.w,b.x-a.x-a.w,0),Math.max(a.y-b.y-b.h,b.y-a.y-a.h,0))
-  const gaps={screen:null,notes:null,face:null,button:null,controls:null,object:null,ring:null,leader:null}
+  const gaps={screen:null,notes:null,face:null,button:null,ask:null,controls:null,object:null,ring:null,leader:null}
   const failures=[]
   const measure=(key,rect,obstacle,label)=>{
     const gap=separation(rect,obstacle)
@@ -223,6 +224,7 @@ function clearances(layout) {
     for(const [other,b] of entries.slice(i+1))measure('notes',rect,b,id+' / '+other)
     if(layout.face)measure('face',rect,layout.face,id+' / visor')
     measure('button',rect,layout.button,id+' / switch')
+    if(layout.ask)measure('ask',rect,layout.ask,id+' / Ask')
     layout.controls.forEach((b,j)=>measure('controls',rect,b,id+' / control '+j))
     if(!layout.manual.includes(id))layout.screens.forEach((b,j)=>measure('screen',rect,b,id+' / screen '+j))
   }
@@ -280,6 +282,7 @@ async function layoutRun(cdp,w,h,reduced=false,direct=false) {
     layouts[id]={...layout,gaps,sweep}
     const inBounds=Object.values(layout.notes).every(n=>n.x >= -1 && n.y >= -1 && n.x+n.w<=w+1 && n.y+n.h<=h+1)
     check(id+' notes clear one another, the visor and the switch',inBounds&&(layout.reader||gaps.notes>0)&&gaps.button>0&&(gaps.face===null||gaps.face>0),gaps)
+    if(w>=768&&w<h)check(id+' notes clear the tablet Ask entry throughout the robot beat',!!layout.ask&&gaps.ask>0,gaps.ask)
     check(id+' pins end on visible notes',layout.reader?Object.keys(layout.pins).length===0:Object.keys(layout.notes).filter(n=>n!=='build').every(n=>layout.pins[n]?.every(Number.isFinite)),Object.keys(layout.pins))
     if(phone) check(id+' way out sits above Ask',!!layout.ask&&layout.button.y+layout.button.h<=layout.ask.y&&layout.ask.y-layout.button.y-layout.button.h<30,{button:layout.button,ask:layout.ask})
     if(phone&&!layout.reader) check(id+' leaves both front-facing project drawings exposed',layout.notes.projects.y>=layout.pins.projects[1] && layout.notes.research.y+layout.notes.research.h<=layout.pins.research[1],{notes:layout.notes,pins:layout.pins})
@@ -419,7 +422,7 @@ try {
   assert.ok(version?.webSocketDebuggerUrl,'Private Chrome did not start')
   cdp=await connect(version.webSocketDebuggerUrl)
   cdp.on(e=>{if(e.method==='Runtime.exceptionThrown')errors.push(e.params.exceptionDetails.exception?.description||e.params.exceptionDetails.text)})
-  for(const [w,h] of matrix) {try{await layoutRun(cdp,w,h)}catch(e){check(w+'x'+h+' browser run',false,e.message)}}
+  for(const [w,h] of [...matrix,...uprightTablets]) {try{await layoutRun(cdp,w,h)}catch(e){check(w+'x'+h+' browser run',false,e.message)}}
   await layoutRun(cdp,390,844,true)
   await layoutRun(cdp,1024,768,false,true)
   await sweepHeights(cdp,320,340,932)

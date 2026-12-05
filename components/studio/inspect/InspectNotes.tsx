@@ -5,7 +5,7 @@ import { publishedKnowledge } from '@/lib/knowledge/catalog'
 import type { AnchorChannel } from '@/lib/studio-anchors'
 import type { InspectProjection } from '@/lib/studio-contract'
 import { askData, buildRows } from './figures'
-import { leader, notes, placeNotes, robotBox, robotPins, type Note, type Point, type Rect } from './placement'
+import { leader, notes, placeNotes, robotBox, robotPins, type Foldable, type Note, type Point, type Rect, type Size, type Sizes } from './placement'
 import styles from './inspect.module.css'
 
 const sourceCount = publishedKnowledge.filter(record => record.publication === 'published').length
@@ -13,6 +13,7 @@ const tags = { coffee: 'SPECIALTY COFFEE', keyboards: 'CUSTOM MECHANICAL KEYBOAR
 
 export default function InspectNotes({ room, robot }: { room: InspectProjection; robot: AnchorChannel }) {
   const host = useRef<HTMLElement>(null)
+  const expanded = useRef<Foldable | undefined>(undefined)
   const portrait = room.width < 768 && room.width < room.height
   const small = portrait && room.height <= 710
 
@@ -45,37 +46,78 @@ export default function InspectNotes({ room, robot }: { room: InspectProjection;
       if (pins) { draw('ask', pins.ask); draw('beat', pins.beat) }
     }
     let placing = false
-    const ask = document.querySelector<HTMLElement>('#studio [data-projects-open] button[aria-haspopup="dialog"]')
+    const bar = [toggle, ...Array.from(document.querySelectorAll<HTMLElement>('#studio [data-projects-open] :is(button,a[href])')).filter(el => el !== toggle)]
+    const details = Array.from(root.querySelectorAll<HTMLDetailsElement>('details[data-note]'))
+    const sizeOf = (el: HTMLElement) => {
+      const r = el.getBoundingClientRect()
+      return {w:r.width,h:r.height}
+    }
     function place() {
       const area = root!.getBoundingClientRect()
-      const controls = [toggle!, ask].flatMap(el => {
-        if (!el || !el.getClientRects().length) return []
+      const controls = bar.flatMap(el => {
+        if (!el.getClientRects().length || getComputedStyle(el).visibility !== 'visible') return []
         const r = el.getBoundingClientRect()
         return [{x:r.x-area.x,y:r.y-area.y,w:r.width,h:r.height}]
       })
       if (!controls.length) return
       root!.toggleAttribute('data-robot', !!current?.visible)
-      const sizes: Partial<Record<Note, { w: number; h: number }>> = {}
+      const focus = document.activeElement
+      // Read both intrinsic sizes in the visitor's actual fonts. These changes
+      // and the winning layout happen in one layout pass, before paint.
+      const sizes: Sizes = {}
+      const closed = {} as Record<Foldable, Size>
+      for (const detail of details) {
+        detail.removeAttribute('data-folded')
+        detail.open = true
+      }
+      cards.forEach(el => el.removeAttribute('data-omitted'))
       cards.forEach((el, id) => {
-        if (el.offsetWidth > 1) sizes[id] = {w:el.offsetWidth,h:el.offsetHeight}
+        const size = sizeOf(el)
+        if (size.w > 1) sizes[id] = size
       })
-      positions = placeNotes(room,sizes,controls,robotBox(current))
+      for (const detail of details) { detail.setAttribute('data-folded',''); detail.open = false }
+      for (const detail of details) closed[detail.dataset.note as Foldable] = sizeOf(detail)
+      const selected = details.find(el => el.dataset.note === expanded.current)
+      if (selected) selected.open = true
+      const manual = selected && expanded.current ? {id:expanded.current,size:sizeOf(selected)} : undefined
+      const layout = placeNotes(room,sizes,closed,controls,robotBox(current),manual)
+      if (!layout) { root!.removeAttribute('data-placed'); return }
+      positions = layout.boxes
+      for (const detail of details) {
+        const id = detail.dataset.note as Foldable
+        const folded = layout.folded.includes(id)
+        if (id === expanded.current && !folded) expanded.current = undefined
+        detail.toggleAttribute('data-folded',folded)
+        detail.open = !folded || expanded.current === id
+      }
       placing = true
       cards.forEach((el, id) => {
         const box = positions[id]
-        if (!box) return
+        el.toggleAttribute('data-omitted',!box)
+        if (!box) { lines.get(id)?.path.removeAttribute('d'); return }
         el.style.left = box.x + 'px'; el.style.top = box.y + 'px'
         if (id in room.pins) draw(id, room.pins[id as keyof typeof room.pins])
       })
       drawRobot()
       placing = false
       root!.dataset.placed = 'true'
+      if (focus instanceof HTMLElement && root!.contains(focus) && focus !== document.activeElement && focus.getClientRects().length)
+        focus.focus({preventScroll:true})
     }
+    function disclose(event: MouseEvent) {
+      const summary = event.target instanceof Element ? event.target.closest('summary') : null
+      const detail = summary?.parentElement
+      if (!detail?.hasAttribute('data-folded')) return
+      event.preventDefault()
+      const id = detail.dataset.note as Foldable
+      expanded.current = expanded.current === id ? undefined : id
+      place()
+    }
+    root.addEventListener('click',disclose)
     const observer = new ResizeObserver(place)
     observer.observe(root)
-    observer.observe(toggle)
+    bar.forEach(el => observer.observe(el))
     cards.forEach(el => observer.observe(el))
-    if (ask) observer.observe(ask)
     place()
     const unsubscribe = robot.subscribe(next => {
       const needsLayout = !!current?.visible !== !!next?.visible
@@ -83,14 +125,14 @@ export default function InspectNotes({ room, robot }: { room: InspectProjection;
       if (needsLayout) place()
       else drawRobot()
     })
-    return () => { unsubscribe(); observer.disconnect() }
+    return () => { unsubscribe(); observer.disconnect(); root.removeEventListener('click',disclose) }
   }, [room, robot])
 
   function card(id: Note, title: string, content: ReactNode, disclosure = false) {
     const css = id === 'build' ? styles.build : styles.note
-    if (small && disclosure) return (
-      <details data-note={id} className={css} name="studio-inspect-detail">
-        <summary>{title}</summary>{content}
+    if (disclosure) return (
+      <details data-note={id} className={css} open>
+        <summary>{title}</summary><h3>{title}</h3>{content}
       </details>
     )
     return <section data-note={id} className={css}><h3>{title}</h3>{content}</section>

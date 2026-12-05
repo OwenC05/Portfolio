@@ -54,13 +54,16 @@
 .overlay[data-portrait] .scope { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .overlay[data-portrait] .build p { display: none; }
 .overlay[data-small] .note[data-note='research'] { width: calc(100% - 18px); }
-.overlay[data-small] details[data-note='projects'] { width: 31%; }
-.overlay[data-small] details[data-note='build'] { width: 60%; }
-.overlay[data-small] details[open] { width: calc(100% - 18px); }
-.overlay summary { margin: 0; font-size: 14px; cursor: pointer; }
-.overlay details[open] summary { margin-bottom: 5px; }
+.overlay details:not([data-folded]) > summary, .overlay details[data-folded] > h3 { display: none; }
+.overlay details[data-folded]:not([open]) { width: max-content; }
+.overlay details[data-folded][open] { min-width: min-content; }
+.overlay[data-small] details[data-folded][data-note='projects']:not([open]) { min-width: 31%; }
+.overlay[data-small] details[data-folded][data-note='build']:not([open]) { min-width: 60%; }
+.overlay[data-small] details[data-folded][open] { width: calc(100% - 18px); }
+.overlay summary { margin: 0; font-size: 14px; white-space: nowrap; cursor: pointer; }
+.overlay details[data-folded][open] summary { margin-bottom: 5px; }
 
-.overlay[data-portrait] .tag, .overlay[data-portrait] [data-note='ask'], .overlay[data-portrait] [data-note='beat'],
+.overlay [data-note][data-omitted], .overlay[data-portrait] .tag, .overlay[data-portrait] [data-note='ask'], .overlay[data-portrait] [data-note='beat'],
 .overlay:not([data-robot]) [data-note='ask'], .overlay:not([data-robot]) [data-note='beat'] {
   width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
 }

@@ -328,3 +328,20 @@ Merged locally as ffc714e, from the lane's commits 27718db to 57575ca. The repor
   - Passing: 282 studio and 304 assistant tests (300 before, plus four for inspect), retrieval, typecheck, lint, the build, the script budget, 112 controller checks, 64 reading checks and 129 inspect checks.
   - Scripts across all routes grew by 12,816 Brotli bytes; the drawing and notes load on entry.
   - Neither the corner lane nor the trace lane ran with this one. `r3-inspect2`'s baseline is the first run of all three together.
+
+### `r3-trace2` merged, 5 December
+
+Merged locally as 795b1ae, from the lane's commits 228db05 to 4020117. The report is `r3-trace2-report.md`.
+
+- **The panel holds still.** On phones, once the trace is open and the rise has finished, the panel's top and height do not move.
+  - Over a full 133-second cycle of the robot's bob and the cards' float, the stage wrote the panel's position 0 times, where before it wrote it 15,818 times.
+  - The closest any card came to the panel was 10.002 px.
+  - The panel rises 113.53 px at 390 × 844 and 106.63 px at 360 × 800.
+- **The cards hold their places** around the robot's still pose while the trace is open, as decided on 5 December. They keep floating and following the robot's bob, their widths hold, and none changes row.
+  - The nearest a card came to the robot's head was 2.53 px at 360 × 800. That is measured to the head's bounding rectangle, and the helmet is round. With reduced motion it is 5.86 px.
+  - While the panel rises, card numbers and titles stay at least 20 px clear of it.
+- **Frame cost.** On a phone, the open trace now costs 1.76 ms per frame more than the closed one, against 6.54 ms before.
+  - The panel's scrolling body is now contained, `contain: layout paint`, but only while the trace is open on a phone.
+  - The desktop showed no consistent difference across three paired samples, so `r3-trace`'s 2.79 ms there was noise.
+- **Checks.** 283 studio and 305 assistant tests pass, as do retrieval, typecheck, lint, the build, the script budget, 113 controller checks and 142 trace checks. Its baseline was the first run of the corner and trace lanes together, and it passed.
+- **Running the trace verifier** now takes `STUDIO_TRACE_PORT` and `STUDIO_TRACE_DEBUG_PORT`. The answer stand-in takes the port above the site.

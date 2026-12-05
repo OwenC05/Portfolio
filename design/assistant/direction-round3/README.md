@@ -96,6 +96,22 @@ The owner approved this on 4 December: "yes wording is right". The board's image
   - leaving: the border at `rgba(255, 185, 104, 0.62)` on `rgb(33, 23, 13)`, text `#ffe7c4`;
   - under 700 px wide: `gap: 10px`, the question at `0.875rem`, the button 34 px high with `padding: 0 13px 0 11px`.
 
+## Notes in inspect mode
+
+The coordinator settled these rules on 5 December, after reviewing the `r3-inspect` stills. Inspect mode exists to show the screens' blueprints, so the screens come first.
+
+- **No note covers a screen.** A note never covers any part of a screen face, its title or its rows.
+  - If a note cannot sit clear of every face at some window size, it folds to its heading. The Projects note and the build block already fold this way on short phones.
+  - A visitor who opens a folded note may let it cover a face.
+  - Seen in the stills:
+    - At 1280 by 720 and 1024 by 768, the build block covers the Application Copilot screen's title, and at 1024 by 768 the raised screen's left edge as well.
+    - At 844 by 390 it covers the top of the left screen.
+- **A tag always shows what it names.** No note, tag or button covers a tag's pin, its leader or the object it names.
+  - If that cannot hold at some size, the tag is left out at that size. It stays in the page for screen readers.
+  - Seen at 1024 by 768: the Ask and One beat notes cover the mug, so SPECIALTY COFFEE sits on the notebook instead.
+- **Folded headings stay on one line.** If two folded notes do not fit side by side, they stack. At 320 by 568, "How this studio is built" wraps "built" onto a line of its own.
+- **Unchanged.** Notes never cover each other, the robot's face or the way-in button, as `r3-inspect` built and measured.
+
 ## Squarer monitor corners
 
 The owner, 4 December: "the corners of the monitors shouldnt be that curved". `board/bezel-desk.jpg` shows the corners he saw, below the line.
@@ -119,6 +135,8 @@ Each lane is one Codex worker in its own worktree and branch, cut from `feature/
 | `r3-trace` | "How this answer was made", from 4 December | The answer block and its CSS in `components/studio/assistant/`; the phone rise in `assistant/holo/`; the answer view in `components/assistant/AssistantWorkbench.tsx` and its CSS; `lib/assistant/ask-record.ts`, shared; a new `tests/assistant/answer-trace.test.cjs` and `scripts/verify-answer-trace.mjs` |
 | `r3-corners` | Squarer monitor corners, from 4 December | The housing in `monitor()`; a helper in `scene/resources.ts` if needed; the tests that pin the housing |
 | `r3-trace2` | The phone panel holds still with the trace open, from 5 December | The trace placement in `components/studio/assistant/holo/stage.ts` and its rules in `components/studio/assistant/assistant.module.css`; `scripts/verify-answer-trace.mjs`; `tests/assistant/answer-trace.test.cjs` |
+| `r3-inspect2` | Notes that never cover a screen or hide a tag's object, from 5 December | `components/studio/inspect/placement.ts`, `InspectNotes.tsx` and `inspect.module.css`; `scripts/verify-studio-inspect.mjs`; `tests/assistant/studio-inspect.test.cjs` |
+| `r3-join` (after `r3-trace2` and `r3-inspect2`) | Every check on the joined branch, and a fresh SCRIPT and PASSING record | `components/studio/inspect/verified-record.ts`, through `scripts/refresh-studio-inspect-record.mjs` |
 | `r3-blog` (later) | The writing page as a research log | Starts after the owner picks the research content |
 
 `r3-read` and `r3-screens` both touch files that sit beside each other: `StudioShell.tsx` and `StudioExperience.tsx`. Neither edits the other's part. If you need a change in a file you do not own, ask the coordinator.
@@ -275,3 +293,38 @@ Merged locally as 024ded9, from the lane's commits 8a87d55 to e9c2fe4. The repor
   - Passing: 282 studio tests and 304 assistant tests (300 before, plus the trace's four), retrieval, typecheck, lint, the build, the script budget and 120 browser checks.
   - Scripts across all routes grew by 2,033 Brotli bytes.
   - The merged tree also holds the corner lane's changes, which this lane never ran with. `r3-trace2`'s baseline runs them together.
+
+### `r3-inspect` merged, 5 December
+
+Merged locally as ffc714e, from the lane's commits 27718db to 57575ca. The report is `r3-inspect-report.md`. Its fourteen stills and four review stills were already lossy WebP. The raw measurements stay with the report as its evidence: `r3-inspect/verification.json`, 218 KB, and two small frame files.
+
+- **The way in**, as the board showed.
+  - "What's on the screens?" and **Inspect the studio**. The button glows once a visit, then reads **Leave inspect mode** in the same place.
+  - Escape also leaves, and each change is announced.
+- **The room as warm line work.**
+  - It is drawn once from the room's own colour and depth, and kept. The robot stays live in colour.
+  - The fade takes 350 ms, or none with reduced motion.
+  - The camera holds its resting view, and on leaving it returns to where it was.
+- **Four blueprint faces.** Every row comes from the catalog.
+  - The raised screen reads STATUS "Research in progress" and SOURCE "Owner-reported", dated by the newest log line or else by the catalog's record. The PRIVATE row is gone.
+  - Its rows sit in one table, `blueprint-data.ts`, ready for when Owen picks the research lines.
+- **Pinned notes:** Ask, One beat, Dissertation and research, Projects, and How this studio is built, plus tags for music, keyboards and coffee. The notes are HTML that screen readers reach; the lines and pins are decorative.
+- **Where the figures come from.**
+  - **BUILD:** the commit and the UTC date. `next.config.mjs` stamps them at build time from Vercel's commit or the checkout, and shows LOCAL BUILD without either. The hook reads no other variable and cannot fail the build.
+  - **SCRIPT and PASSING:** `components/studio/inspect/verified-record.ts`, labelled with its commit and date.
+    - Only `scripts/refresh-studio-inspect-record.mjs` writes it, after a clean build in which every command passed.
+    - It now reads 6b4dabd on 5 December: 459 KB of Brotli script, and 282 scene, 304 assistant and 17 retrieval checks.
+    - The joined branch has more tests than that, so `r3-join` refreshes the record once the last lane is in.
+  - **Ask's line:** `lib/assistant/ask-record.ts`, the same bytes `r3-trace` uses.
+- **Frame cost.** The line drawing is made once, on first entry, and reused.
+  - At rest in inspect mode, the desktop used 1.82 ms of CPU and 6.04 ms of GPU per frame, against 3.51 and 6.56 ms in the colour room before.
+  - The phone, with the robot out of its view, submitted no frames at all.
+- **Held for a fix.** The review found two layout faults, now rules under "Notes in inspect mode".
+  - The build block covers a screen's title at 1280 by 720, 1024 by 768 and 844 by 390.
+  - At 1024 by 768 the coffee tag sits on the notebook while the mug is under two notes.
+
+  `r3-inspect2` fixes both, and also the folded heading that wraps at 320 by 568.
+- **Checks.**
+  - Passing: 282 studio and 304 assistant tests (300 before, plus four for inspect), retrieval, typecheck, lint, the build, the script budget, 112 controller checks, 64 reading checks and 129 inspect checks.
+  - Scripts across all routes grew by 12,816 Brotli bytes; the drawing and notes load on entry.
+  - Neither the corner lane nor the trace lane ran with this one. `r3-inspect2`'s baseline is the first run of all three together.

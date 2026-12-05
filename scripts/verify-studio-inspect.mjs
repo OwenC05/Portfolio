@@ -96,6 +96,15 @@ function instrument() {
     remember(){originalMaps=surfaces().map(s=>s.material.map)},
     faces(){return surfaces().map((s,i)=>({original:s.material.map===originalMaps[i],layer:s.layers.mask,version:s.material.map.version,uuid:s.material.map.uuid}))},
     layout:getLayout,
+    async visorSweep() {
+      const boxes=[], start=performance.now()
+      do {
+        await new Promise(requestAnimationFrame)
+        const box=faceBox()
+        if(box)boxes.push(box)
+      } while(performance.now()-start<3600)
+      return {boxes,elapsed:performance.now()-start}
+    },
     start(){recording=true;frames=[];pending=[]},
     stop(){recording=false},
     results(){
@@ -155,7 +164,15 @@ async function layoutRun(cdp,w,h,reduced=false,direct=false) {
     await delay(180)
     const layout=await evaluate(page,'window.inspectEvidence.layout()')
     const gaps=clearances(layout)
-    layouts[id]={...layout,gaps}
+    let visorSweep
+    if(layout.face) {
+      const {boxes,elapsed}=await evaluate(page,'inspectEvidence.visorSweep()')
+      const notes=Object.values(layout.notes)
+      for(const box of boxes)gaps.face=Math.min(gaps.face,...notes.map(note=>separation(note,box)))
+      visorSweep={samples:boxes.length,ms:elapsed}
+      check(id+' samples the moving visor for a complete robot beat',boxes.length>1&&elapsed>=3500,visorSweep)
+    }
+    layouts[id]={...layout,gaps,visorSweep}
     const inBounds=Object.values(layout.notes).every(n=>n.x >= -1 && n.y >= -1 && n.x+n.w<=w+1 && n.y+n.h<=h+1)
     check(id+' notes clear one another, the visor and the switch',inBounds&&gaps.notes>0&&gaps.button>0&&(gaps.face===null||gaps.face>0),gaps)
     check(id+' pins end on visible notes',Object.keys(layout.notes).filter(n=>n!=='build').every(n=>layout.pins[n]?.every(Number.isFinite)),Object.keys(layout.pins))

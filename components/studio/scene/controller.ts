@@ -12,9 +12,10 @@ import { createScreenPlayer } from './screens/player';
 import { createRobotLook, type RobotLook } from './robot/look';
 import { ALL_LAYERS_MASK, LIVE_LAYER, ROOM_LAYER, createRenderPipeline, probePostSupport, type ContactShadowState, type RenderPipeline } from './render/pipeline';
 import { LOOK } from './render/look';
+import type { InspectRoom } from './inspect/room';
 import { easeInOut, forwardFor, solveFraming } from './render/framing';
 
-type SceneState = Pick<StudioSceneProps, 'selectedProjectId' | 'reducedMotion' | 'viewCommand' | 'interactionEnabled' | 'assistant' | 'projectFraming' | 'arrival'>;
+type SceneState = Pick<StudioSceneProps, 'selectedProjectId' | 'reducedMotion' | 'viewCommand' | 'interactionEnabled' | 'assistant' | 'projectFraming' | 'arrival' | 'inspecting'>;
 
 export interface StudioController {
   update(state: SceneState): void;
@@ -77,6 +78,9 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
   let roomDirty = true;
   let model: StudioModel | null = null;
   let screens: ReturnType<typeof createScreenPlayer> | null = null;
+  let inspecting = false;
+  let inspect: InspectRoom | undefined;
+  let loadingInspect = false;
   let pilot: StudioPilotAsset | null = null;
   let assistant = props.assistant;
   let reducedMotion = props.reducedMotion;
@@ -222,6 +226,7 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
     const release = (cleanup: () => void) => { try { cleanup(); } catch { /* Context may already be lost. */ } };
     cleanups.splice(0).forEach(release);
     if (screens) { screens.dispose(); screens = null; }
+    release(() => inspect?.dispose());
     shadows.splice(0).forEach((shadow) => release(() => shadow.dispose()));
     release(() => resources.dispose());
     if (pilot) {
@@ -450,8 +455,26 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
     canvas.dataset.studioLoopMode = mode;
   }
 
+  function setInspect(active: boolean) {
+    inspecting = active;
+    if (inspect) {
+      inspect.setActive(active, reducedMotion);
+      inspect.invalidate();
+    } else if (active && !loadingInspect) {
+      loadingInspect = true;
+      void import('./inspect/room').then(({ InspectRoom }) => {
+        if (disposed) return;
+        inspect = new InspectRoom(LOOK.transitions.inspectMs);
+        inspect.setActive(inspecting, reducedMotion);
+        invalidate();
+      }, fail);
+    }
+    cancelPointer();
+    invalidate();
+  }
+
   function schedule() {
-    if (disposed || !window || document.hidden || !inView || zeroSized || !(dirty || animating || (screens?.status === 'ready' && !reducedMotion)) || frame !== null) return;
+    if (disposed || !window || document.hidden || !inView || zeroSized || !(dirty || animating || (screens?.status === 'ready' && !reducedMotion && !inspecting)) || frame !== null) return;
     frame = window.requestAnimationFrame(render);
   }
 
@@ -705,8 +728,10 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
         setNumberHook('studioDpr', dpr);
         sizeDirty = false;
       }
-      const screenChanged = screens?.draw(now, reducedMotion) ?? false;
-      if (screenChanged && reducedMotion) roomDirty = true;
+      inspect?.advance(now);
+      const stillScreens = reducedMotion || inspecting;
+      const screenChanged = screens?.draw(now, stillScreens) ?? false;
+      if (screenChanged && stillScreens) roomDirty = true;
       if (!dirty && !animating && !screenChanged) { schedule(); return; }
       // Idle-only motion may run below the display rate; anything else draws now.
       if (beatPending) { beatPending = false; beatUntil = now + LOOK.loop.beatHoldMs; }
@@ -735,7 +760,7 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
         } catch { robotFailed(); robotMoving = false; }
       }
       if (renderer.shadowMap.needsUpdate) roomDirty = true;
-      const request = { scene: model.scene, camera, roomDirty, dim: roomDim(), contact: robot ? contact : null };
+      const request = { scene: model.scene, camera, roomDirty, dim: roomDim(), inspect, contact: robot ? contact : null };
       screens?.dim(!reducedMotion && pipeline.path === 'post' ? request.dim : 1);
       if (warmedFor !== robot) {
         warmedFor = robot;
@@ -762,6 +787,10 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
       setHook('studioRenderPath', pipeline.path);
       setHook('studioRenderFallback', pipeline.fallback);
       setNumberHook('studioRoomRenders', pipeline.roomRenders);
+      if (inspect) {
+        setNumberHook('studioInspectMix', inspect.mix, 3);
+        setNumberHook('studioInspectDraws', inspect.draws);
+      }
       setNumberHook('studioDim', request.dim, 3);
       setNumberHook('studioAssistantView', viewMix, 3);
       robotPendingFrame = false;
@@ -801,10 +830,10 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
         }
       } else robotInView = true;
       setHook('studioRobotInView', robotInView ? 'true' : 'false');
-      const viewMoving = framingMoving || arrivalState === 'moving' || arrivalState === 'waiting';
+      const viewMoving = framingMoving || Boolean(inspect?.moving) || arrivalState === 'moving' || arrivalState === 'waiting';
       animating = (robotMoving && robotInView) || viewMoving;
       const idleOnly = LOOK.loop.idleFps > 0 && !viewMoving && now >= beatUntil;
-      setLoopMode(animating ? (idleOnly ? 'idle-throttled' : 'continuous') : screens?.status === 'ready' && !reducedMotion ? 'continuous' : 'on-demand');
+      setLoopMode(animating ? (idleOnly ? 'idle-throttled' : 'continuous') : screens?.status === 'ready' && !reducedMotion && !inspecting ? 'continuous' : 'on-demand');
       schedule();
     } catch {
       fail();
@@ -838,8 +867,9 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
    */
   function updateCamera() {
     const blend = easeInOut(viewMix);
-    let effectiveYaw = yaw;
-    let effectivePitch = pitch;
+    const rest = inspecting ? (mobile ? STUDIO_VIEW.mobileHome : STUDIO_VIEW.desktopHome) : null;
+    let effectiveYaw = rest?.yaw ?? yaw;
+    let effectivePitch = rest?.pitch ?? pitch;
     let fov = layoutFov;
     if (blend > 0) {
       const view = projectPose ?? assistantView();
@@ -901,7 +931,7 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
     if (!command || !Number.isFinite(command.sequence) || command.sequence <= lastSequence) return;
     lastSequence = command.sequence;
     interruptArrival();
-    if (interactionEnabled && !assistant?.panelOpen) applyCommand(command.action);
+    if (interactionEnabled && !assistant?.panelOpen && !inspecting) applyCommand(command.action);
   }
 
   function canInteract() {
@@ -961,7 +991,7 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
           try { canvas.setPointerCapture(event.pointerId); capturedPointer = event.pointerId; } catch { /* Leaving cancels when capture is unavailable. */ }
         }
       }
-      if (gesture.axis === 'look') {
+      if (gesture.axis === 'look' && !inspecting) {
         yaw -= (event.clientX - gesture.lastX) * LOOK_DEGREES_PER_PIXEL;
         if (event.pointerType !== 'touch') pitch += (event.clientY - gesture.lastY) * LOOK_DEGREES_PER_PIXEL;
         applyPose();
@@ -1066,6 +1096,8 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
       const previousReduced = reducedMotion;
       assistant = state.assistant;
       reducedMotion = state.reducedMotion;
+      if (Boolean(state.inspecting) !== inspecting) setInspect(Boolean(state.inspecting));
+      else if (reducedMotion !== previousReduced) inspect?.setActive(inspecting, reducedMotion);
       if (screens && reducedMotion !== previousReduced) { roomDirty = true; invalidate(); }
       interactionEnabled = state.interactionEnabled ?? true;
       canvas.dataset.studioInteractionEnabled = String(interactionEnabled);
@@ -1185,6 +1217,7 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
     }
     canvas.dataset.studioInteractionEnabled = String(interactionEnabled);
     consumeCommand(props.viewCommand);
+    if (props.inspecting) setInspect(true);
     const token = generation;
     startRobot();
     void loadStudioPilot(loadAbort.signal).then((asset) => {

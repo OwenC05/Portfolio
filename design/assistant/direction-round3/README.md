@@ -69,6 +69,7 @@ The coordinator mocked this on the live room on 3 December and showed it on the 
   - Each figure in the steps comes from the run itself: the catalog's source count, the retrieval event's hits and time, the answer's citations, and the time to the done event.
   - The footnote comes from a committed record of the live test, with its date.
 - **On a phone.** While the trace is open, the panel rises to just under the source cards, through the holo layout's `--chat-y` and `--chat-max-h`. It settles back when the trace closes.
+  - The panel holds still while it is open. The cards keep floating above it, and the panel sits 10 px below the lowest point any card reaches as it floats. Text that someone is reading never moves. (Added 5 December, after `r3-trace` made the panel follow the cards; `r3-trace2` builds it.)
 - **The reading view.** `/ask` gets the same link under each answer.
 - **The model is never named.** The server already sends only "an AI model" as the writer, and the trace must never show anything else.
 - **Wording changed from the preview.** The trace claims only what the site checks:
@@ -116,6 +117,7 @@ Each lane is one Codex worker in its own worktree and branch, cut from `feature/
 | `r3-inspect` | Inspect mode and the way into it, from 4 December | New files under `components/studio/inspect/` and `components/studio/scene/inspect/`; the middle of the bottom bar; the inspect state in `StudioExperience.tsx` and `StudioScene.tsx`; the smallest hooks it needs in `scene/controller.ts`, `scene/render/pipeline.ts` and `scene/render/look.ts`; blueprint faces as new files under `scene/screens/`; `lib/assistant/ask-record.ts`, shared; a new `tests/assistant/studio-inspect.test.cjs` and `scripts/verify-studio-inspect.mjs` |
 | `r3-trace` | "How this answer was made", from 4 December | The answer block and its CSS in `components/studio/assistant/`; the phone rise in `assistant/holo/`; the answer view in `components/assistant/AssistantWorkbench.tsx` and its CSS; `lib/assistant/ask-record.ts`, shared; a new `tests/assistant/answer-trace.test.cjs` and `scripts/verify-answer-trace.mjs` |
 | `r3-corners` | Squarer monitor corners, from 4 December | The housing in `monitor()`; a helper in `scene/resources.ts` if needed; the tests that pin the housing |
+| `r3-trace2` | The phone panel holds still with the trace open, from 5 December | The trace placement in `components/studio/assistant/holo/stage.ts` and its rules in `components/studio/assistant/assistant.module.css`; `scripts/verify-answer-trace.mjs`; `tests/assistant/answer-trace.test.cjs` |
 | `r3-blog` (later) | The writing page as a research log | Starts after the owner picks the research content |
 
 `r3-read` and `r3-screens` both touch files that sit beside each other: `StudioShell.tsx` and `StudioExperience.tsx`. Neither edits the other's part. If you need a change in a file you do not own, ask the coordinator.
@@ -249,3 +251,26 @@ Merged locally as 83f03d3, from the lane's code and test commits c5a9f52 and b4a
 - **Frame cost.** No full-room redraws in any sample. The desktop GPU mean measured 8.19 and 7.51 ms after, against 6.78 before, on the same Intel UHD graphics. The spread between runs is too wide to pin it on this change. Handset timings remain open.
 - **Checks.** 283 studio tests (282 before, plus the new geometry test) and 300 assistant tests pass. Retrieval, typecheck, lint, the build, the script budget and 64 browser checks also pass. The merged tree is the lane's tested tree.
 - **Captures re-encoded.** The lane stored its captures losslessly, 9.8 MB in all. The coordinator re-encoded them as lossy WebP, 712 KB in all, and committed the report with them instead of the lane's docs commit 6cdeddd.
+
+### `r3-trace` merged, 5 December
+
+Merged locally as 024ded9, from the lane's commits 8a87d55 to e9c2fe4. The report is `r3-trace-report.md`. Its twelve captures were already lossy WebP, 908 KB in all.
+
+- **What it shows.** One disclosure under a finished written answer, in the Studio and at `/ask`. It covers the search with its ranked passages, the writing time, the quote check and Ask's record.
+  - It never shows under a search-only or declined answer, a failed run or a stream still running.
+  - A new question closes it.
+- **Where the figures come from.**
+  - The source count: the catalog's published records.
+  - The passages, their scores and the search time: the retrieval event.
+  - The writing time: the done event's time less the search time, so it also covers checking the reply.
+  - The quote count: the answer's citations.
+  - The footnote: `lib/assistant/ask-record.ts`.
+  - The writer is always "An AI model".
+- **Two changes at `/ask` beyond the trace.**
+  - The answer's passage numbers now follow the search ranking, so they match the trace and the source list.
+  - An opened passage marks its quote, so "Open a numbered passage to see its quote marked" is true on both pages.
+- **Held for a fix on phones.** The panel rises to 10 px under the cards as specified, but it follows their float every frame. So the text being read drifts with the cards, and the page lays out again on every frame. At 390 × 844, opening the trace added 6.52 ms of main-thread work per frame, against 2.79 ms at 1440 × 900. `r3-trace2` holds the panel still, as "The answer trace" now says.
+- **Checks.**
+  - Passing: 282 studio tests and 304 assistant tests (300 before, plus the trace's four), retrieval, typecheck, lint, the build, the script budget and 120 browser checks.
+  - Scripts across all routes grew by 2,033 Brotli bytes.
+  - The merged tree also holds the corner lane's changes, which this lane never ran with. `r3-trace2`'s baseline runs them together.

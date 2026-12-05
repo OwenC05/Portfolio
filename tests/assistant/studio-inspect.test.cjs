@@ -108,3 +108,17 @@ test('the measured 1024 × 768 desk folds Build first and only labels an exposed
     for(const box of [...Object.values(layout.boxes),...controls])assert.ok(clear(box,room.objects[tag]),tag)
   }
 })
+
+test('a note can move to leave a tag leader a clear route without folding', () => {
+  const { placeNotes } = load('components/studio/inspect/placement')
+  // The first collision-free arrangement for the notes leaves the headphones
+  // visible but cuts off their label. A second arrangement also clears its line.
+  const room = {width:423,height:292,beatSeconds:3.5,
+    objects:{music:{x:82,y:88,w:46,h:32}},
+    pins:{music:{x:105,y:104},projects:{x:110,y:180},research:{x:205,y:80},keyboards:{x:-20,y:0},coffee:{x:-20,y:0}},
+    screens:[{x:137,y:75,w:131,h:82},{x:230,y:129,w:66,h:95}]}
+  const sizes = {research:{w:118,h:59},build:{w:145,h:101},projects:{w:119,h:61},music:{w:172,h:17}}
+  const layout = placeNotes(room,sizes,{build:{w:105,h:26},projects:{w:73,h:26}},[{x:190.35,y:244,w:97,h:35}],null)
+  assert.deepEqual(layout.folded,[])
+  assert.ok(layout.boxes.music)
+})

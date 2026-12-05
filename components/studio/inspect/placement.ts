@@ -161,7 +161,9 @@ export function placeNotes(room: InspectProjection, open: Sizes, closed: Record<
       return candidates(sizes[id]!,preferred[id],[...solid,...(manual?.id === id ? [] : screens),...occupied],area)
     }
     function putCards(remaining: typeof order): boolean {
-      if (!remaining.length) return true
+      // If a tag has no clear leader, try another position for a note
+      // before dropping that tag from this folding tier.
+      if (!remaining.length) return putTag(0)
       // Give a card with only a narrow strip of free space first choice.
       // A card with no legal position rules out this entire arrangement.
       let id = remaining[0], choices = options(id)
@@ -180,8 +182,6 @@ export function placeNotes(room: InspectProjection, open: Sizes, closed: Record<
       }
       return false
     }
-    if (!putCards(order)) return null
-
     const routes: Rect[] = []
     function putTag(i: number): boolean {
       if (i === shown.length) return true
@@ -206,7 +206,7 @@ export function placeNotes(room: InspectProjection, open: Sizes, closed: Record<
       }
       return false
     }
-    return putTag(0) ? boxes : null
+    return putCards(order) ? boxes : null
   }
 
   // A very short viewport can run out of outer margin while there is still

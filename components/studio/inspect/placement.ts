@@ -151,6 +151,7 @@ export function placeNotes(room: InspectProjection, open: Sizes, closed: Record<
     const order = (phone ? ['research','projects','build'] as const : cards).filter(id => sizes[id])
     const boxes: Boxes = {}
     const occupied: Rect[] = []
+    const routes: Rect[] = []
     function options(id: typeof cards[number]) {
       const area = {...limits}
       if (phone && id === 'projects' && manual?.id !== id) {
@@ -158,12 +159,12 @@ export function placeNotes(room: InspectProjection, open: Sizes, closed: Record<
         area.h = h-edge-area.y
       }
       if (phone && id === 'research') area.h = Math.min(area.h,pins.research.y-area.y)
-      return candidates(sizes[id]!,preferred[id],[...solid,...(manual?.id === id ? [] : screens),...occupied],area)
+      return candidates(sizes[id]!,preferred[id],[...solid,...(manual?.id === id ? [] : screens),...occupied,...routes],area)
     }
-    function putCards(remaining: typeof order): boolean {
+    function putCards(remaining: typeof order, tagsPlaced = false): boolean {
       // If a tag has no clear leader, try another position for a note
       // before dropping that tag from this folding tier.
-      if (!remaining.length) return putTag(0)
+      if (!remaining.length) return tagsPlaced || putTag(0)
       // Give a card with only a narrow strip of free space first choice.
       // A card with no legal position rules out this entire arrangement.
       let id = remaining[0], choices = options(id)
@@ -176,14 +177,13 @@ export function placeNotes(room: InspectProjection, open: Sizes, closed: Record<
       for (const box of choices) {
         boxes[id] = box
         occupied.push(padded(box,gap))
-        if (putCards(rest)) return true
+        if (putCards(rest,tagsPlaced)) return true
         occupied.pop()
         delete boxes[id]
       }
       return false
     }
-    const routes: Rect[] = []
-    function putTag(i: number): boolean {
+    function putTag(i: number, clearScreens = false): boolean {
       if (i === shown.length) return true
       const id = shown[i], pin = pins[id]
       const otherObjects = shown.filter(other => other !== id).flatMap(other => [room.objects[other]!,ring(other)])
@@ -196,17 +196,25 @@ export function placeNotes(room: InspectProjection, open: Sizes, closed: Record<
         // The route touches its own label and pin by design. All other labels,
         // controls and tagged objects must leave the full stroke visible.
         if (segments.some(s => [...controls,...Object.values(boxes),...otherObjects].some(r => intersects(s,r)))) continue
+        if (clearScreens && segments.some(s => screens.some(r => intersects(s,r)))) continue
         boxes[id] = box
         occupied.push(padded(box,gap))
         routes.push(...segments)
-        if (putTag(i+1)) return true
+        if (putTag(i+1,clearScreens)) return true
         routes.length -= segments.length
         occupied.pop()
         delete boxes[id]
       }
       return false
     }
-    return putCards(order) ? boxes : null
+    if (!putCards(order)) return null
+    if (!routes.some(s => screens.some(r => intersects(s,r)))) return boxes
+    // A long line can run back across a blueprint. Keep the same open notes
+    // and tags if placing the labels near their objects leaves a clearer route.
+    const original = {...boxes}
+    for (const id of notes) delete boxes[id]
+    occupied.length = routes.length = 0
+    return putTag(0,true) && putCards(order,true) ? boxes : original
   }
 
   // A very short viewport can run out of outer margin while there is still

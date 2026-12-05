@@ -12,10 +12,11 @@ import { connect, newPage, navigate, evaluate, waitFor } from '../design/studio-
 const base = process.env.STUDIO_BASE || 'http://127.0.0.1:4363'
 const output = resolve(process.argv.slice(2).find(arg => !arg.startsWith('--')) || 'design/assistant/direction-round3/r3-inspect2')
 const record = new Set(['1440x900','1280x720','1024x768','390x844','360x800','320x568','844x390'])
-const matrix = [[1440,900],[1280,720],[1024,768],[390,844],[360,800],[320,568],[844,390],[1920,1080],[2560,1440],[1366,768],[414,896],[430,932],[320,844],[375,667],[667,375]]
+const matrix = [[1440,900],[1280,720],[1024,768],[390,844],[360,800],[320,568],[844,390],[1920,1080],[2560,1440],[1366,768],[414,896],[430,932],[320,844],[375,667],[667,375],[568,320],[320,480],[320,500],[320,400],[320,360],[480,270]]
+const readers = new Set(['320x400','320x360','480x270'])
 const canvas = "document.querySelector('#studio canvas')"
 const button = "document.getElementById('studio-inspect-switch')"
-const checks = [], layouts = {}, times = {}, errors = []
+const checks = [], layouts = {}, times = {}, heightSweeps = {}, errors = []
 const check = (label, ok, detail) => { checks.push({label,passed:!!ok,...(!ok && {detail})}); console.log((ok?'PASS  ':'FAIL  ')+label,ok?'':detail) }
 mkdirSync(output,{recursive:true})
 
@@ -125,8 +126,9 @@ function instrument() {
   }
   function getLayout(){
     const rect=el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height}}
-    const notes=Object.fromEntries([...document.querySelectorAll('[data-note]')].map(el=>[el.dataset.note,rect(el)]).filter(([,r])=>r.w>1))
-    const pins=Object.fromEntries([...document.querySelectorAll('[data-leader]')].filter(g=>getComputedStyle(g).display!=='none'&&g.querySelector('path').hasAttribute('d')).map(g=>[g.dataset.leader,[+g.lastElementChild.getAttribute('cx'),+g.lastElementChild.getAttribute('cy')]]))
+    const reader=document.querySelector('[data-reading-view] [data-inspect-reader]')
+    const notes=reader?{reader:rect(reader)}:Object.fromEntries([...document.querySelectorAll('[data-note]')].map(el=>[el.dataset.note,rect(el)]).filter(([,r])=>r.w>1))
+    const pins=Object.fromEntries([...document.querySelectorAll('[data-leader]')].filter(g=>g.getClientRects().length&&getComputedStyle(g).display!=='none'&&g.querySelector('path').hasAttribute('d')).map(g=>[g.dataset.leader,[+g.lastElementChild.getAttribute('cx'),+g.lastElementChild.getAttribute('cy')]]))
     const {screens,objects}=geometry()
     const tagInk={}
     for(const id of ['music','keyboards','coffee']){
@@ -146,18 +148,19 @@ function instrument() {
       tagInk[id]={ring:{x:r.x-s,y:r.y-s,w:r.w+2*s,h:r.h+2*s},segments}
     }
     const folded={}, manual=[]
-    for(const el of document.querySelectorAll('details[data-folded]')){
+    for(const el of reader?[reader]:document.querySelectorAll('details[data-folded]')){
       const summary=el.querySelector('summary'),range=document.createRange()
       range.selectNodeContents(summary)
       const rows=Array.from(range.getClientRects())
-      folded[el.dataset.note]={lines:rows.length,fits:rows.every(row=>row.right<=summary.getBoundingClientRect().right+.1)}
-      if(el.open)manual.push(el.dataset.note)
+      const id=el===reader?'reader':el.dataset.note
+      folded[id]={lines:rows.length,fits:rows.every(row=>row.right<=summary.getBoundingClientRect().right+.1)}
+      if(el.open)manual.push(id)
     }
     const controls=[...document.querySelectorAll('#studio [data-projects-open] :is(button,a[href])')]
       .filter(el=>el.getClientRects().length&&getComputedStyle(el).visibility==='visible').map(rect)
     const b=document.getElementById('studio-inspect-switch')
     const ask=document.querySelector('#studio [data-projects-open] button[aria-haspopup="dialog"]')
-    return {notes,pins,screens,objects,tagInk,folded,manual,controls,button:rect(b),ask:ask&&ask.getClientRects().length?rect(ask):null,face:faceBox(),viewport:[innerWidth,innerHeight],text:document.querySelector('[data-placed]')?.innerText}
+    return {notes,pins,screens,objects,tagInk,folded,manual,reader:!!reader,controls,button:rect(b),ask:ask&&ask.getClientRects().length?rect(ask):null,face:faceBox(),viewport:[innerWidth,innerHeight],text:document.querySelector('[data-placed]')?.innerText}
   }
   window.inspectEvidence={
     ready:()=>!!(scene&&renderer&&renderCallback),
@@ -265,6 +268,7 @@ async function layoutRun(cdp,w,h,reduced=false,direct=false) {
     const gaps={...initial.gaps}
     for(const [name,value] of Object.entries(sweep.minimum))gaps[name]=Math.min(gaps[name]??Infinity,value)
     const failures=[...new Set([...initial.failures,...sweep.failures])]
+    check(id+' uses the individual notes or the agreed small-window reader',layout.reader===readers.has(w+'x'+h),layout)
     check(id+' samples the layout and the moving visor for a complete robot beat',sweep.samples>1&&sweep.ms>=3500,sweep)
     check(id+' notes and tags clear all four screen faces',gaps.screen>0,failures)
     check(id+' tags expose their objects, pins and leaders to every label and control',
@@ -275,17 +279,34 @@ async function layoutRun(cdp,w,h,reduced=false,direct=false) {
       .every(text=>nodes.some(node=>!node.ignored&&node.name?.value===text)))
     layouts[id]={...layout,gaps,sweep}
     const inBounds=Object.values(layout.notes).every(n=>n.x >= -1 && n.y >= -1 && n.x+n.w<=w+1 && n.y+n.h<=h+1)
-    check(id+' notes clear one another, the visor and the switch',inBounds&&gaps.notes>0&&gaps.button>0&&(gaps.face===null||gaps.face>0),gaps)
-    check(id+' pins end on visible notes',Object.keys(layout.notes).filter(n=>n!=='build').every(n=>layout.pins[n]?.every(Number.isFinite)),Object.keys(layout.pins))
+    check(id+' notes clear one another, the visor and the switch',inBounds&&(layout.reader||gaps.notes>0)&&gaps.button>0&&(gaps.face===null||gaps.face>0),gaps)
+    check(id+' pins end on visible notes',layout.reader?Object.keys(layout.pins).length===0:Object.keys(layout.notes).filter(n=>n!=='build').every(n=>layout.pins[n]?.every(Number.isFinite)),Object.keys(layout.pins))
     if(phone) check(id+' way out sits above Ask',!!layout.ask&&layout.button.y+layout.button.h<=layout.ask.y&&layout.ask.y-layout.button.y-layout.button.h<30,{button:layout.button,ask:layout.ask})
-    if(phone) check(id+' leaves both front-facing project drawings exposed',layout.notes.projects.y>=layout.pins.projects[1] && layout.notes.research.y+layout.notes.research.h<=layout.pins.research[1],{notes:layout.notes,pins:layout.pins})
+    if(phone&&!layout.reader) check(id+' leaves both front-facing project drawings exposed',layout.notes.projects.y>=layout.pins.projects[1] && layout.notes.research.y+layout.notes.research.h<=layout.pins.research[1],{notes:layout.notes,pins:layout.pins})
     check(id+' keeps focus and announces inspection',await evaluate(page,`${button}===document.activeElement && ${button}.getAttribute('aria-pressed')==='true' && ${button}.parentElement.querySelector('[aria-live="polite"]').textContent==='Inspect mode on.' && getComputedStyle(document.querySelector('#studio > header')).visibility==='hidden'`))
     const before=await evaluate(page,`({faces:inspectEvidence.faces(), ink:+${canvas}.dataset.studioInspectDraws,room:+${canvas}.dataset.studioRoomRenders})`)
     await delay(250)
     const after=await evaluate(page,`({faces:inspectEvidence.faces(), ink:+${canvas}.dataset.studioInspectDraws,room:+${canvas}.dataset.studioRoomRenders})`)
     check(id+' draws the four static blueprints outside the cached edge pass',before.faces.every(f=>!f.original&&f.layer===2)&&before.ink>0&&JSON.stringify(before)===JSON.stringify(after),{before,after})
     if(record.has(id))await shot(page,id+'-inspect',w,h)
-    for(const n of Object.keys(layout.folded)){
+    if(layout.reader){
+      await evaluate(page,"document.querySelector('[data-inspect-reader] > summary').focus()");await key(page,'Enter')
+      await waitFor(page,"document.querySelector('[data-inspect-reader]').open")
+      const opened=await evaluate(page,'inspectEvidence.layout()')
+      const content=await evaluate(page,`(()=>{
+        const reader=document.querySelector('[data-inspect-reader]'),list=reader.lastElementChild
+        const headings=[...list.querySelectorAll('h3')].filter(el=>el.getClientRects().length&&getComputedStyle(el).display!=='none').map(el=>el.textContent)
+        list.focus();list.scrollTop=list.scrollHeight
+        const last=list.querySelector('[data-note="beat"] p').getBoundingClientRect(),area=list.getBoundingClientRect()
+        return {headings,scrolled:list.scrollTop>0,focused:document.activeElement===list,endVisible:last.bottom<=area.bottom+1&&last.bottom>area.top,
+          inkVisible:document.querySelector('[data-reading-view] > svg').getClientRects().length>0}
+      })()`)
+      check(id+' Notes opens in reading order and scrolls to One beat without leaders',content.scrolled&&content.focused&&content.endVisible&&!content.inkVisible&&
+        JSON.stringify(content.headings)===JSON.stringify(['How this studio is built','Dissertation and research','Projects','Ask','One beat']),content)
+      check(id+' the open reader clears the visor and controls',opened.manual.includes('reader')&&!clearances(opened).failures.length,clearances(opened))
+      layouts[id].readerOpen={box:opened.notes.reader,content}
+    }
+    for(const n of Object.keys(layout.folded).filter(n=>n!=='reader')){
       await evaluate(page,`document.querySelector('details[data-note="${n}"] summary').focus()`);await key(page,'Enter')
       await waitFor(page,`document.querySelector('details[data-note="${n}"]').open && !!document.querySelector('[data-placed]')`)
       const opened=await evaluate(page,'inspectEvidence.layout()'),expanded=clearances(opened)
@@ -318,6 +339,29 @@ async function layoutRun(cdp,w,h,reduced=false,direct=false) {
       await key(page,'Escape');await waitFor(page,`${canvas}.dataset.studioInspectMix==='0.000'`)
       check(id+' holds the home camera while reading and restores the prior direction',held===home&&(await evaluate(page,yaw))===previous,{home,held,previous})
     }
+  } finally {await page.close()}
+}
+
+async function sweepHeights(cdp,w,first,last) {
+  const page=await newPage(cdp,{width:w,height:first,dpr:1,reducedMotion:true,probe})
+  try {
+    await page.s('Page.bringToFront')
+    await navigate(page,base+'/');await settle(page)
+    await evaluate(page,`${button}.click()`);await waitFor(page,`${canvas}.dataset.studioInspectMix==='1.000'`)
+    const ranges=[],failures=[]
+    for(let height=first;height<=last;height++){
+      await page.s('Emulation.setDeviceMetricsOverride',{width:w,height,deviceScaleFactor:1,mobile:false})
+      const result=await evaluate(page,`new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>{
+        const layout=inspectEvidence.layout(), result=inspectClearances(layout)
+        done({mode:layout.reader?'Notes':Object.keys(layout.folded).sort().join(' + ')||'all open',
+          placed:!!document.querySelector('[data-placed]'), failures:result.failures})
+      }))))`)
+      if(!result.placed||result.failures.length)failures.push({height,...result})
+      if(ranges.at(-1)?.mode===result.mode)ranges.at(-1).last=height
+      else ranges.push({first:height,last:height,mode:result.mode})
+    }
+    heightSweeps[w]={ranges,failures}
+    check(w+'px width keeps its closed layout clear at every CSS pixel from '+first+' to '+last+' high',!failures.length,failures.slice(0,5))
   } finally {await page.close()}
 }
 function summary(sample) {
@@ -377,6 +421,8 @@ try {
   for(const [w,h] of matrix) {try{await layoutRun(cdp,w,h)}catch(e){check(w+'x'+h+' browser run',false,e.message)}}
   await layoutRun(cdp,390,844,true)
   await layoutRun(cdp,1024,768,false,true)
+  await sweepHeights(cdp,320,340,570)
+  await sweepHeights(cdp,480,250,390)
   if(!process.argv.includes('--layout-only'))for(const [w,h] of [[1440,900],[390,844]])await performanceRun(cdp,w,h)
   check('no uncaught browser errors',errors.length===0,errors)
 } finally {
@@ -387,7 +433,7 @@ try {
   assert.ok(basename(profile).startsWith('portfolio-inspect-chrome-'))
   await rm(profile,{recursive:true,force:true,maxRetries:4,retryDelay:200})
   const buildId=readFileSync('.next/BUILD_ID','utf8').trim()
-  writeFileSync(join(output,'verification.json'),JSON.stringify({buildId,checks,layouts,times,errors},null,2)+'\n')
+  writeFileSync(join(output,'verification.json'),JSON.stringify({buildId,checks,layouts,heightSweeps,times,errors},null,2)+'\n')
 }
 console.log(checks.filter(c=>c.passed).length+' passed, '+checks.filter(c=>!c.passed).length+' failed')
 if(checks.some(c=>!c.passed))process.exitCode=1

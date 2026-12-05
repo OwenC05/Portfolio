@@ -22,6 +22,15 @@ export interface StudioAssistantInput {
 /** How the scene frames a selected project's monitor while its sheet is open. */
 export type ProjectFraming = 'rail' | 'screen';
 
+export type InspectObject = 'research' | 'projects' | 'coffee' | 'keyboards' | 'music';
+export interface InspectProjection {
+  width: number;
+  height: number;
+  beatSeconds: number;
+  pins: Record<InspectObject, { x: number; y: number }>;
+  screens: Array<{ x: number; y: number; w: number; h: number }>;
+}
+
 export interface StudioSceneProps {
   selectedProjectId: ProjectId | null;
   reducedMotion: boolean;
@@ -49,6 +58,7 @@ export interface StudioSceneProps {
   arrival?: boolean;
   /** Shows the room drawing and holds the resting camera for its annotations. */
   inspecting?: boolean;
+  onInspectProjection?: (projection: InspectProjection) => void;
   /** The phone has finished fading in. Its anchored invitation can now take input. */
   onArrivalTagReady?: () => void;
   /** Called once when the arrival move has settled, or at once when it does not play. */

@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import type { PipelineFrame } from '../render/pipeline';
+import type { StudioModel } from '../types';
+import type { InspectProjection } from '@/lib/studio-contract';
+import { createBlueprintFaces } from '../screens/blueprint';
+import { projectInspectRoom } from './anchors';
 
 const vertex = /* glsl */`
 varying vec2 vUv;
@@ -78,11 +82,24 @@ export class InspectRoom {
   private room: THREE.WebGLRenderTarget | null = null;
   private directPass: THREE.ShaderMaterial | null = null;
 
-  constructor(private readonly durationMs: number) {}
+  private readonly faces: ReturnType<typeof createBlueprintFaces>;
+  private projection: InspectProjection | null = null;
+
+  constructor(private readonly durationMs: number, host: HTMLElement, private readonly model: StudioModel, wake: () => void) {
+    this.faces = createBlueprintFaces(host, model.targets, wake);
+  }
+
+  project(camera: THREE.PerspectiveCamera, width: number, height: number, publish: (value: InspectProjection) => void) {
+    if (this.projection?.width === width && this.projection.height === height) return;
+    this.projection = projectInspectRoom(this.model, camera, width, height);
+    publish(this.projection);
+  }
 
   get moving() { return this.mix !== this.to; }
 
   setActive(active: boolean, instant: boolean) {
+    this.faces.show(active);
+    if (!active) this.projection = null;
     const target = active ? 1 : 0;
     if (target !== this.to || instant) {
       this.from = this.mix;
@@ -162,6 +179,7 @@ export class InspectRoom {
   }
 
   dispose() {
+    this.faces.dispose();
     this.ink?.dispose();
     this.room?.depthTexture?.dispose();
     this.room?.dispose();

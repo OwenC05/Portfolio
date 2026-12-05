@@ -552,6 +552,7 @@ export function createRenderPipeline(renderer: THREE.WebGLRenderer): RenderPipel
 
   function renderDirect(frame: PipelineFrame) {
     renderer.setRenderTarget(null);
+    if (frame.roomDirty) frame.inspect?.invalidate();
     // Without a cache, dimming falls back to exposure and applies to the robot as well.
     renderer.toneMappingExposure = LOOK.exposure * frame.dim;
     if (frame.inspect && frame.inspect.mix > 0) frame.inspect.renderDirect(renderer, frame, pixelWidth, pixelHeight);

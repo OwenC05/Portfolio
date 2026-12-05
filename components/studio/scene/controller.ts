@@ -460,12 +460,11 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
     inspecting = active;
     if (inspect) {
       inspect.setActive(active, reducedMotion);
-      inspect.invalidate();
     } else if (active && !loadingInspect) {
       loadingInspect = true;
       void import('./inspect/room').then(({ InspectRoom }) => {
-        if (disposed) return;
-        inspect = new InspectRoom(LOOK.transitions.inspectMs);
+        if (disposed || !model) return;
+        inspect = new InspectRoom(LOOK.transitions.inspectMs, host, model, () => invalidate());
         inspect.setActive(inspecting, reducedMotion);
         invalidate();
       }, fail);
@@ -798,6 +797,7 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
       setHook('studioRenderFallback', pipeline.fallback);
       setNumberHook('studioRoomRenders', pipeline.roomRenders);
       if (inspect) {
+        if (inspecting && props.onInspectProjection) inspect.project(camera, width, height, props.onInspectProjection);
         setNumberHook('studioInspectMix', inspect.mix, 3);
         setNumberHook('studioInspectDraws', inspect.draws);
       }

@@ -24,6 +24,7 @@ import {
   RESEARCH_DESTINATION,
   projectAnchor,
   projectIdFromHash,
+  type InspectProjection,
   type ProjectFraming,
   type ProjectId,
   type SceneStatus,
@@ -32,6 +33,7 @@ import {
   type StudioViewCommand,
 } from '@/lib/studio-contract'
 import ProjectEvidence from './ProjectEvidence'
+import InspectSwitch from './inspect/InspectSwitch'
 import AssistantEntry from './assistant/AssistantEntry'
 import RobotTag from './RobotTag'
 import ProjectSheet from './ProjectSheet'
@@ -58,6 +60,7 @@ function firstStudioVisit() {
   }
 }
 
+const InspectNotes = dynamic(() => import('./inspect/InspectNotes'), { ssr: false })
 const StudioScene = dynamic<StudioSceneProps>(() => import('./StudioScene'), {
   ssr: false,
   loading: () => null,
@@ -120,6 +123,7 @@ export default function StudioExperience({
   const [projectsOpen, setProjectsOpen] = useState(false)
   const [sheet, setSheet] = useState<ProjectFraming>('rail')
   const [inspecting, setInspecting] = useState(false)
+  const [inspectRoom, setInspectRoom] = useState<InspectProjection | null>(null)
   const [introDone, setIntroDone] = useState(false)
   const [arrivalTagReady, setArrivalTagReady] = useState(false)
   const [arrivalRequested, setArrivalRequested] = useState(false)
@@ -580,6 +584,7 @@ export default function StudioExperience({
     if (active && panelIntent.current.kind !== 'none') return
     setInspecting(active)
     if (active) {
+      setInspectRoom(null)
       setProjectsOpen(false)
       setIntroDone(true)
     }
@@ -606,6 +611,7 @@ export default function StudioExperience({
             projectFraming={selectedProjectId && sceneStatus !== 'unavailable' ? sheet : null}
             arrival={arrival}
             inspecting={inspecting}
+            onInspectProjection={setInspectRoom}
             onArrivalTagReady={() => setArrivalTagReady(true)}
             onArrivalSettled={settleArrival}
             reducedMotion={reducedMotion}
@@ -638,7 +644,8 @@ export default function StudioExperience({
       projectFraming={sheet}
       arrivalStage={arrivalStage}
       inspecting={inspecting}
-      onInspectChange={changeInspect}
+      inspectSwitch={<InspectSwitch active={inspecting} onChange={changeInspect} />}
+      inspectOverlay={inspecting && inspectRoom ? <InspectNotes room={inspectRoom} robot={anchorChannel} /> : undefined}
       checkingEnhancement={enhancement === null}
       introDone={introDone}
       assistantEntry={

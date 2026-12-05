@@ -16,7 +16,6 @@ import {
   type SceneStatus,
   type StudioViewAction,
 } from '@/lib/studio-contract'
-import InspectSwitch from '@/components/studio/inspect/InspectSwitch'
 import styles from './studio.module.css'
 import room from './studio-room.module.css'
 import sheet from './project-sheet.module.css'
@@ -66,8 +65,9 @@ export interface StudioShellProps {
   robotTag?: ReactNode
   projectFraming: ProjectFraming
   arrivalStage: 'loading' | 'arriving' | 'settled'
-  inspecting: boolean
-  onInspectChange: (active: boolean) => void
+  inspecting?: boolean
+  inspectSwitch?: ReactNode
+  inspectOverlay?: ReactNode
   introDone: boolean
   checkingEnhancement: boolean
 }
@@ -192,8 +192,9 @@ export default function StudioShell({
   projectFraming,
   arrivalStage,
   introDone,
-  inspecting,
-  onInspectChange,
+  inspecting = false,
+  inspectSwitch,
+  inspectOverlay,
   checkingEnhancement,
 }: StudioShellProps) {
   const roomState: RoomState = enhanced ? sceneStatus : 'still'
@@ -266,6 +267,7 @@ export default function StudioShell({
           </div>
 
           {!documentView && robotTag}
+          {!documentView && inspectOverlay}
 
           <div
             className={documentView ? styles.dock : room.bottom}
@@ -327,9 +329,7 @@ export default function StudioShell({
               </ol>
             </nav>
 
-            {!documentView && (arrivalStage === 'settled' && roomState === 'ready' ? (
-              <InspectSwitch active={inspecting} onChange={onInspectChange} />
-            ) : status)}
+            {!documentView && (arrivalStage === 'settled' && roomState === 'ready' && inspectSwitch ? inspectSwitch : status)}
 
             {assistantEntry ? (
               <div className={chrome.ask}>{assistantEntry}</div>

@@ -313,7 +313,8 @@ export function createStudio(resources: SceneResources, pilotRoot: THREE.Group |
     const screen = group(`${id} monitor`, position);
     // Side displays turn toward the seat; the face stays a plain front-facing plane.
     screen.rotation.y = yaw;
-    block(screen, m.black, [0, 0, -0.005], [width + 0.06, height + 0.06, 0.1], true);
+    const housing = p.roundedBox([width + 0.06, height + 0.06, 0.1], 0.014);
+    p.mesh(screen, housing, m.black, [0, 0, -0.005], [1, 1, 1]);
     const face = resources.material(new THREE.MeshBasicMaterial({
       map: screenTexture(resources, id, 'night'), toneMapped: false,
     }));

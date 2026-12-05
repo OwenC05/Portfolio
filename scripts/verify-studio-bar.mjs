@@ -507,6 +507,16 @@ async function verifySize(cdp, viewport, rotated = false) {
         check(size+' looking at the robot replaces the bar invitation with its own clickable tag',
           trigger && besideRobot.inView && besideRobot.ask.join()==='robot',besideRobot.ask)
         verifyTabletRows(size+' robot in shot',besideRobot.geometry)
+        await click(page,switchBox(besideRobot))
+        await waitFor(page,stageReady)
+        const robotInspect = await barState(page)
+        verifyTabletRows(size+' Leave with robot in shot',robotInspect.geometry)
+        check(size+' Leave is reachable with the robot in view and Ask hidden',
+          robotInspect.inView && !robotInspect.ask.length && !robotInspect.misses.length && !robotInspect.overlaps.length,
+          {inView:robotInspect.inView,ask:robotInspect.ask,misses:robotInspect.misses,overlaps:robotInspect.overlaps})
+        results[size].inspectBesideRobot = {inView:robotInspect.inView,controls:robotInspect.controls}
+        await click(page,switchBox(robotInspect))
+        await waitFor(page,"document.getElementById('studio-inspect-switch').getAttribute('aria-pressed')==='false'")
         await evaluate(page,"document.querySelector('#studio button[aria-label=\"Reset view\"]').click()")
         await waitFor(page,barBox)
         trigger = await evaluate(page,barBox)

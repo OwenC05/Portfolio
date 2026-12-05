@@ -72,12 +72,23 @@ function observeRoom() {
               return [host.x + (p.x+1)*host.width/2, host.y + (1-p.y)*host.height/2]
             })
             if (id!=='studio') return {id, points}
-            // The rounded housing is the first mesh of the raised monitor in build-studio.ts.
-            const housing = face.parent.children[0], positions = housing.geometry.attributes.position
-            const frame = Array.from({length:positions.count},(_,i)=>{
-              const p = face.position.clone().fromBufferAttribute(positions,i).applyMatrix4(housing.matrixWorld).project(camera)
-              return [host.x + (p.x+1)*host.width/2, host.y + (1-p.y)*host.height/2]
+            // Static batching moves the rounded black housing out of its group.
+            // Read its actual vertices inside the monitor-local bounds from build-studio.ts.
+            const frame = [], inverse = face.parent.matrixWorld.clone().invert()
+            const point = face.position.clone(), local = point.clone()
+            world.traverse(mesh=>{
+              if (!mesh.isMesh || mesh.isInstancedMesh || mesh.material?.name!=='black') return
+              const positions = mesh.geometry.attributes.position
+              for (let i=0;i<positions.count;i++) {
+                point.fromBufferAttribute(positions,i).applyMatrix4(mesh.matrixWorld)
+                local.copy(point).applyMatrix4(inverse)
+                if (Math.abs(local.x)>(face.scale.x+.06)/2+.0001 || Math.abs(local.y)>(face.scale.y+.06)/2+.0001 ||
+                    Math.abs(local.z+.005)>.0501) continue
+                point.project(camera)
+                frame.push([host.x+(point.x+1)*host.width/2,host.y+(1-point.y)*host.height/2])
+              }
             })
+            if (frame.length<12) throw Error('Could not identify the raised monitor housing')
             return {id, points, frame}
           })
         }
@@ -374,7 +385,7 @@ async function headerEvidence(page, tablet, size) {
     if (tablet) await sharp(capture).webp({quality:85,lossless:false}).toFile(join(output,prefix+'-'+size+'-background.webp'))
     const {data,info} = await sharp(capture).removeAlpha().raw().toBuffer({resolveWithObject:true})
     const pose = await evaluate(page,"(() => {const d=document.querySelector('#studio canvas').dataset;return {yaw:d.studioYaw,pitch:d.studioPitch}})()")
-    return {screens,backdrop,pose,lines:lines.map(line=>({...line,...contrast(line,data,info),
+    return {screens,frame,backdrop,pose,lines:lines.map(line=>({...line,...contrast(line,data,info),
       nearest:clearance(line.box,screens),anchorNearest:clearance(line.box,anchorBounds),outerFrame:clearance(line.box,[frame])})),
       ...(tablet && {screenPixels:await darkenedScreenPixels(page,screens)})}
   } finally { await removeStyle(page,'bar-hide-copy') }
@@ -396,7 +407,7 @@ function verifyTabletRows(id, geometry) {
   check(id+' Inspect and Look stay at the left and right edges of row two',
     Math.abs(inspect[0]-projects[0])<=1 && Math.abs(look[2]-barRight)<=1 && Math.abs(mid(inspect)-mid(look))<=1,geometry)
   if (ask) check(id+' content-sized Ask sits 12 px left of Look',
-    Math.abs(look[0]-ask[2]-12)<=1 && Math.abs(mid(ask)-mid(look))<=1 &&
+    Math.abs(look[0]-ask[2]-12)<=1 && Math.abs(ask[3]-look[3])<=1 &&
       Math.abs(ask[2]-ask[0]-askIntrinsic)<=1 && ask[0]>=inspect[2],geometry)
 }
 

@@ -35,11 +35,29 @@ What that settles:
 - **The monitor corners are squarer.** See "Squarer monitor corners" below. Lane `r3-corners`.
 - **What the research screen says** comes from a pass over his dissertation folder, which he asked the coordinator to make. Nothing from that folder reaches the site, these notes or the board until he picks the lines.
 
+## What the owner decided, 5 December 2026
+
+After a fuller pass over the folder, the coordinator put six questions to him. His answer, in his words:
+
+> "all dates leave out 4 dec. No supervisor name, yes, yes, yes"
+
+What that settles:
+
+- **The research log starts with three lines**, newest first. No line or date on the site mentions 4 December.
+  - 1 Dec 2026: "Research question accepted. First a HotpotQA baseline, then the paraphrases."
+  - 12 Nov 2026: "Qwen running on a university GPU, answering 20 test questions with and without retrieval."
+  - 5 Nov 2026: "Chose my topic: what paraphrases of one source do to a RAG system's evidence and answers."
+- **No supervisor is named** anywhere on the site.
+- **Research gets a page of its own, `/research`.** The raised screen opens it instead of `/writing`.
+- **The practice run's figures appear, labelled as a practice set.**
+  - With retrieval, 11 of 16 answerable questions had every fact they needed, against 1 of 16 without.
+  - Of 43 citations, 8 supported their claim.
+- **The page lists the papers the work builds on**, grouped by theme.
+
 ## Still open
 
 - **The current role's title.** The preview's line, "AI engineer at LexisNexis Risk Solutions", follows his CV, and he approved the preview. The site's sources say "AI engineering contractor". The line stands unless he says otherwise.
-- **The research log's first lines.** These must be his own words, or lines he picks. Until he does, the log is empty and the raised screen shows only the published account.
-- **Where the research block lives:** at the top of the writing page, or on a page of its own. It waits on the same pass. Lane `r3-blog` starts after it.
+- **The research page's look and words.** The coordinator shows him a mock first. Lane `r3-research` builds it after he approves.
 
 ## Thinner bezels
 
@@ -143,7 +161,7 @@ Each lane is one Codex worker in its own worktree and branch, cut from `feature/
 | `r3-trace2` | The phone panel holds still with the trace open, from 5 December | The trace placement in `components/studio/assistant/holo/stage.ts` and its rules in `components/studio/assistant/assistant.module.css`; `scripts/verify-answer-trace.mjs`; `tests/assistant/answer-trace.test.cjs` |
 | `r3-inspect2` | Notes that never cover a screen or hide a tag's object, from 5 December | `components/studio/inspect/placement.ts`, `InspectNotes.tsx` and `inspect.module.css`; `scripts/verify-studio-inspect.mjs`; `tests/assistant/studio-inspect.test.cjs` |
 | `r3-join` (after `r3-trace2` and `r3-inspect2`) | Every check on the joined branch, and a fresh SCRIPT and PASSING record | `components/studio/inspect/verified-record.ts`, through `scripts/refresh-studio-inspect-record.mjs` |
-| `r3-blog` (later) | The writing page as a research log | Starts after the owner picks the research content |
+| `r3-research` (after `r3-join` and the owner's approval of the mock) | The research page, `/research`; the raised screen's cards and link; the research log | Set in its brief. It refreshes the PASSING record at the end. |
 
 `r3-read` and `r3-screens` both touch files that sit beside each other: `StudioShell.tsx` and `StudioExperience.tsx`. Neither edits the other's part. If you need a change in a file you do not own, ask the coordinator.
 

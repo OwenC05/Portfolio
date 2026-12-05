@@ -1077,6 +1077,11 @@
 
   .stage[data-trace-open='true'] .chat { --holo-trace-retracted: 0; }
 
+  /* The raised sheet has its own scrollport above the moving room. */
+  .stage[data-trace-open='true'] .chatBody {
+    contain: layout paint;
+  }
+
   @media (prefers-reduced-motion: no-preference) {
     .stage[data-trace-open] .chat { transition: --holo-trace-retracted var(--holo-chat-move); }
   }

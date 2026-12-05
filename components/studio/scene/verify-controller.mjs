@@ -1590,6 +1590,48 @@ test('S-T3 actual model opaque omissions are exactly selectable surfaces and ded
   controller.dispose(); h.assertReleased();
 });
 
+test('all four monitor housings share a true radius, enclose their planes and keep the existing black draw', async () => {
+  const h = harness({ realModel: true }); const controller = h.mount(); await h.flush();
+  const black = h.model.occluders.filter(mesh => mesh.material.name === 'black' && mesh.castShadow && mesh.receiveShadow);
+  const radius = 0.014, tolerance = 0.00005;
+  // A circular fillet's 45-degree point is this far in from each outside edge.
+  const diagonal = radius * (1 - Math.SQRT1_2);
+  const housingDraws = new Set();
+  assert.equal(h.model.targets.length, 4);
+  for (const { id, surface, border } of h.model.targets) {
+    const group = surface.parent;
+    const borderMesh = group.children.find(mesh => mesh.material === border);
+    const halfWidth = surface.scale.x / 2 + 0.03, halfHeight = surface.scale.y / 2 + 0.03;
+    function cast(x, y, fromBack = false) {
+      const origin = group.localToWorld(new THREE.Vector3(x, y, fromBack ? -0.12 : 0.12));
+      const direction = new THREE.Vector3(0, 0, fromBack ? 1 : -1).transformDirection(group.matrixWorld);
+      return new THREE.Raycaster(origin, direction, 0, 0.18).intersectObjects(black, false)[0];
+    }
+    function depthAt(x, y, fromBack = false) {
+      return group.worldToLocal(cast(x, y, fromBack).point).z;
+    }
+    const housing = cast(0, 0).object;
+    housingDraws.add(housing);
+    assert.ok(Math.abs(depthAt(0, 0) - 0.045) < tolerance, id + ' front face');
+    assert.ok(Math.abs(depthAt(halfWidth / 2, halfHeight / 2, true) + 0.055) < tolerance, id + ' rear face');
+    for (const sign of [-1, 1]) {
+      assert.ok(Math.abs(depthAt(sign * (halfWidth - diagonal), 0) - (0.045 - diagonal)) < tolerance, id + ' depth at side');
+      assert.ok(Math.abs(depthAt(0, sign * (halfHeight - diagonal)) - (0.045 - diagonal)) < tolerance, id + ' depth at top/bottom');
+      for (const other of [-1, 1]) {
+        const corner = inset => cast(sign * (halfWidth - inset), other * (halfHeight - inset));
+        assert.equal(corner(diagonal - tolerance), undefined, id + ' outside silhouette');
+        assert.equal(corner(diagonal + tolerance)?.object, housing, id + ' inside silhouette');
+        for (const plane of [surface, borderMesh]) {
+          assert.equal(cast(sign * plane.scale.x / 2, other * plane.scale.y / 2)?.object, housing, id + ' plane corner backed by housing');
+        }
+      }
+    }
+    if (id !== 'studio') assert.equal(cast(0, -surface.scale.y / 2 - 0.095)?.object, housing, id + ' housing and hinge share their draw');
+  }
+  assert.equal(housingDraws.size, 1);
+  controller.dispose(); h.assertReleased();
+});
+
 /** Run one registered verifier test with a single source substitution in a separate VM. */
 async function mutationFailure(targetName, label, file, before, after) {
   const suiteURL = new URL('./verify-controller.mjs', import.meta.url);

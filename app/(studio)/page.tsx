@@ -64,6 +64,7 @@ export default function StudioPage() {
           <Link href="/ask">Ask the portfolio</Link>
           <Link href="/work">Work & background</Link>
           <Link href="/writing">Writing</Link>
+            <Link href="/research">Research</Link>
           {studioProfile.links.map((link) => (
             <a key={link.href} href={link.href}>
               {link.label}

@@ -17,6 +17,7 @@ export default function AskPage() {
         <Link href="/">Owen Cheung</Link>
         <Link href="/work">Work & background</Link>
         <Link href="/writing">Writing</Link>
+        <Link href="/research">Research</Link>
       </nav>
       <AssistantWorkbench
         generationEnabled={writtenAnswersEnabled(process.env)}

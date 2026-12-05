@@ -8,7 +8,7 @@ import styles from '../content.module.css'
 
 export function generateStaticParams() {
   return publishedKnowledge
-    .filter((record) => record.category !== 'writing')
+    .filter((record) => record.category !== 'writing' && record.id !== 'dissertation')
     .map(({ slug }) => ({ slug }))
 }
 
@@ -40,6 +40,7 @@ export default async function WorkDetail({
           <Link href="/work">All work</Link>
           <Link href="/ask">Ask the portfolio</Link>
           <Link href="/writing">Writing</Link>
+          <Link href="/research">Research</Link>
           <Link href="/">Studio</Link>
         </nav>
         <article className={styles.article}>

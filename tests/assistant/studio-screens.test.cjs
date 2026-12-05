@@ -40,23 +40,31 @@ const { researchScreen, researchTiming, createResearch } = get('research')
 const { createDissertation, dissertationTiming } = get('dissertation')
 const { createCopilot, copilotTiming } = get('copilot')
 const { createTypeforge, typingTiming, practice } = get('typeforge')
-const titles = ['Research in progress', 'How the comparison works', 'What it exposed']
+const titles = ['The question', 'The plan', 'The practice run']
 
-test('research cards use the published date, exact account and card order with an empty owner log', () => {
+test('research cards show the three approved log lines, question, plan and practice figures in order', () => {
   const { researchLog } = load(path.join(root, 'lib/knowledge/research-log'))
   const { findPublishedKnowledge } = load(path.join(root, 'lib/knowledge/catalog'))
-  assert.deepEqual(researchLog, [])
   const {cards, updated} = researchScreen(researchLog, findPublishedKnowledge('dissertation').updatedAt)
-  assert.equal(updated, 'UPDATED 15 NOV 2026')
-  assert.deepEqual(researchScreen([], '2029-01-01').updated, 'UPDATED 1 JAN 2029')
-  assert.deepEqual(cards.map(c => c.title), titles)
-  assert.deepEqual(cards[0].paragraphs, ['Preparatory benchmark completed: plain Qwen against the same model given paragraph-level TF-IDF retrieval.'])
-  assert.deepEqual(cards[0].stats, [['20','QUESTIONS'],['40','PRIMARY OUTPUTS'],['4','SCORING CHECKS']])
-  assert.deepEqual(cards[1].bullets, ['Same questions and generation settings for both conditions.',
-    'Reference answers kept out of generation; warm-up calls left out of results.',
-    'Scoring separates required facts, unsupported claims, citation support and abstention.'])
-  assert.deepEqual(cards[2].paragraphs, ['Answers that contradicted themselves, missed a condition or cited an unrelated paragraph.'])
-  assert.equal(cards[2].key, 'Finding evidence and supporting an answer are separate problems.')
+  assert.equal(updated, 'UPDATED 1 DEC 2026')
+  assert.deepEqual(cards.map(c => c.title), ['Latest', ...titles])
+  assert.deepEqual(cards[0].lines, [
+    { date: '2026-12-01', text: 'Research question accepted. First a HotpotQA baseline, then the paraphrases.' },
+    { date: '2026-11-12', text: 'Qwen running on a university GPU, answering 20 test questions with and without retrieval.' },
+    { date: '2026-11-05', text: 'Chose my topic: what paraphrases of one source do to a RAG system’s evidence and answers.' },
+  ])
+  assert.deepEqual(researchLog, cards[0].lines)
+  assert.deepEqual(cards[1].paragraphs, ['Under a fixed retrieved-evidence token budget, how does increasing the number of paraphrased documents from a parent source affect the performance of a RAG system?'])
+  assert.deepEqual(cards[2].bullets, [
+    'Dec to Feb: a HotpotQA baseline, with and without retrieval.',
+    'Feb to Mar: two, then five reworded copies, against unrelated paragraphs.',
+    'Measured: the answers, and whether both paragraphs reached the model.',
+  ])
+  assert.deepEqual(cards[3].paragraphs, ['A practice set of 20 made-up questions, with and without retrieval.'])
+  assert.deepEqual(cards[3].stats, [['11/16', 'ALL FACTS, WITH RETRIEVAL'], ['1/16', 'ALL FACTS, WITHOUT'], ['8/43', 'CITATIONS BACKED']])
+  const fallback = researchScreen([], '2029-01-01')
+  assert.equal(fallback.updated, 'UPDATED 1 JAN 2029')
+  assert.deepEqual(fallback.cards, cards.slice(1))
 })
 
 test('Latest leads with the newest three fixture entries, preserving same-day order and the source list', () => {
@@ -75,7 +83,7 @@ test('all four canvases draw the approved labels and hold their exact still and 
   assert.deepEqual(typingTiming, {period:9.5,reset:9.1,still:99})
   assert.deepEqual(practice, ['a small practice.','a steady rhythm.','a space to focus.'])
   const cases = [
-    [createResearch,0,768,432,[0,7.7,14.7],['DISSERTATION AND RESEARCH','UNIVERSITY OF BATH / FINAL YEAR','UPDATED 15 NOV 2026',...titles]],
+    [createResearch,0,768,432,[0,7.7,14.7,21.7],['DISSERTATION AND RESEARCH','UNIVERSITY OF BATH / FINAL YEAR','UPDATED 1 DEC 2026','Latest',...titles]],
     [createDissertation,7.6,768,432,[0,7.6,11,209,220],['SELECTED WORK','Retrieval & inference','PLAIN / RETRIEVAL-AUGMENTED','QUESTION','PLAIN','WITH RETRIEVAL','TF-IDF','RETRIEVAL','QWEN','¶ 3','¶ 9','¶ 14','REQUIRED FACTS','UNSUPPORTED CLAIMS','CITATION SUPPORT','ABSTENTION','01   DISSERTATION ENGINEERING','QUESTION 01 OF 20','QUESTION 02 OF 20','QUESTION 20 OF 20']],
     [createCopilot,8.6,400,640,[.5,2,5,7,9],['SELECTED WORK','Application','Copilot','QUEUED','RETRIEVING','DRAFTING','IN REVIEW','APPROVED','01  EVIDENCE','02  DRAFT','03  HUMAN REVIEW','1','2','Waiting for a person','Approved by a person','DURABLE JOBS / EXPLICIT STATE','02 / IN DEVELOPMENT']],
     [createTypeforge,99,400,640,[2,8.6],['SELECTED WORK','TypeForge','LOCAL-FIRST / TYPING',...practice,'INTERVAL','PREDICTED','03 / TYPEFORGE']],
@@ -104,7 +112,7 @@ test('changes, holds, card transitions, counters and resets follow the preview c
 
 test('the research destination, frame sizing and exact thin monitor construction stay pinned', () => {
   const contract = load(path.join(root,'lib/studio-contract'))
-  assert.equal(contract.RESEARCH_DESTINATION, '/writing')
+  assert.equal(contract.RESEARCH_DESTINATION, '/research')
   assert.deepEqual(contract.PROJECT_IDS, ['dissertation','copilot','typeforge'])
   const source = fs.readFileSync(path.join(screens,'../build-studio.ts'),'utf8').split('  function monitor(')[1].split("  monitor('dissertation'")[0]
   for (const fragment of ['[width + 0.06, height + 0.06, 0.1]', '[width + 0.022, height + 0.022, 1]',

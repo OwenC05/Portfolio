@@ -3,7 +3,7 @@ import type { AnchorChannel } from './studio-anchors';
 
 export const PROJECT_IDS = ['dissertation', 'copilot', 'typeforge'] as const;
 
-export const RESEARCH_DESTINATION = '/writing';
+export const RESEARCH_DESTINATION = '/research';
 
 export type ProjectId = typeof PROJECT_IDS[number];
 export type SceneStatus = 'loading' | 'ready' | 'unavailable';

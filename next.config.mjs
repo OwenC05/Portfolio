@@ -21,7 +21,10 @@ const nextConfig = {
   },
   typedRoutes: true,
   async redirects() {
-    return [{ source: '/studio', destination: '/', permanent: false }]
+    return [
+      { source: '/studio', destination: '/', permanent: false },
+      { source: '/work/dissertation', destination: '/research', permanent: true },
+    ]
   },
 }
 

@@ -65,6 +65,9 @@ export interface StudioShellProps {
   robotTag?: ReactNode
   projectFraming: ProjectFraming
   arrivalStage: 'loading' | 'arriving' | 'settled'
+  inspecting?: boolean
+  inspectSwitch?: ReactNode
+  inspectOverlay?: ReactNode
   introDone: boolean
   checkingEnhancement: boolean
 }
@@ -189,13 +192,16 @@ export default function StudioShell({
   projectFraming,
   arrivalStage,
   introDone,
+  inspecting = false,
+  inspectSwitch,
+  inspectOverlay,
   checkingEnhancement,
 }: StudioShellProps) {
   const roomState: RoomState = enhanced ? sceneStatus : 'still'
   const documentView = !enhanced || sceneStatus === 'unavailable'
   const chrome = documentView ? styles : room
   const readingSheet = !documentView && dialogVariant === 'project'
-  const lookDisabled = !enhanced || selectedProjectId !== null
+  const lookDisabled = !enhanced || selectedProjectId !== null || inspecting
   const status = (
     <p
       className={documentView ? styles.status : room.hint}
@@ -223,6 +229,7 @@ export default function StudioShell({
       data-document={documentView || undefined}
       data-arrival={documentView ? undefined : arrivalStage}
       data-intro={introDone ? 'done' : 'open'}
+      data-inspecting={inspecting || undefined}
       data-enhanced={enhanced}
       data-selected-project={selectedProjectId ?? undefined}
       data-assistant-open={assistantOpen ? 'true' : undefined}
@@ -260,6 +267,7 @@ export default function StudioShell({
           </div>
 
           {!documentView && robotTag}
+          {!documentView && inspectOverlay}
 
           <div
             className={documentView ? styles.dock : room.bottom}
@@ -321,7 +329,7 @@ export default function StudioShell({
               </ol>
             </nav>
 
-            {!documentView && status}
+            {!documentView && (arrivalStage === 'settled' && roomState === 'ready' && inspectSwitch ? inspectSwitch : status)}
 
             {assistantEntry ? (
               <div className={chrome.ask}>{assistantEntry}</div>

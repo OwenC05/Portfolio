@@ -47,6 +47,7 @@ export const LOOK = {
   transitions: {
     /** Camera framing and room dim, open and close (a partial reversal takes proportionally less). */
     assistantMs: 700,
+    inspectMs: 350,
   },
   /** Soft contact shadow on the surface under the robot, drawn per frame in the live layer. */
   contactShadow: {

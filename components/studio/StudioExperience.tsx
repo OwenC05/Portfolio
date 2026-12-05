@@ -24,6 +24,7 @@ import {
   RESEARCH_DESTINATION,
   projectAnchor,
   projectIdFromHash,
+  type InspectProjection,
   type ProjectFraming,
   type ProjectId,
   type SceneStatus,
@@ -32,6 +33,7 @@ import {
   type StudioViewCommand,
 } from '@/lib/studio-contract'
 import ProjectEvidence from './ProjectEvidence'
+import InspectSwitch from './inspect/InspectSwitch'
 import AssistantEntry from './assistant/AssistantEntry'
 import RobotTag from './RobotTag'
 import ProjectSheet from './ProjectSheet'
@@ -58,6 +60,7 @@ function firstStudioVisit() {
   }
 }
 
+const InspectNotes = dynamic(() => import('./inspect/InspectNotes'), { ssr: false })
 const StudioScene = dynamic<StudioSceneProps>(() => import('./StudioScene'), {
   ssr: false,
   loading: () => null,
@@ -119,6 +122,8 @@ export default function StudioExperience({
   const [viewCommand, setViewCommand] = useState<StudioViewCommand | null>(null)
   const [projectsOpen, setProjectsOpen] = useState(false)
   const [sheet, setSheet] = useState<ProjectFraming>('rail')
+  const [inspecting, setInspecting] = useState(false)
+  const [inspectRoom, setInspectRoom] = useState<InspectProjection | null>(null)
   const [introDone, setIntroDone] = useState(false)
   const [arrivalTagReady, setArrivalTagReady] = useState(false)
   const [arrivalRequested, setArrivalRequested] = useState(false)
@@ -166,6 +171,7 @@ export default function StudioExperience({
       // Invalidate the request and its source markers before replacing content.
       if (current.kind === 'assistant') actions.close()
       if (target.kind !== 'none') {
+        setInspecting(false)
         setIntroDone(true)
         setArrivalRequested(false)
       }
@@ -569,8 +575,20 @@ export default function StudioExperience({
   }
   const updateSceneStatus = useCallback((status: SceneStatus) => {
     setSceneStatus(status)
-    if (status === 'unavailable') settleArrival()
+    if (status === 'unavailable') {
+      setInspecting(false)
+      settleArrival()
+    }
   }, [settleArrival])
+  const changeInspect = useCallback((active: boolean) => {
+    if (active && panelIntent.current.kind !== 'none') return
+    setInspecting(active)
+    if (active) {
+      setInspectRoom(null)
+      setProjectsOpen(false)
+      setIntroDone(true)
+    }
+  }, [])
   const markUnavailable = useCallback(() => updateSceneStatus('unavailable'), [updateSceneStatus])
   const projectIndex = studioProjects.findIndex(
     (project) => project.id === selectedProjectId
@@ -592,6 +610,8 @@ export default function StudioExperience({
             selectedProjectId={selectedProjectId}
             projectFraming={selectedProjectId && sceneStatus !== 'unavailable' ? sheet : null}
             arrival={arrival}
+            inspecting={inspecting}
+            onInspectProjection={setInspectRoom}
             onArrivalTagReady={() => setArrivalTagReady(true)}
             onArrivalSettled={settleArrival}
             reducedMotion={reducedMotion}
@@ -623,6 +643,9 @@ export default function StudioExperience({
       sceneViewportRef={sceneViewportRef}
       projectFraming={sheet}
       arrivalStage={arrivalStage}
+      inspecting={inspecting}
+      inspectSwitch={<InspectSwitch active={inspecting} onChange={changeInspect} />}
+      inspectOverlay={inspecting && inspectRoom ? <InspectNotes room={inspectRoom} robot={anchorChannel} /> : undefined}
       checkingEnhancement={enhancement === null}
       introDone={introDone}
       assistantEntry={

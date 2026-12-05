@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { LOOK } from './look';
+import type { InspectRoom } from '../inspect/room';
 
 /** Static room geometry. Everything the room builder creates stays on this default layer. */
 export const ROOM_LAYER = 0;
@@ -21,6 +22,7 @@ export interface PipelineFrame {
   roomDirty: boolean;
   /** Room brightness multiplier, 1 = undimmed. The live layer is never dimmed on the post path. */
   dim: number;
+  inspect?: InspectRoom;
   contact: ContactShadowState | null;
 }
 
@@ -74,6 +76,8 @@ const COMPOSITE_FRAGMENT = /* glsl */`
 uniform sampler2D tColor;
 uniform sampler2D tDepth;
 uniform float dim;
+uniform sampler2D ink;
+uniform float inkMix;
 uniform mat4 viewInverse;
 uniform mat4 projectionInverse;
 uniform vec4 contact;
@@ -81,6 +85,7 @@ uniform vec2 contactShape;
 varying vec2 vUv;
 void main() {
   vec4 room = texture2D(tColor, vUv);
+  if (inkMix > 0.0) room = mix(room, texture2D(ink, vUv), inkMix);
   float depth = texture2D(tDepth, vUv).r;
   float shade = 1.0;
   if (contactShape.x > 0.0) {
@@ -283,6 +288,7 @@ export function createRenderPipeline(renderer: THREE.WebGLRenderer): RenderPipel
   /** Live content of the last live pass, or 'all' when the next one must draw the whole frame. */
   let lastLive: PixelRect | null | 'all' = 'all';
   let lastDim = Number.NaN;
+  let lastInspectMix = 0;
   /** Where this frame differs from the last one, or null when all of it may. */
   let frameChanged: PixelRect | null = null;
   /** The prefilter target holds the previous frame's result, made with this threshold and knee. */
@@ -321,6 +327,7 @@ export function createRenderPipeline(renderer: THREE.WebGLRenderer): RenderPipel
     compositeGeometry.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 2, 0, 0, 2], 2));
     const compositeMaterial = passMaterial(COMPOSITE_FRAGMENT, {
       tColor: { value: cache.texture }, tDepth: { value: cache.depthTexture }, dim: { value: 1 },
+      ink: { value: null }, inkMix: { value: 0 },
       viewInverse: { value: new THREE.Matrix4() }, projectionInverse: { value: new THREE.Matrix4() },
       contact: { value: new THREE.Vector4(0, 0, 0, 1) }, contactShape: { value: new THREE.Vector2() },
     }, { depthTest: true, depthWrite: true, depthFunc: THREE.AlwaysDepth, side: THREE.DoubleSide });
@@ -545,9 +552,11 @@ export function createRenderPipeline(renderer: THREE.WebGLRenderer): RenderPipel
 
   function renderDirect(frame: PipelineFrame) {
     renderer.setRenderTarget(null);
+    if (frame.roomDirty) frame.inspect?.invalidate();
     // Without a cache, dimming falls back to exposure and applies to the robot as well.
     renderer.toneMappingExposure = LOOK.exposure * frame.dim;
-    renderer.render(frame.scene, frame.camera);
+    if (frame.inspect && frame.inspect.mix > 0) frame.inspect.renderDirect(renderer, frame, pixelWidth, pixelHeight);
+    else renderer.render(frame.scene, frame.camera);
   }
 
   /**
@@ -620,9 +629,11 @@ export function createRenderPipeline(renderer: THREE.WebGLRenderer): RenderPipel
     validate();
     const mask = camera.layers.mask;
     frameChanged = null;
-    let whole = lastLive === 'all' || frame.dim !== lastDim;
+    const mix = frame.inspect?.mix ?? 0;
+    let whole = lastLive === 'all' || frame.dim !== lastDim || mix !== lastInspectMix;
     try {
       if (frame.roomDirty || !cacheValid) {
+        frame.inspect?.invalidate();
         p.frameTarget.resolveDepthBuffer = true;
         p.frameTarget.scissorTest = false;
         camera.layers.set(ROOM_LAYER);
@@ -649,6 +660,11 @@ export function createRenderPipeline(renderer: THREE.WebGLRenderer): RenderPipel
       renderer.autoClear = false;
       p.frameTarget.resolveDepthBuffer = false;
       const uniforms = p.compositeMaterial.uniforms;
+      // At either endpoint the live pass reads just one cached colour texture.
+      const drawing = mix > 0 ? frame.inspect!.texture(renderer, p.cache) : null;
+      uniforms.tColor.value = mix === 1 ? drawing : p.cache.texture;
+      uniforms.ink.value = drawing;
+      uniforms.inkMix.value = mix === 1 ? 0 : mix;
       uniforms.dim.value = frame.dim;
       uniforms.viewInverse.value = camera.matrixWorld;
       uniforms.projectionInverse.value = camera.projectionMatrixInverse;
@@ -686,6 +702,7 @@ export function createRenderPipeline(renderer: THREE.WebGLRenderer): RenderPipel
       if (disposed || !post) return;
       lastLive = !bounded ? 'all' : live ? copyRect(lastRect, live) : null;
       lastDim = frame.dim;
+      lastInspectMix = mix;
     } finally {
       p.composite.removeFromParent();
       p.displayGroup.removeFromParent();

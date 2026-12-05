@@ -1,0 +1,178 @@
+{
+  "buildId": "lugpBq3b6Q3VxwsBxFXUD",
+  "baseline": true,
+  "checks": [
+    {
+      "name": "desktop idle sample stays on the cached post path",
+      "passed": true,
+      "detail": 0
+    },
+    {
+      "name": "phone idle sample stays on the cached post path",
+      "passed": true,
+      "detail": 0
+    },
+    {
+      "name": "phone idle robot is visible in the additional sample",
+      "passed": true,
+      "detail": 2
+    }
+  ],
+  "measurements": {
+    "desktop": {
+      "inView": "true",
+      "loop": "continuous",
+      "pending": 0,
+      "gpuTimer": true,
+      "isolated": false,
+      "renderer": "ANGLE (Intel, Intel(R) UHD Graphics (0x00009A60) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "path": "post",
+      "dpr": 1,
+      "renderDpr": 1,
+      "targets": [
+        "studio",
+        "dissertation",
+        "copilot",
+        "typeforge"
+      ],
+      "cpuMs": {
+        "n": 361,
+        "mean": 3.188088642263016,
+        "p50": 1.7999999821186066,
+        "p95": 9.299999982118607
+      },
+      "gpuMs": {
+        "n": 361,
+        "mean": 5.655585711911357,
+        "p50": 5.54302,
+        "p95": 7.043593
+      },
+      "drawCalls": {
+        "n": 361,
+        "mean": 45,
+        "p50": 45,
+        "p95": 45
+      },
+      "intervalMs": {
+        "n": 360,
+        "mean": 16.664166666666667,
+        "p50": 16.699999999999818,
+        "p95": 16.80000000000109
+      },
+      "missed60Hz": 0,
+      "intervals": 360,
+      "dropRate": 0,
+      "roomRedraws": 0,
+      "compositor": {
+        "elapsedMs": 6030.144,
+        "begin": 362,
+        "drawn": 360,
+        "dropped": 1
+      }
+    },
+    "phone": {
+      "inView": "false",
+      "loop": "continuous",
+      "pending": 0,
+      "gpuTimer": true,
+      "isolated": false,
+      "renderer": "ANGLE (Intel, Intel(R) UHD Graphics (0x00009A60) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "path": "post",
+      "dpr": 2,
+      "renderDpr": 1.5,
+      "targets": [
+        "studio",
+        "dissertation",
+        "copilot",
+        "typeforge"
+      ],
+      "cpuMs": {
+        "n": 94,
+        "mean": 6.581914895709525,
+        "p50": 6.4000000059604645,
+        "p95": 11.099999994039536
+      },
+      "gpuMs": {
+        "n": 94,
+        "mean": 3.890893797872341,
+        "p50": 3.874791,
+        "p95": 4.490833
+      },
+      "drawCalls": {
+        "n": 94,
+        "mean": 20,
+        "p50": 20,
+        "p95": 20
+      },
+      "intervalMs": {
+        "n": 93,
+        "mean": 64.32903225806452,
+        "p50": 49.900000000001455,
+        "p95": 200
+      },
+      "missed60Hz": 10,
+      "intervals": 349,
+      "dropRate": 0.027855153203342618,
+      "roomRedraws": 0,
+      "compositor": {
+        "elapsedMs": 6009.313,
+        "begin": 361,
+        "drawn": 121,
+        "dropped": 0
+      }
+    },
+    "phone-right": {
+      "inView": "true",
+      "loop": "continuous",
+      "pending": 0,
+      "gpuTimer": true,
+      "isolated": false,
+      "renderer": "ANGLE (Intel, Intel(R) UHD Graphics (0x00009A60) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "path": "post",
+      "dpr": 2,
+      "renderDpr": 1.5,
+      "targets": [
+        "studio",
+        "dissertation",
+        "copilot",
+        "typeforge"
+      ],
+      "cpuMs": {
+        "n": 360,
+        "mean": 3.1858333322736954,
+        "p50": 1.600000023841858,
+        "p95": 8.400000005960464
+      },
+      "gpuMs": {
+        "n": 360,
+        "mean": 3.356936741666667,
+        "p50": 3.298437,
+        "p95": 4.198593
+      },
+      "drawCalls": {
+        "n": 360,
+        "mean": 35.888888888888886,
+        "p50": 35,
+        "p95": 37
+      },
+      "intervalMs": {
+        "n": 359,
+        "mean": 16.66434540389972,
+        "p50": 16.69999999999709,
+        "p95": 16.799999999999272
+      },
+      "missed60Hz": 0,
+      "intervals": 359,
+      "dropRate": 0,
+      "roomRedraws": 0,
+      "compositor": {
+        "elapsedMs": 6012.297,
+        "begin": 361,
+        "drawn": 361,
+        "dropped": 0
+      },
+      "turns": 2
+    }
+  },
+  "captures": []
+}

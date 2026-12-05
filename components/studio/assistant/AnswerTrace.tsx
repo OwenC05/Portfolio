@@ -44,8 +44,9 @@ export default function AnswerTrace({ hits, citations, retrievalMs, writingMs, o
     const area = scrollArea.current
     if (!open || !link || !block || !area) return
     // A short trace still needs enough room below the link to scroll it into place.
+    const inset = Math.ceil(link.getBoundingClientRect().top - block.getBoundingClientRect().top)
     const fit = () => {
-      block.style.minHeight = `${Math.max(0, area.clientHeight - 12)}px`
+      block.style.minHeight = `${Math.max(0, area.clientHeight + inset - 12)}px`
     }
     fit()
     area.scrollTop += link.getBoundingClientRect().top - area.getBoundingClientRect().top - 12

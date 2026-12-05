@@ -364,7 +364,7 @@
   line-height: 1.55;
 }
 .traceNote {
-  margin: 1rem 0 0.25rem;
+  margin: 1rem 0 0.75rem;
   color: var(--ink-soft);
   font-size: 0.92rem;
 }

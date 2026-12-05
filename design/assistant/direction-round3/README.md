@@ -470,7 +470,7 @@ Merged locally as 65431d9, from the lane's commits 86926d5 to 42d23e5. The merge
 
 ### `r3-tablet` merged, 5 December
 
-Merged locally as fd19862, from the lane's commits 01954ff to 2af792b. The merged tree is the lane's own. The report is `r3-tablet-report.md`. It is not live yet: `main` stays at 0d4e816 until the owner says so.
+Merged locally as fd19862, from the lane's commits 01954ff to 2af792b. The merged tree is the lane's own. The report is `r3-tablet-report.md`. It went live on 5 December, when the owner said yes.
 
 - **Why.** After going live, the coordinator swept the live site at about 50 window sizes. Phones and windows 1100 px and wider were clean. Between 768 and 1100 px:
   - The bar's middle column shrank to about 50 px. The 166 px Inspect switch spilled over TypeForge and Look left, and most clicks on TypeForge reached Inspect.
@@ -512,4 +512,4 @@ Merged locally as fd19862, from the lane's commits 01954ff to 2af792b. The merge
   - `/`, `/research`, `/work`, `/writing` and `/ask` load.
   - `/work/dissertation` answers with a permanent redirect to `/research`.
   - The old site was a single page. Its `/cv/Owen_Cheung_CV.pdf` and `/projects` links were already missing, so no working address was lost.
-- **Waiting.** `r3-tablet` (fd19862) waits for the owner's word to go live.
+- **The tablet fix.** With the owner's word, `r3-tablet` followed later on 5 December, as a fast-forward of `main` from 0d4e816.

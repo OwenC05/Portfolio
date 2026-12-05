@@ -56,6 +56,10 @@ export function makePrimitives(resources: SceneResources) {
   const plane = resources.geometry(new THREE.PlaneGeometry(1, 1));
   const orientation = new THREE.Vector3(0, 1, 0);
 
+  function roundedBox(size: XYZ, radius: number) {
+    return resources.geometry(new RoundedBoxGeometry(...size, 2, radius));
+  }
+
   function mesh(
     parent: THREE.Object3D,
     geometry: THREE.BufferGeometry,
@@ -85,7 +89,28 @@ export function makePrimitives(resources: SceneResources) {
     return item;
   }
 
-  return { box, rounded, cylinder, sphere, torus, plane, mesh, rod };
+  return { box, rounded, roundedBox, cylinder, sphere, torus, plane, mesh, rod };
+}
+
+/** Differently sized rounded boxes can share a draw by baking their static vertex data once. */
+function mergeRoundedBoxes(batch: THREE.Mesh[], resources: SceneResources) {
+  const count = batch.reduce((sum, mesh) => sum + mesh.geometry.attributes.position.count, 0);
+  const positions = new Float32Array(count * 3);
+  const normals = new Float32Array(count * 3);
+  const uvs = new Float32Array(count * 2);
+  const normalMatrix = new THREE.Matrix3();
+  let offset = 0;
+  for (const mesh of batch) {
+    const { position, normal, uv } = mesh.geometry.attributes;
+    positions.set(position.clone().applyMatrix4(mesh.matrixWorld).array, offset * 3);
+    normals.set(normal.clone().applyNormalMatrix(normalMatrix.getNormalMatrix(mesh.matrixWorld)).array, offset * 3);
+    uvs.set(uv.array, offset * 2);
+    offset += position.count;
+  }
+  return resources.geometry(new THREE.BufferGeometry())
+    .setAttribute('position', new THREE.BufferAttribute(positions, 3))
+    .setAttribute('normal', new THREE.BufferAttribute(normals, 3))
+    .setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
 }
 
 /** Bake static meshes into material/geometry batches, including repeated keys and rack parts. */
@@ -94,7 +119,9 @@ export function instanceStaticMeshes(scene: THREE.Scene, resources: SceneResourc
   const batches = new Map<string, THREE.Mesh[]>();
   scene.traverse((object) => {
     if (!(object instanceof THREE.Mesh) || object.userData.interactive || Array.isArray(object.material)) return;
-    const key = `${object.geometry.uuid}:${object.material.uuid}:${object.castShadow}:${object.receiveShadow}`;
+    const geometry = object.geometry;
+    const shape = geometry instanceof RoundedBoxGeometry && !geometry.index ? 'rounded-box' : geometry.uuid;
+    const key = `${shape}:${object.material.uuid}:${object.castShadow}:${object.receiveShadow}`;
     const batch = batches.get(key) ?? [];
     batch.push(object);
     batches.set(key, batch);
@@ -102,16 +129,20 @@ export function instanceStaticMeshes(scene: THREE.Scene, resources: SceneResourc
   batches.forEach((batch) => {
     if (batch.length < 2) return;
     const first = batch[0];
-    const instanced = new THREE.InstancedMesh(first.geometry, first.material, batch.length);
-    instanced.castShadow = first.castShadow;
-    instanced.receiveShadow = first.receiveShadow;
-    batch.forEach((item, index) => {
-      instanced.setMatrixAt(index, item.matrixWorld);
-      item.removeFromParent();
-    });
-    instanced.instanceMatrix.needsUpdate = true;
-    instanced.computeBoundingSphere();
-    resources.instances.add(instanced);
-    scene.add(instanced);
+    let combined: THREE.Mesh;
+    if (batch.every((item) => item.geometry === first.geometry)) {
+      const instanced = new THREE.InstancedMesh(first.geometry, first.material, batch.length);
+      batch.forEach((item, index) => instanced.setMatrixAt(index, item.matrixWorld));
+      instanced.instanceMatrix.needsUpdate = true;
+      instanced.computeBoundingSphere();
+      resources.instances.add(instanced);
+      combined = instanced;
+    } else {
+      combined = new THREE.Mesh(mergeRoundedBoxes(batch, resources), first.material);
+    }
+    combined.castShadow = first.castShadow;
+    combined.receiveShadow = first.receiveShadow;
+    batch.forEach((item) => item.removeFromParent());
+    scene.add(combined);
   });
 }

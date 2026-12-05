@@ -105,3 +105,108 @@ test('the dated live record reports failed checks and partial quote counts when 
     failedChecks: 2, quotes: 41, quotesExact: 39 })(run)
   assert.match(changed, /30 test questions on 3 February: 22 answered, 6 declined before any model call, 2 failed the checks\. 39 of 41 quotes exact\./)
 })
+
+test('the compact trace holds its slots and clears the floating cards through every relative phase', async () => {
+  const THREE = await import('three')
+  const { realAsset, presentationModule, input, loadTs } = await import('../../components/studio/scene/robot/test-support.mjs')
+  const { ASSISTANT_VIEW, STUDIO_VIEW } = load('components/studio/scene/view-config.ts')
+  const { solveFraming, forwardFor } = loadTs('../render/framing.ts', { three: THREE })
+  const { createHoloStage } = load('components/studio/assistant/holo/stage.ts')
+  const { createAnchorChannel } = load('lib/studio-anchors.ts')
+  const w = 390, h = 844, f = ASSISTANT_VIEW.phone
+  const camera = new THREE.PerspectiveCamera(f.fov, w / h, STUDIO_VIEW.near, STUDIO_VIEW.far)
+  camera.position.fromArray(STUDIO_VIEW.eye)
+  const { yaw, pitch } = solveFraming(STUDIO_VIEW.eye, ASSISTANT_VIEW.focus, f.fov, w / h, 2 * f.headX - 1, 1 - 2 * f.headY)
+  camera.lookAt(forwardFor(yaw, pitch, new THREE.Vector3()).add(camera.position))
+  camera.updateMatrixWorld(true)
+  const asset = await realAsset()
+  const robot = presentationModule.createPresentation(asset)
+  const answer = input({ count: 4 })
+  const channel = createAnchorChannel()
+  const paintH = 71.578125
+  let cardWidth = 152
+  const cards = [1, 2, 3, 4].map(rank => ({
+    dataset: { runId: 'run', hitKey: 'hit-' + rank, rank: String(rank) },
+    get offsetWidth() { return cardWidth }, offsetHeight: Math.round(paintH), style: {},
+  }))
+  const chat = { offsetHeight: 464, getBoundingClientRect: () => ({ top: 370, left: 10, width: 370, height: 464 }) }
+  const host = { getBoundingClientRect: () => ({ top: 0, left: 0, width: w, height: h }) }
+  let now = 0, frame
+  const win = {
+    innerWidth: w, innerHeight: h, performance: { now: () => now },
+    requestAnimationFrame: fn => { frame = fn; return 1 }, cancelAnimationFrame() {},
+    addEventListener() {}, removeEventListener() {},
+    getComputedStyle: () => ({ fontSize: '16px', width: cardWidth + 'px', height: paintH + 'px' }),
+  }
+  const sheetVars = new Map(), writes = []
+  const stage = {
+    dataset: {}, ownerDocument: { defaultView: win },
+    querySelector: () => chat, querySelectorAll: sel => sel === '[data-holo-card]' ? cards : [],
+    style: { setProperty(name, value) {
+      if (name === '--card-w') cardWidth = parseFloat(value)
+      if (['--chat-y', '--chat-max-h', '--chat-rest-y'].includes(name)) {
+        sheetVars.set(name, parseFloat(value))
+        writes.push(name)
+      }
+    } },
+  }
+  const holo = createHoloStage({ stage, channel, host: () => host })
+  const state = { runId: 'run', items: cards.map(({ dataset }) => ({ key: dataset.hitKey, rank: Number(dataset.rank) })), selectedKey: null,
+    sceneReady: true, generationEnabled: true, writtenAnswer: true, reducedMotion: false, traceOpen: false }
+  const head = new THREE.Vector3(), tray = new THREE.Vector3()
+  const pixels = p => { p.project(camera); return { x: (1 + p.x) * w / 2, y: (1 - p.y) * h / 2 } }
+  function tick() {
+    now += 1000 / 60
+    robot.setPointer(new THREE.Vector2(Math.sin(now / 800), 0))
+    robot.advance(now)
+    robot.readAnchors(head, tray)
+    const scale = h / (-2 * head.clone().applyMatrix4(camera.matrixWorldInverse).z * Math.tan(f.fov * Math.PI / 360))
+    channel.publish({ head: pixels(head), tray: pixels(tray), visible: true, pxPerUnit: scale, hostWidth: w, hostHeight: h })
+    const callback = frame
+    frame = undefined
+    callback?.(now)
+  }
+  const cardBottom = card => {
+    const [, y] = /translate3d\([^,]+, ([-\d.]+)px, 0\) scale\(1\.0000\)/.exec(card.style.transform)
+    return Number(y) + paintH
+  }
+  try {
+    robot.apply(answer, false)
+    holo.update(state)
+    for (let i = 0; i < 240; i++) tick()
+    const open = { ...state, traceOpen: true }
+    const closedEdges = cards.map(cardBottom)
+    holo.update(open)
+    assert.deepEqual(cards.map(cardBottom), closedEdges, 'opening retargets the springs in place')
+    for (let i = 0; i < 30; i++) tick()
+    writes.length = 0
+    const slotWidths = new Set()
+    let minEdge = Infinity, maxEdge = -Infinity
+    // 3.5 s for the robot and 3.8 s for the card: 133 s covers every relative phase.
+    for (let i = 0; i < 133 * 60; i++) {
+      tick()
+      const edge = Math.max(...cards.map(cardBottom))
+      slotWidths.add(cardWidth)
+      minEdge = Math.min(minEdge, edge)
+      maxEdge = Math.max(maxEdge, edge)
+    }
+    assert.ok(maxEdge - minEdge > 18, 'the card follows both the robot and its own float')
+    assert.equal(writes.length, 0, 'the settled sheet rewrote ' + [...new Set(writes)].join(', ') + ' ' + writes.length + ' times')
+    assert.equal(slotWidths.size, 1, 'the head turn keeps the open slot widths')
+    const closest = sheetVars.get('--chat-y') - maxEdge
+    assert.ok(Math.abs(closest - 10) <= 0.5, 'closest approach: ' + closest)
+    const openEdges = cards.map(cardBottom), endpoints = [...sheetVars]
+    holo.update(state)
+    assert.deepEqual(cards.map(cardBottom), openEdges, 'closing releases the springs in place')
+    assert.deepEqual([...sheetVars], endpoints, 'the return starts from the open sheet position')
+    holo.update({ ...open, reducedMotion: true })
+    robot.apply(answer, true)
+    tick()
+    assert.ok(Math.abs(sheetVars.get('--chat-y') - Math.max(...cards.map(cardBottom)) - 10) < 0.03,
+      'reduced motion has no float allowance')
+  } finally {
+    holo.dispose()
+    robot.dispose()
+    asset.dispose()
+  }
+})

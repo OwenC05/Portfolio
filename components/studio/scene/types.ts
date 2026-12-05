@@ -1,5 +1,5 @@
 import type * as THREE from 'three';
-import type { ProjectId } from '@/lib/studio-contract';
+import type { InspectTag, ProjectId } from '@/lib/studio-contract';
 
 export type ScreenId = ProjectId | 'studio';
 
@@ -13,6 +13,8 @@ export interface StudioTarget {
 export interface StudioModel {
   scene: THREE.Scene;
   targets: StudioTarget[];
+  /** Original world-space mesh bounds, retained before the procedural room is batched. */
+  inspectBounds?: Record<InspectTag, THREE.Box3>;
   /** Live opaque blockers after batching; excludes target faces and dedicated highlight planes. */
   occluders: THREE.Mesh[];
   /** Optional live surfaces; generated cards are blockers only. */

@@ -7,9 +7,17 @@ import { fileURLToPath } from 'node:url'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const record = join(root, 'components/studio/inspect/verified-record.ts')
-const run = (file, args) => execFileSync(file, args, {
-  cwd: root, encoding: 'utf8', windowsHide: true, maxBuffer: 16 * 1024 * 1024,
-})
+function run(file, args) {
+  try {
+    return execFileSync(file, args, {
+      cwd: root, encoding: 'utf8', windowsHide: true, maxBuffer: 16 * 1024 * 1024,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+  } catch (error) {
+    process.stderr.write(String(error.stdout || '') + String(error.stderr || ''))
+    throw new Error(file + ' ' + args.join(' ') + ' failed with exit ' + (error.status ?? error.code))
+  }
+}
 const git = (...args) => run('git', args).trim()
 const node = (...args) => run(process.execPath, args)
 function npm(...args) {

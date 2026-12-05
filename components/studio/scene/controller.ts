@@ -840,7 +840,7 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
         }
       } else robotInView = true;
       setHook('studioRobotInView', robotInView ? 'true' : 'false');
-      const viewMoving = framingMoving || Boolean(inspect?.moving) || arrivalState === 'moving' || arrivalState === 'waiting';
+      const viewMoving = framingMoving || arrivalState === 'moving' || arrivalState === 'waiting' || Boolean(inspect?.moving);
       animating = (robotMoving && robotInView) || viewMoving;
       const idleOnly = LOOK.loop.idleFps > 0 && !viewMoving && now >= beatUntil;
       setLoopMode(animating ? (idleOnly ? 'idle-throttled' : 'continuous') : screens?.status === 'ready' && !reducedMotion && !inspecting ? 'continuous' : 'on-demand');

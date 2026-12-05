@@ -1,9 +1,9 @@
 // Written by scripts/refresh-studio-inspect-record.mjs from a clean production build.
 export const inspectRecord = {
-  revision: '5a507b7d57a44ecfca0a3d00cd96fb3600280153',
+  revision: '6b4dabd8ffad0971eeb81b932b8168787bd5c8df',
   date: '2026-12-05',
-  brotliBytes: 445917,
+  brotliBytes: 458734,
   scene: 282,
-  assistant: 300,
+  assistant: 304,
   retrieval: 17,
 } as const

@@ -63,10 +63,44 @@
 .overlay summary { margin: 0; font-size: 14px; white-space: nowrap; cursor: pointer; }
 .overlay details[data-folded][open] summary { margin-bottom: 5px; }
 
-.overlay [data-note][data-omitted], .overlay[data-portrait] .tag, .overlay[data-portrait] [data-note='ask'], .overlay[data-portrait] [data-note='beat'],
-.overlay:not([data-robot]) [data-note='ask'], .overlay:not([data-robot]) [data-note='beat'] {
+.overlay [data-note][data-omitted], .overlay[data-portrait] .tag,
+.overlay[data-portrait]:not([data-reading-view]) :is([data-note='ask'],[data-note='beat']),
+.overlay:not([data-robot],[data-reading-view]) :is([data-note='ask'],[data-note='beat']) {
   width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
 }
+
+.reader, .readingList { display: contents; }
+.overlay[data-reading-view] .leaders { display: none; }
+.overlay[data-reading-view] .reader {
+  display: block;
+  position: absolute;
+  box-sizing: border-box;
+  width: max-content;
+  padding: 4px 10px;
+  border: 1px solid rgba(255,185,104,.3);
+  border-radius: 5px;
+  background: rgba(16,12,8,.84);
+  pointer-events: auto;
+}
+.overlay[data-reading-view] .reader > summary { display: list-item; }
+.overlay[data-reading-view] .reader[open] > summary { border-bottom: 1px solid rgba(255,185,104,.3); padding-bottom: 3px; }
+.overlay[data-reading-view] .readingList {
+  display: block;
+  position: absolute;
+  inset: 26px 0 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.overlay[data-reading-view] .readingList :is(.build,.note) {
+  position: static;
+  width: auto;
+  margin: 0;
+  padding: 6px 10px;
+  border: 0;
+  background: none;
+}
+.overlay[data-reading-view] .build p { display: block; }
+.overlay[data-reading-view] .scope { position: static; width: auto; height: auto; clip-path: none; white-space: normal; }
 .overlay[data-portrait] g:is([data-leader='ask'],[data-leader='beat'],[data-leader='keyboards'],[data-leader='music'],[data-leader='coffee']),
 .overlay:not([data-robot]) g:is([data-leader='ask'],[data-leader='beat']) { display: none; }
 

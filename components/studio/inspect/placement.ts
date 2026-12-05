@@ -77,13 +77,38 @@ export function leader(pin: Point, card: Rect) {
   return 'M'+pin.x+' '+pin.y+points.slice(1).map((p,i) => p.x === points[i].x ? ' V'+p.y : ' H'+p.x).join('')
 }
 
+/** When even two folded notes cannot fit, one disclosure opens into the
+ * largest reading area clear of the controls and visor. Its closed heading
+ * also clears every screen. */
+export function placeReader(room: InspectProjection, heading: Size, controls: Rect[], face: Rect | null, open: boolean): Rect | null {
+  const blocked = [...controls,...(face ? [face] : [])].map(r => padded(r,5))
+  for (const edge of [8,1,0]) {
+    const area = {x:edge,y:edge,w:room.width-2*edge,h:room.height-2*edge}
+    if (!open) {
+      const [box] = candidates(heading,area,[...blocked,...room.screens.map(r=>padded(r,1))],area)
+      if (box) return box
+      continue
+    }
+    const lefts = [edge,...blocked.map(b=>b.x+b.w)], rights = [room.width-edge,...blocked.map(b=>b.x)]
+    const tops = [edge,...blocked.map(b=>b.y+b.h)], bottoms = [room.height-edge,...blocked.map(b=>b.y)]
+    let best: Rect | null = null
+    for (const x of lefts) for (const y of tops) for (const right of rights) for (const bottom of bottoms) {
+      const box = {x,y,w:Math.min(right-x,440),h:bottom-y}
+      if (x<edge || y<edge || x+box.w>room.width-edge || bottom>room.height-edge ||
+        box.w<heading.w || box.h<heading.h || blocked.some(b=>intersects(box,b))) continue
+      if (!best || box.w*box.h>best.w*best.h) best=box
+    }
+    if (best) return best
+  }
+  return null
+}
+
 export function placeNotes(room: InspectProjection, open: Sizes, closed: Record<Foldable, Size>,
   controls: Rect[], face: Rect | null, expanded?: {id: Foldable; size: Size}): Layout | null {
   const {width:w,height:h,pins} = room
   const phone = w < 768 && w < h, short = h < 545, compact = phone && h <= 710
-  const edge = phone ? (compact ? 9 : 16) : short ? 8 : Math.max(12,w*.014)
+  const margin = phone ? (compact ? 9 : 16) : short ? 8 : Math.max(12,w*.014)
   const gap = phone || short ? 5 : 9
-  const limits = {x:edge,y:edge,w:w-2*edge,h:h-2*edge}
   const fixed = [...controls, ...(face ? [face] : [])].map(r => padded(r,gap))
   const screens = room.screens.map(r => padded(r,1))
   const ring = (id: InspectTag) => padded({...pins[id],w:0,h:0},6)
@@ -99,7 +124,8 @@ export function placeNotes(room: InspectProjection, open: Sizes, closed: Record<
   subsets.sort((a,b) => b.length-a.length)
   const tiers: Foldable[][] = compact ? [['build','projects']] : [[],['build'],['build','projects']]
 
-  function arrange(folded: Foldable[], shown: InspectTag[], manual?: typeof expanded): Boxes | null {
+  function arrange(folded: Foldable[], shown: InspectTag[], edge: number, manual?: typeof expanded): Boxes | null {
+    const limits = {x:edge,y:edge,w:w-2*edge,h:h-2*edge}
     const sizes = {...open}
     for (const id of folded) sizes[id] = closed[id]
     if (manual) sizes[manual.id] = manual.size
@@ -183,12 +209,16 @@ export function placeNotes(room: InspectProjection, open: Sizes, closed: Record<
     return putTag(0) ? boxes : null
   }
 
-  for (const folded of tiers) {
-    if (!arrange(folded,[])) continue
-    const manual = expanded && folded.includes(expanded.id) ? expanded : undefined
-    for (const shown of subsets) {
-      const boxes = arrange(folded,shown,manual)
-      if (boxes) return {boxes,folded}
+  // A very short viewport can run out of outer margin while there is still
+  // room for the notes and all of their clearances within the viewport.
+  for (const edge of [margin,4,1]) {
+    for (const folded of tiers) {
+      if (!arrange(folded,[],edge)) continue
+      const manual = expanded && folded.includes(expanded.id) ? expanded : undefined
+      for (const shown of subsets) {
+        const boxes = arrange(folded,shown,edge,manual)
+        if (boxes) return {boxes,folded}
+      }
     }
   }
   return null

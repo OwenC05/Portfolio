@@ -81,6 +81,7 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
   let inspecting = false;
   let inspect: InspectRoom | undefined;
   let loadingInspect = false;
+  let inspectFacesLive = false;
   let pilot: StudioPilotAsset | null = null;
   let assistant = props.assistant;
   let reducedMotion = props.reducedMotion;
@@ -729,9 +730,18 @@ export function createStudioController(host: HTMLDivElement, props: StudioSceneP
         sizeDirty = false;
       }
       inspect?.advance(now);
-      const stillScreens = reducedMotion || inspecting;
-      const screenChanged = screens?.draw(now, stillScreens) ?? false;
-      if (screenChanged && stillScreens) roomDirty = true;
+      const screenChanged = !inspecting && (screens?.draw(now, reducedMotion) ?? false);
+      if (screenChanged && reducedMotion) roomDirty = true;
+      // Keep the display planes out of the drawing, including both ends of a reduced-motion switch.
+      const liveFaces = inspecting || (inspect?.mix ?? 0) > 0;
+      if (liveFaces !== inspectFacesLive || (liveFaces && reducedMotion && screenChanged)) {
+        const layer = liveFaces || !reducedMotion ? LIVE_LAYER : ROOM_LAYER;
+        for (const { surface } of model.targets) {
+          if (surface.layers.mask !== (1 << layer)) roomDirty = true;
+          surface.layers.set(layer);
+        }
+        inspectFacesLive = liveFaces;
+      }
       if (!dirty && !animating && !screenChanged) { schedule(); return; }
       // Idle-only motion may run below the display rate; anything else draws now.
       if (beatPending) { beatPending = false; beatUntil = now + LOOK.loop.beatHoldMs; }

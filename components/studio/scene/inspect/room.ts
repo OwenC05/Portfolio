@@ -32,6 +32,10 @@ void main() {
   float contour = smoothstep(.018, .31, depthChange / max(.0001, 1. - centre.y));
   float ink = max(smoothstep(.025, .38, length(gradient)), .68 * contour);
   vec3 paper = vec3(1., .92, .79) * max(.012, centre.x * .32 - .027);
+  // Leave the light fixtures dark inside the contour, including the five wall triangles.
+  vec3 radiance = texture2D(photo, vUv).rgb;
+  float emitter = max(max(radiance.r, radiance.g), radiance.b);
+  paper *= 1. - .93 * smoothstep(.75, 1., emitter);
   vec3 colour = 1. - (1. - paper) * (1. - vec3(1., .77, .51) * ink * .93);
   vec2 pixel = vec2(vUv.x, 1. - vUv.y) * cssSize;
   vec2 grid = 1. - smoothstep(vec2(.25), vec2(1.1), mod(pixel, 24.));

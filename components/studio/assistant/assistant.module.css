@@ -104,6 +104,7 @@
 }
 
 .stage {
+  --holo-chat-move: 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
   --holo-uncited: 0.72;
   --holo-answer-time: 180ms;
   --holo-answer-size: 1rem;
@@ -358,8 +359,8 @@
   width: var(--chat-w, min(26rem, calc(100% - 2rem)));
   max-height: var(--chat-max-h, 80vh);
   transition:
-    left 0.45s cubic-bezier(0.2, 0.8, 0.2, 1),
-    top 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+    left var(--holo-chat-move),
+    top var(--holo-chat-move);
 }
 
 /* Opening from a turned view, the stage waits for the scene's framing before it
@@ -451,6 +452,25 @@
 }
 
 .answerBlock {
+  --trace-link: rgb(255, 214, 160);
+  --trace-accent-channels: 255, 200, 138;
+  --trace-accent: rgb(var(--trace-accent-channels));
+  --trace-underline: rgba(var(--trace-accent-channels), 0.45);
+  --trace-line: rgba(var(--holo-edge-channels), 0.3);
+  --trace-ring: rgba(var(--holo-glow-channels), 0.6);
+  --trace-text: rgba(var(--holo-text-channels), 0.86);
+  --trace-title: #ffe7c4;
+  --trace-heading: var(--holo-text-dim);
+  --trace-score: rgba(238, 214, 182, 0.8);
+  --trace-row: rgba(var(--holo-glow-channels), 0.06);
+  --trace-chip: var(--holo-cite-fill);
+  --trace-chip-ink: var(--holo-cite-ink);
+  --trace-uncited: rgba(var(--trace-accent-channels), 0.75);
+  --trace-outline: rgba(var(--holo-glow-channels), 0.45);
+  --trace-rule: rgba(var(--holo-edge-channels), 0.18);
+  --trace-record: rgba(238, 214, 182, 0.82);
+  --trace-record-title: rgb(255, 228, 190);
+  --trace-mono: var(--holo-mono);
   animation: holo-answer-in var(--holo-answer-time) ease;
 }
 
@@ -1013,6 +1033,14 @@
 
 /* ---------- Phones: chat as a bottom sheet, smaller fanned cards ---------- */
 
+/* Animate the rise with the window's easing. Its destination can still follow
+   the floating cards after the transition has finished. */
+@property --holo-trace-retracted {
+  syntax: '<number>';
+  initial-value: 1;
+  inherits: false;
+}
+
 /* Mirrors COMPACT_QUERY in lib/studio-layout.ts exactly; a test fails if they drift. */
 @media (max-width: 640px), (max-aspect-ratio: 9/10) {
   .stage {
@@ -1040,6 +1068,18 @@
   .chatBody {
     padding: 0.8rem 1rem 0.6rem;
     gap: 0.7rem;
+  }
+
+  .stage[data-holo-placed='true'][data-trace-open] .chat {
+    --trace-travel: calc((var(--chat-rest-y) - var(--chat-y)) * var(--holo-trace-retracted));
+    top: calc(var(--chat-y) + var(--trace-travel));
+    max-height: calc(var(--chat-max-h) - var(--trace-travel));
+  }
+
+  .stage[data-trace-open='true'] .chat { --holo-trace-retracted: 0; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .stage[data-trace-open] .chat { transition: --holo-trace-retracted var(--holo-chat-move); }
   }
 
   .stage[data-written-answer] .answerRegion {

@@ -26,6 +26,7 @@
 }
 .meta span {
   display: inline-block;
+  width: max-content;
   max-width: calc(100% + 1.25rem);
 }
 .label {

@@ -47,7 +47,17 @@ function copyAndCharts() {
     const colour = getComputedStyle(mark).backgroundColor
     return colour === 'rgb(48, 37, 30)' ? '1' : '0'
   }).join(''))
-  return { words: main.textContent.replace(/\s/g, ''), bars }
+  const lanes = document.querySelector('#budget-caption').previousElementSibling
+  const chart = rows[0].parentElement.parentElement
+  function box(el, origin) {
+    const r = el.getBoundingClientRect(), start = origin.getBoundingClientRect()
+    return [r.x - start.x, r.y - start.y, r.width, r.height]
+  }
+  const layout = [
+    ...[...lanes.children].slice(1).flatMap(strip => [...strip.lastElementChild.children].map(el => box(el, lanes))),
+    ...rows.flatMap(row => [row.previousElementSibling, row, row.nextElementSibling].map(el => box(el, chart))),
+  ].flat()
+  return { words: main.textContent.replace(/\s/g, ''), bars, layout }
 }
 
 async function checkPage(cdp, w, h) {
@@ -67,6 +77,8 @@ async function checkPage(cdp, w, h) {
     if (approved) {
       assert.equal(actual.words, approved.words, size + ' authored words')
       check(size + ' approved copy across the page and all 16 notes', true)
+      check(size + ' figure blocks, chart marks, labels and counts match the mock geometry',
+        actual.layout.length === approved.layout.length && actual.layout.every((value, i) => Math.abs(value - approved.layout[i]) <= 1))
     }
     const expected = ['1111110011100011', '0000000000000010', '1'.repeat(8) + '0'.repeat(35)]
     check(size + ' chart marks match the approved patterns', actual.bars.join() === expected.join() && (!approved || approved.bars.join() === actual.bars.join()))

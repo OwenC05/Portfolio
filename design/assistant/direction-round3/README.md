@@ -437,3 +437,33 @@ Merged locally as e5d8334, from the lane's commits 5dda5a4 and cd08673. The repo
 - **The PASSING record** now reads 459 KB and 283 / 311 / 17, measured at b7ca401. Before, it read 458,734 bytes and 282 / 304 / 17 at 6b4dabd. The still at 1440 × 900 shows BUILD 5dda5a4, with SCRIPT and PASSING citing b7ca401.
 - **Frame cost at rest, desktop:** the second sample, at 5dda5a4, came out slower (CPU 3.78 ms against 2.57 ms mean). The only change between the two revisions is the record's four numbers, so the coordinator reads it as noise between single six-second samples.
 - **For a later lane:** the inspect verifier hard-codes Chrome's port 9372. The lane redirected it to 9374 with a temporary preload. Making it configurable, as the trace verifier's ports are, saves the next lane that step.
+
+### `r3-research` merged, 5 December
+
+Merged locally as 65431d9, from the lane's commits 86926d5 to 42d23e5. The merged tree is the lane's own, so its checks stand for the branch. The report is `r3-research-report.md`.
+
+- **The page.** `/research` carries the approved mock word for word. It renders on the server. Next adds one small file to register the route, but no paper title or note appears in any browser script.
+- **His reading notes.** `lib/research/papers.json` matches the coordinator's handoff byte for byte, so the 16 notes read exactly as he wrote them. Spelling fixes, if he chooses them, change only that file.
+- **The raised screen** shows Latest, The question, The plan and The practice run, and selecting it opens `/research`. Every card fits its face. The practice run's figures sit at the foot of the card, where the old figures sat.
+- **Ask's dissertation source.**
+  - It gains three sections: "The research question", "How it will be tested" and "The practice run's figures". Its four practice sections are unchanged.
+  - Its links point to the matching sections of `/research`.
+  - The catalog version is 2026-12-05.1.
+  - Three new retrieval fixtures pass along with the original 17.
+- **Elsewhere:**
+  - The dissertation face's STATUS reads "Practice run completed".
+  - `/work/dissertation` redirects permanently to `/research`.
+  - Research sits beside Writing in every content page's nav and in the studio's document fallback.
+  - The inspect verifier reads `STUDIO_INSPECT_DEBUG_PORT`, and defaults to 9372.
+- **Assertions changed, with the coordinator's approval and still exact:**
+  - the screen, route and catalog URL tests;
+  - the evaluator's totals, now for 28 questions;
+  - `verify-studio-screens.mjs`, which takes its click target from `RESEARCH_DESTINATION`. It no longer compares the raised face with the 3 December preview, since the owner approved new cards for it.
+- **Checks:** all of these pass:
+  - 283 scene, 317 assistant and 20 retrieval;
+  - typecheck, lint and both builds;
+  - 113 controller, 64 reading, 314 inspect, 142 trace and 41 screen;
+  - 64 research checks in Chrome at 1440 × 900, 1024 × 768, 390 × 844 and 320 × 568.
+- **The PASSING record** reads 461 KB and 283 / 317 / 20, measured at 41a4dc2. Scripts grew by 1,767 Brotli bytes (0.38%), with one file added.
+- **The next live run on the preview** will make 23 model calls instead of 20, because the retrieval fixtures grew. The 1 December record stays as it was.
+- **To check later:** Ask's links to the four practice sections land inside the closed scoring panel. Chrome opens a closed panel when the link targets something inside it. Check that Safari and a real phone do the same.

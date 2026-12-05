@@ -510,13 +510,16 @@ async function verifySize(cdp, viewport, rotated = false) {
         await click(page,switchBox(besideRobot))
         await waitFor(page,stageReady)
         const robotInspect = await barState(page)
-        verifyTabletRows(size+' Leave with robot in shot',robotInspect.geometry)
-        check(size+' Leave is reachable with the robot in view and Ask hidden',
-          robotInspect.inView && !robotInspect.ask.length && !robotInspect.misses.length && !robotInspect.overlaps.length,
+        verifyTabletRows(size+' Leave after looking at the robot',robotInspect.geometry)
+        // Inspect uses its own home framing, then restores the visitor's heading on exit.
+        check(size+' Leave and Ask follow the current Inspect view',
+          robotInspect.ask.join()===(robotInspect.inView ? '' : 'bar') && !robotInspect.misses.length && !robotInspect.overlaps.length,
           {inView:robotInspect.inView,ask:robotInspect.ask,misses:robotInspect.misses,overlaps:robotInspect.overlaps})
         results[size].inspectBesideRobot = {inView:robotInspect.inView,controls:robotInspect.controls}
         await click(page,switchBox(robotInspect))
-        await waitFor(page,"document.getElementById('studio-inspect-switch').getAttribute('aria-pressed')==='false'")
+        await waitFor(page,robotBox)
+        const returned = await evaluate(page,'('+measureLayout+')()')
+        check(size+' leaving restores the robot invitation and hides bar Ask',returned.inView && returned.ask.join()==='robot',returned.ask)
         await evaluate(page,"document.querySelector('#studio button[aria-label=\"Reset view\"]').click()")
         await waitFor(page,barBox)
         trigger = await evaluate(page,barBox)

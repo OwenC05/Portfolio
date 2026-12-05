@@ -410,8 +410,7 @@
   display: none;
 }
 
-.root[data-intro='done'] .hint[data-kind='ready'],
-.root[data-arrival='arriving'] .hint {
+.root[data-intro='done']:not([data-arrival='arriving']) .hint[data-kind='ready'] {
   opacity: 0;
 }
 
@@ -485,6 +484,112 @@
 
 .root[data-enhanced='false'] .look {
   display: none;
+}
+
+.inspectWay {
+  grid-area: hint;
+  justify-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 44px;
+  color: var(--p-dim);
+  pointer-events: auto;
+}
+
+.inspectQuestion {
+  font-size: 0.92rem;
+  font-weight: 500;
+  white-space: nowrap;
+  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.7);
+}
+
+.inspectWay button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 15px 0 12px;
+  border: 1px solid rgba(246, 236, 217, 0.3);
+  border-radius: 999px;
+  background: rgba(14, 11, 9, 0.62);
+  color: #f6ecd9;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+}
+
+.inspectWay button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.inspectWay svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: #ffc88a;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .inspectWay button[data-glow] {
+    animation: inspectGlow 1.2s ease-out 1;
+  }
+}
+
+@keyframes inspectGlow {
+  22% {
+    border-color: rgba(255, 200, 138, 0.62);
+    box-shadow: 0 0 0 5px rgba(255, 185, 104, 0.16), 0 0 18px rgba(255, 170, 80, 0.22);
+  }
+}
+
+.inspectWay button[aria-pressed='true'] {
+  border-color: rgba(255, 185, 104, 0.62);
+  background: rgb(33, 23, 13);
+  color: #ffe7c4;
+}
+
+.inspectQuestion[aria-hidden='true'] {
+  visibility: hidden;
+}
+
+.inspectAnnouncement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.root[data-inspecting] .top,
+.root[data-inspecting] .tag,
+.root[data-inspecting] .look,
+.root[data-inspecting] .projects,
+.root[data-inspecting] .projectsToggle {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.root[data-inspecting] .bottom {
+  background: none;
+}
+
+@media (min-width: 48rem) and (max-width: 83rem) and (min-height: 34.01rem), (max-width: 22rem) {
+  .inspectQuestion { display: none; }
+}
+
+@media (max-width: 700px) {
+  .inspectWay { gap: 10px; }
+  .inspectQuestion { font-size: 0.875rem; }
+  .inspectWay button { height: 34px; padding: 0 13px 0 11px; }
 }
 
 /* ---------- Compact rooms: phones and short landscape windows ---------- */

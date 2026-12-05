@@ -47,6 +47,8 @@ export interface StudioSceneProps {
    * motion and while a project or the assistant is open.
    */
   arrival?: boolean;
+  /** Shows the room drawing and holds the resting camera for its annotations. */
+  inspecting?: boolean;
   /** The phone has finished fading in. Its anchored invitation can now take input. */
   onArrivalTagReady?: () => void;
   /** Called once when the arrival move has settled, or at once when it does not play. */

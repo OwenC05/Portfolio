@@ -425,3 +425,15 @@ Merged locally as ea6dc62, from the lane's commits 3c99b86 to aba07e6. The repor
   - 113 controller, 64 reading, 314 inspect and 120 trace.
 
   The lane's base was 741a432, so `r3-trace2` was not in it. `r3-join` runs everything together.
+
+### `r3-join` merged, 5 December
+
+Merged locally as e5d8334, from the lane's commits 5dda5a4 and cd08673. The report is `r3-join-report.md`.
+
+- **Every check passed together** on b7ca401, the first checkout with both `r3-trace2` and `r3-inspect2`:
+  - 283 scene, 311 assistant and 17 retrieval;
+  - typecheck, lint, both builds and the script budget (459,467 Brotli bytes);
+  - 113 controller, 64 reading, 314 inspect and 142 trace.
+- **The PASSING record** now reads 459 KB and 283 / 311 / 17, measured at b7ca401. Before, it read 458,734 bytes and 282 / 304 / 17 at 6b4dabd. The still at 1440 × 900 shows BUILD 5dda5a4, with SCRIPT and PASSING citing b7ca401.
+- **Frame cost at rest, desktop:** the second sample, at 5dda5a4, came out slower (CPU 3.78 ms against 2.57 ms mean). The only change between the two revisions is the record's four numbers, so the coordinator reads it as noise between single six-second samples.
+- **For a later lane:** the inspect verifier hard-codes Chrome's port 9372. The lane redirected it to 9374 with a temporary preload. Making it configurable, as the trace verifier's ports are, saves the next lane that step.

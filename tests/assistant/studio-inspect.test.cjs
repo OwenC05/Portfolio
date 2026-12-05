@@ -82,3 +82,29 @@ test('all four blueprint drawings include their sourced rows, diagram labels and
     for(const word of [...expected,...blueprintRows[id].flat()]) assert.ok(words.includes(word),id+' '+word)
   }
 })
+
+test('the measured 1024 × 768 desk folds Build first and only labels an exposed mug', () => {
+  const { placeNotes } = load('components/studio/inspect/placement')
+  const rect = (x,y,w,h) => ({x,y,w,h})
+  // Production home-camera projection, rounded to CSS pixels. The headphones'
+  // pin is outside the viewport and the two robot notes compete with the mug.
+  const room = {width:1024,height:768,beatSeconds:3.5,
+    pins:{research:{x:512.25,y:182.5},projects:{x:112.75,y:501.5},
+      music:{x:-3.5,y:598},keyboards:{x:325.75,y:576.5},coffee:{x:886.75,y:570}},
+    screens:[rect(289,115,226,134),rect(9,249,184,259),rect(214,290,353,201),rect(596,244,171,279)],
+    objects:{music:rect(-105,555,216,78),keyboards:rect(100,511,432,124),coffee:rect(825,532,145,102)}}
+  const sizes = Object.fromEntries(Object.entries({research:[266,131],build:[297,264],projects:[307,109],
+    ask:[165,252],beat:[165,147],music:[224,22],keyboards:[210,22],coffee:[130,22]}).map(([id,[w,h]])=>[id,{w,h}]))
+  const controls = [rect(638,715,179,36)]
+  const layout = placeNotes(room,sizes,{build:{w:213.31,h:46.09},projects:{w:96,h:41}},controls,rect(808,212,110,120))
+  assert.deepEqual(layout.folded,['build'])
+  assert.equal(layout.boxes.build.h,46.09)
+  assert.equal(layout.boxes.projects.h,sizes.projects.h)
+  assert.ok(layout.boxes.keyboards)
+  assert.equal(layout.boxes.music,undefined)
+  const clear = (a,b) => a.x+a.w < b.x || b.x+b.w < a.x || a.y+a.h < b.y || b.y+b.h < a.y
+  for(const box of Object.values(layout.boxes))for(const screen of room.screens)assert.ok(clear(box,screen))
+  for(const tag of ['keyboards','coffee'])if(layout.boxes[tag]){
+    for(const box of [...Object.values(layout.boxes),...controls])assert.ok(clear(box,room.objects[tag]),tag)
+  }
+})

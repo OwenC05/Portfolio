@@ -402,9 +402,9 @@ async function performanceRun(cdp,w,h) {
   } finally {await page.close()}
 }
 
-const port=9372, endpoint='http://127.0.0.1:'+port+'/json/version'
+const port=Number(process.env.STUDIO_INSPECT_DEBUG_PORT ?? 9372), endpoint='http://127.0.0.1:'+port+'/json/version'
 const busy=await fetch(endpoint).then(()=>true,()=>false)
-assert.ok(!busy,'CDP port 9372 is in use')
+assert.ok(!busy,'CDP port '+port+' is in use')
 const chrome=process.env.STUDIO_CHROME_BIN || [join(process.env.ProgramFiles||'', 'Google/Chrome/Application/chrome.exe'),'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome','/usr/bin/google-chrome'].find(existsSync)
 assert.ok(chrome,'Set STUDIO_CHROME_BIN to the Chrome executable')
 const profile=await mkdtemp(join(tmpdir(),'portfolio-inspect-chrome-'))

@@ -1,3 +1,7 @@
+:global(html):has(.page) {
+  scrollbar-width: none;
+}
+
 .page {
   line-height: normal;
   --paper: #f7f3eb;

@@ -31,7 +31,10 @@ async function capture(page, file, clip) {
 }
 async function press(page, key, code, keyCode) {
   const event = { key, code, windowsVirtualKeyCode: keyCode, nativeVirtualKeyCode: keyCode }
-  await page.s('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...event })
+  const text = key === 'Enter' ? '\r' : key === ' ' ? ' ' : ''
+  await page.s('Input.dispatchKeyEvent', text
+    ? { type: 'keyDown', text, unmodifiedText: text, ...event }
+    : { type: 'rawKeyDown', ...event })
   await page.s('Input.dispatchKeyEvent', { type: 'keyUp', ...event })
 }
 
@@ -58,7 +61,7 @@ async function checkPage(cdp, w, h) {
       approved = await evaluate(page, '(' + copyAndCharts + ')()')
     }
     await navigate(page, base + '/work/dissertation')
-    await waitFor(page, "location.pathname === '/research' && document.querySelector('#dissertation-reading')")
+    await waitFor(page, "location.pathname === '/research' && !!document.querySelector('#dissertation-reading')")
     check(size + ' legacy URL lands on the research page', true)
     const actual = await evaluate(page, '(' + copyAndCharts + ')()')
     if (approved) {
@@ -86,7 +89,7 @@ async function checkPage(cdp, w, h) {
       }
     })()`)
     results.viewports[size] = layout
-    check(size + ' no sideways overflow', layout.width === layout.scroll)
+    check(size + ' full viewport width and no sideways overflow', layout.width === w && layout.scroll === w)
     check(size + ' budget line, left-out blocks and label follow the viewport',
       layout.first.y === layout.second.y && (w <= 640
         ? layout.edge.y >= layout.last.bottom && layout.past.y > layout.edge.y && layout.outLabel && layout.endText === 'Left out'
@@ -122,6 +125,7 @@ async function checkPage(cdp, w, h) {
       } window.scrollTo({top:0,behavior:'instant'})`)
       check(size + ' Lewis and Dong notes open together', await evaluate(page, "document.querySelectorAll('#dissertation-reading details[open]').length===2"))
       const { cssContentSize } = await page.s('Page.getLayoutMetrics')
+      assert.equal(cssContentSize.width, w)
       await capture(page, size + '-two-notes-full', { ...cssContentSize, scale: 1 })
     }
     await evaluate(page, "document.querySelectorAll('details').forEach(d=>{d.open=true})")
@@ -187,7 +191,7 @@ async function checkStudio(cdp) {
   const page = await newPage(cdp, { width: 1440, height: 900, dpr: 2, probe: '(' + observeCards + ')()' })
   try {
     await navigate(page, base + '/')
-    await waitFor(page, "researchFace()?.showing && document.querySelector('[data-arrival=settled]')")
+    await waitFor(page, "researchFace()?.showing && !!document.querySelector('[data-arrival=settled]')")
     for (const [index, name] of names.entries()) {
       await waitFor(page, 'researchFace()?.showing === ' + JSON.stringify(name))
       const { cards, corners } = await evaluate(page, 'researchFace()')
@@ -204,7 +208,7 @@ async function checkStudio(cdp) {
     await page.s('Input.dispatchMouseEvent', { type: 'mouseMoved', ...target })
     await page.s('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', clickCount: 1, ...target })
     await page.s('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...target })
-    await waitFor(page, "location.pathname === '/research' && document.querySelector('#dissertation-question')")
+    await waitFor(page, "location.pathname === '/research' && !!document.querySelector('#dissertation-question')")
     check('selecting the raised monitor opens the research page', true)
   } finally {
     await page.close()

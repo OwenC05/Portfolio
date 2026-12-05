@@ -110,6 +110,12 @@ The coordinator settled these rules on 5 December, after reviewing the `r3-inspe
   - If that cannot hold at some size, the tag is left out at that size. It stays in the page for screen readers.
   - Seen at 1024 by 768: the Ask and One beat notes cover the mug, so SPECIALTY COFFEE sits on the notebook instead.
 - **Folded headings stay on one line.** If two folded notes do not fit side by side, they stack. At 320 by 568, "How this studio is built" wraps "built" onto a line of its own.
+- **In windows too small for any of that, the notes fold into one.** This covers windows such as 320 by 400, 320 by 360 and 480 by 270, where folding the build block and Projects still leaves no room.
+  - A single folded heading, **Notes**, styled like the others, sits clear of the screens and the way-out button.
+  - Opened, it shows every note in reading order in one scrollable view, without leaders. It may cover the screens while open.
+  - The tags are left out at those sizes and stay in the page for screen readers.
+  - Escape still leaves inspect mode.
+  - Every window that fits the full layout keeps it. (Decided 5 December, when `r3-inspect2` found these sizes.)
 - **Unchanged.** Notes never cover each other, the robot's face or the way-in button, as `r3-inspect` built and measured.
 
 ## Squarer monitor corners

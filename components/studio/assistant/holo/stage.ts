@@ -23,6 +23,7 @@ import {
   canOrbit,
   writtenOrbitFits,
   chatPlacement,
+  edgeMargin,
   computeLayout,
   isCompactLayout,
   isShortLayout,
@@ -50,6 +51,8 @@ export interface StageState {
   readonly selectedKey: string | null
   readonly generationEnabled?: boolean
   readonly writtenAnswer?: boolean
+  /** Present once the written answer stream has finished. */
+  readonly traceOpen?: boolean
   readonly reducedMotion: boolean
   /** False while the scene is loading or unavailable: use the fixed layout. */
   readonly sceneReady: boolean
@@ -185,6 +188,7 @@ export function createHoloStage({
   let chatEl: HTMLElement | null = null
   let chatHeight = 0
   let sheetBox: Box | null = null
+  let traceView: Viewport | null = null
   let mode: HoloMode = 'fallback'
   let modeDecided = false
   let decidedAt = 0
@@ -334,6 +338,14 @@ export function createHoloStage({
     if (chatEl && view.compact) {
       const rect = chatEl.getBoundingClientRect()
       sheetBox = { x: rect.left, y: rect.top, w: rect.width, h: rect.height }
+      if (state.traceOpen !== undefined) {
+        // Keep placing cards against the resting sheet. Feeding the raised sheet
+        // back into the card layout would make the two chase each other.
+        const margin = edgeMargin(view)
+        const bottom = view.h - (view.bottomInset ?? 0) - margin
+        const h = Math.min(chatPlacement(view, 'fallback').maxH, Math.max(0, bottom - margin))
+        sheetBox = { x: rect.left, y: bottom - h, w: rect.width, h }
+      }
     } else sheetBox = null
     // Measure the original card even while its excerpt or title is hidden. Restore
     // the visible form before paint so the existing orbit and open passage keep
@@ -348,7 +360,8 @@ export function createHoloStage({
       card.h = card.el.offsetHeight
       card.paintW = card.w
       card.paintH = card.h
-      if (card.el.dataset.expanded === 'true' && state.generationEnabled) readOpenSize(card)
+      if ((view.compact && state.traceOpen) || (card.el.dataset.expanded === 'true' && state.generationEnabled))
+        readPaintSize(card)
       card.metrics = null
     })
     const size = (el: HTMLElement) => {
@@ -393,7 +406,7 @@ export function createHoloStage({
     })
   }
 
-  function readOpenSize(card: CardMotion) {
+  function readPaintSize(card: CardMotion) {
     const style = win.getComputedStyle(card.el)
     card.paintW = parseFloat(style.width)
     card.paintH = parseFloat(style.height)
@@ -620,7 +633,11 @@ export function createHoloStage({
       setPx('--chat-y', placement.y)
       setPx('--chat-w', placement.w)
     }
-    setPx('--chat-max-h', placement.maxH)
+    const traceSheet = placement.kind === 'sheet' && state.traceOpen !== undefined ? sheetBox : null
+    if (!traceSheet) {
+      traceView = null
+      setPx('--chat-max-h', placement.maxH)
+    }
     let chat: Box | null = sheetBox
     if (placement.kind === 'window') {
       if (state.selectedKey !== null && state.generationEnabled && mode === 'orbit' && passageView !== view && chatEl)
@@ -671,7 +688,7 @@ export function createHoloStage({
         layout = solve(layoutRobot, chat, expanded)
         sizePassage(layout)
       }
-      if (face.el.dataset.expanded === 'true') readOpenSize(face)
+      if (face.el.dataset.expanded === 'true') readPaintSize(face)
       if (mode === 'orbit' && chat) decideSeats(layout, expanded, chat)
       passageView = view
       passageLayout = layout
@@ -770,6 +787,21 @@ export function createHoloStage({
     }
     changedPassage = false
     for (const card of items) writeCard(card)
+    if (traceSheet && (state.traceOpen || traceView !== view)) {
+      // writeCard already knows the painted translate and centre-origin scale.
+      // Follow the visible card edges without a DOM read in the animation loop.
+      let cardsBottom = 0
+      if (state.traceOpen)
+        for (const card of items) {
+          if (Number.isFinite(card.wy))
+            cardsBottom = Math.max(cardsBottom, card.wy / 100 + card.paintH * (1 + card.ws / 1e4) / 2)
+        }
+      const y = cardsBottom ? Math.round((cardsBottom + 10) * 100) / 100 : traceSheet.y
+      setPx('--chat-rest-y', traceSheet.y)
+      setPx('--chat-y', y)
+      setPx('--chat-max-h', Math.max(0, traceSheet.y + traceSheet.h - y))
+      traceView = view
+    }
     let avoid: Box | null = null
     if (layout.avoid) {
       liveAvoid.x = layout.avoid.x + shift.x
@@ -887,7 +919,9 @@ export function createHoloStage({
   }
   const resizeObserver =
     typeof win.ResizeObserver === 'function'
-      ? new win.ResizeObserver(() => {
+      ? new win.ResizeObserver(entries => {
+          // The trace sheet follows the cards, so its own rise never invalidates their layout.
+          if (view.compact && state.traceOpen !== undefined && entries.every(entry => entry.target === chatEl)) return
           // Runs after layout and before paint, so new sizes land this frame.
           measureDirty = true
           run(() => step(win.performance.now()))

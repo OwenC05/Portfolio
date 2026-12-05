@@ -21,6 +21,7 @@ import type {
 import type { AnchorChannel } from '@/lib/studio-anchors'
 import { studioProfile } from '@/lib/studio-content'
 import { COMPACT_QUERY } from '@/lib/studio-layout'
+import AnswerTrace, { useAnswerTrace } from './AnswerTrace'
 import { cardLabels, cardName } from './card-labels'
 import { createHoloStage, type HoloStage, type StageState } from './holo/stage'
 import styles from './assistant.module.css'
@@ -251,6 +252,8 @@ export default function StudioAssistantPanel({
   const { run, result } = snapshot
   const copy = generationEnabled ? WRITTEN_COPY : SEARCH_COPY
   const written = generationEnabled && run.answer?.mode === 'generated' ? run.answer : undefined
+  const trace = useAnswerTrace(run, generationEnabled)
+  const chatBody = useRef<HTMLDivElement>(null)
   const declined = generationEnabled && run.answer?.mode === 'abstained' && run.hits.length > 0
   const citations = written?.citations.flatMap((citation) => {
     const view = run.hits.find(({ hit }) => hit.chunkId === citation.chunkId && hit.sourceId === citation.sourceId)
@@ -275,6 +278,7 @@ export default function StudioAssistantPanel({
     selectedKey: selected,
     generationEnabled,
     writtenAnswer: !!written,
+    traceOpen: trace?.open,
     reducedMotion,
     sceneReady,
   })
@@ -538,6 +542,7 @@ export default function StudioAssistantPanel({
       data-assistant-result={result}
       data-passage-open={selected !== null}
       data-written-answer={written ? true : undefined}
+      data-trace-open={trace?.open}
       onKeyDown={onStageKeyDown}
       onFocus={(event) => {
         const target = event.target as HTMLElement | null
@@ -588,7 +593,7 @@ export default function StudioAssistantPanel({
           </button>
         </header>
 
-        <div className={styles.chatBody}>
+        <div className={styles.chatBody} ref={chatBody}>
           {!asked && (
             <p className={styles.intro}>
               {copy.intro}
@@ -642,6 +647,7 @@ export default function StudioAssistantPanel({
                     ))}
                   </div>
                   <p className={styles.note}>{WRITTEN_COPY.note}</p>
+                  {trace && <AnswerTrace {...trace} scrollArea={chatBody} />}
                 </div>
               )}
             </div>

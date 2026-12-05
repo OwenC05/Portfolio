@@ -115,7 +115,7 @@ async function frameSample(page, size, state) {
 }
 async function screenshot(page, name) {
   await page.s('Page.bringToFront')
-  const {data} = await page.s('Page.captureScreenshot', { format: 'webp', quality: 92 })
+  const {data} = await page.s('Page.captureScreenshot', { format: 'webp', quality: 85 })
   await writeFile(join(directory, name + '.webp'), Buffer.from(data, 'base64'))
 }
 function findToggle() {

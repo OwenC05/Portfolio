@@ -1033,8 +1033,7 @@
 
 /* ---------- Phones: chat as a bottom sheet, smaller fanned cards ---------- */
 
-/* Animate the rise with the window's easing. Its destination can still follow
-   the floating cards after the transition has finished. */
+/* Interpolate between the resting sheet and the fixed edge below the card float. */
 @property --holo-trace-retracted {
   syntax: '<number>';
   initial-value: 1;

@@ -141,6 +141,11 @@ const DRIFT_PX = 24
 const SHAPE_PX = 3
 /** Relative change in robot scale beyond which the layout is re-solved. */
 const SCALE_DRIFT = 0.02
+const CARD_FLOAT_Y = 4
+// Presenting pose projected through the centred phone camera. Both anchors are
+// on its centreline to within 0.00006 host heights. The tray includes the
+// outward-rounded trough of its seven-second turn and bob.
+const PHONE_TRACE_POSE = { headY: 0.216105, trayY: 0.38175, pxPerUnit: 0.306857 }
 
 const easeOut = (t: number) => 1 - (1 - t) ** 3
 /** Half-pixel buckets, as the layout cache compares sizes. */
@@ -188,7 +193,11 @@ export function createHoloStage({
   let chatEl: HTMLElement | null = null
   let chatHeight = 0
   let sheetBox: Box | null = null
+  const traceRobot = robotStore()
+  let traceLayout: LayoutResult | null = null
   let traceView: Viewport | null = null
+  let traceRestShift = 0
+  let enteringTrace = false
   let mode: HoloMode = 'fallback'
   let modeDecided = false
   let decidedAt = 0
@@ -331,8 +340,17 @@ export function createHoloStage({
     const hostEl = host()
     if (hostEl) {
       const rect = hostEl.getBoundingClientRect()
+      if (view.compact && state.traceOpen &&
+          (rect.left !== hostBox.x || rect.top !== hostBox.y || rect.width !== hostBox.w || rect.height !== hostBox.h))
+        lastLayout = null
       hostBox = { x: rect.left, y: rect.top, w: rect.width, h: rect.height }
     } else hostBox = { x: 0, y: 0, w: 0, h: 0 }
+    if (view.compact && state.traceOpen) {
+      traceRobot.head.x = traceRobot.tray.x = hostBox.x + hostBox.w / 2
+      traceRobot.head.y = hostBox.y + PHONE_TRACE_POSE.headY * hostBox.h
+      traceRobot.tray.y = hostBox.y + PHONE_TRACE_POSE.trayY * hostBox.h
+      traceRobot.pxPerUnit = PHONE_TRACE_POSE.pxPerUnit * hostBox.h
+    }
     chatEl = stage.querySelector<HTMLElement>('[data-holo-chat]')
     chatHeight = chatEl?.offsetHeight ?? 0
     if (chatEl && view.compact) {
@@ -356,12 +374,14 @@ export function createHoloStage({
     for (const card of others) delete card.el.dataset.dimmedPlace
     cards.forEach((card) => {
       if (passageView === view && card.seat) return
+      const previousHeight = card.paintH
       card.w = card.el.offsetWidth
       card.h = card.el.offsetHeight
       card.paintW = card.w
       card.paintH = card.h
       if ((view.compact && state.traceOpen) || (card.el.dataset.expanded === 'true' && state.generationEnabled))
         readPaintSize(card)
+      if (previousHeight !== card.paintH) traceLayout = null
       card.metrics = null
     })
     const size = (el: HTMLElement) => {
@@ -662,10 +682,13 @@ export function createHoloStage({
     // by translation rather than solving again.
     const reading = state.generationEnabled && expanded >= 0 && !view.compact && !view.short
     const held = reading && passageView === view && passageLayout?.mode === mode ? passageLayout : null
-    const layoutRobot = reading && orbitRobot ? restRobot : orbitRobot
+    // Hold the compact slots while the trace is open. The live pose still
+    // drives the shared translation, card springs and threads.
+    const holdTraceSlots = traceSheet && state.traceOpen && orbitRobot
+    const layoutRobot = holdTraceSlots ? traceRobot : reading && orbitRobot ? restRobot : orbitRobot
     let layout = held ?? (layoutStale(layoutRobot, chat, expanded)
       ? solve(layoutRobot, chat, expanded) : lastLayout!)
-    if (held && orbitRobot && solvedRobot) {
+    if ((held || holdTraceSlots) && orbitRobot && solvedRobot) {
       shift.x = orbitRobot.tray.x - solvedRobot.tray.x
       shift.y = orbitRobot.tray.y - solvedRobot.tray.y
     }
@@ -725,7 +748,7 @@ export function createHoloStage({
       const bob = motion && mode === 'orbit' && i !== expanded && !card.seat
       const phase = card.rank * 1.9
       const fx = bob ? 3 * Math.sin((2 * Math.PI * seconds) / 7.3 + phase * 1.3) : 0
-      const fy = bob ? 4 * Math.sin((2 * Math.PI * seconds) / 3.8 + phase) : 0
+      const fy = bob ? CARD_FLOAT_Y * Math.sin((2 * Math.PI * seconds) / 3.8 + phase) : 0
       if (state.generationEnabled && !view.compact && !view.short && Number.isFinite(card.wx) &&
           (changedPassage || w !== card.lastW || h !== card.lastH)) {
         // The CSS transform scales about the centre. Preserve the painted top-left
@@ -751,6 +774,11 @@ export function createHoloStage({
       }
       if (motion) {
         const fromX = card.x, fromY = card.y
+        // A card returning from a lower row can still be travelling down when
+        // the sheet starts rising. Launch that spring towards its new row at
+        // its natural frequency, keeping the painted position continuous.
+        if (enteringTrace && holdTraceSlots && fromY - ty > h / 2)
+          card.vy = Math.min(card.vy, (ty - fromY) * Math.sqrt(STIFFNESS))
         for (let left = dt; left > 1e-6; left -= STEP) {
           const h = Math.min(STEP, left)
           ;[card.x, card.vx] = spring(card.x, card.vx, tx, h)
@@ -785,22 +813,29 @@ export function createHoloStage({
       card.fx = fx
       card.fy = fy
     }
+    enteringTrace = false
     changedPassage = false
     for (const card of items) writeCard(card)
-    if (traceSheet && (state.traceOpen || traceView !== view)) {
-      // writeCard already knows the painted translate and centre-origin scale.
-      // Follow the visible card edges without a DOM read in the animation loop.
+    const restShift = holdTraceSlots && !motion ? shift.y : 0
+    if (traceSheet && (traceView !== view || (state.traceOpen && (traceLayout !== layout || traceRestShift !== restShift)))) {
+      // The slots are already at the lowest tray position. Only unexpanded
+      // orbiting cards have their own float; the reduced-motion tray is still.
+      const travel = holdTraceSlots && motion ? CARD_FLOAT_Y : restShift
       let cardsBottom = 0
-      if (state.traceOpen)
-        for (const card of items) {
-          if (Number.isFinite(card.wy))
-            cardsBottom = Math.max(cardsBottom, card.wy / 100 + card.paintH * (1 + card.ws / 1e4) / 2)
+      if (state.traceOpen) {
+        for (let i = 0; i < items.length; i++) {
+          const card = items[i], box = layout.boxes[i]
+          const bottom = box.y + (box.h - card.h) / 2 + card.paintH
+          cardsBottom = Math.max(cardsBottom, bottom + (i === expanded ? 0 : travel))
         }
+      }
       const y = cardsBottom ? Math.round((cardsBottom + 10) * 100) / 100 : traceSheet.y
       setPx('--chat-rest-y', traceSheet.y)
       setPx('--chat-y', y)
       setPx('--chat-max-h', Math.max(0, traceSheet.y + traceSheet.h - y))
+      traceLayout = layout
       traceView = view
+      traceRestShift = restShift
     }
     let avoid: Box | null = null
     if (layout.avoid) {
@@ -920,7 +955,7 @@ export function createHoloStage({
   const resizeObserver =
     typeof win.ResizeObserver === 'function'
       ? new win.ResizeObserver(entries => {
-          // The trace sheet follows the cards, so its own rise never invalidates their layout.
+          // A trace changes the sheet height without changing the cards' resting layout.
           if (view.compact && state.traceOpen !== undefined && entries.every(entry => entry.target === chatEl)) return
           // Runs after layout and before paint, so new sizes land this frame.
           measureDirty = true
@@ -956,11 +991,17 @@ export function createHoloStage({
       if (next.selectedKey !== state.selectedKey || next.runId !== state.runId ||
           next.writtenAnswer !== state.writtenAnswer || next.generationEnabled !== state.generationEnabled ||
           next.items.length !== state.items.length || next.items.some((item, i) => item.key !== state.items[i].key)) {
+        traceLayout = null
         passageView = null
         passageLayout = null
         changedPassage = true
       }
       if (next.writtenAnswer !== state.writtenAnswer || next.generationEnabled !== state.generationEnabled) lastLayout = null
+      if (view.compact && !!next.traceOpen !== !!state.traceOpen) {
+        lastLayout = null
+        enteringTrace = !!next.traceOpen
+      }
+      if (next.reducedMotion !== state.reducedMotion) traceLayout = null
       state = next
       run(() => {
         scan()

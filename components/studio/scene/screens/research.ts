@@ -11,17 +11,18 @@ function dateLabel(iso: string, year = false) {
 }
 
 const account = [
-  { title: 'Research in progress', paragraphs: ['Preparatory benchmark completed: plain Qwen against the same model given paragraph-level TF-IDF retrieval.'],
-    stats: [['20', 'QUESTIONS'], ['40', 'PRIMARY OUTPUTS'], ['4', 'SCORING CHECKS']] },
-  { title: 'How the comparison works', bullets: ['Same questions and generation settings for both conditions.',
-    'Reference answers kept out of generation; warm-up calls left out of results.',
-    'Scoring separates required facts, unsupported claims, citation support and abstention.'] },
-  { title: 'What it exposed', paragraphs: ['Answers that contradicted themselves, missed a condition or cited an unrelated paragraph.'],
-    key: 'Finding evidence and supporting an answer are separate problems.' },
+  { title: 'The question', paragraphs: ['Under a fixed retrieved-evidence token budget, how does increasing the number of paraphrased documents from a parent source affect the performance of a RAG system?'] },
+  { title: 'The plan', bullets: [
+    'Dec to Feb: a HotpotQA baseline, with and without retrieval.',
+    'Feb to Mar: two, then five reworded copies, against unrelated paragraphs.',
+    'Measured: the answers, and whether both paragraphs reached the model.',
+  ] },
+  { title: 'The practice run', paragraphs: ['A practice set of 20 made-up questions, with and without retrieval.'],
+    stats: [['11/16', 'ALL FACTS, WITH RETRIEVAL'], ['1/16', 'ALL FACTS, WITHOUT'], ['8/43', 'CITATIONS BACKED']] },
 ] as const;
 
 type Card = {
-  title: string; paragraphs?: readonly string[]; bullets?: readonly string[]; key?: string;
+  title: string; paragraphs?: readonly string[]; bullets?: readonly string[];
   stats?: readonly (readonly [string, string])[]; lines?: readonly ResearchLine[];
 };
 
@@ -64,9 +65,6 @@ export function createResearch(ctx: Context, fonts: Fonts): ScreenFace {
     let y = 53.6;
     font(c, fonts.ui, 21);
     for (const p of card.paragraphs ?? []) y = paragraph(c, p, 0, y, 680, 28.98, '#cdd1c4') + 10;
-    if (card.key) {
-      font(c, fonts.ui, 21, 500); paragraph(c, card.key, 0, y, 680, 28.98, '#e0b982');
-    }
     for (const bullet of card.bullets ?? []) {
       box(c, 2, y + 11, 8, 2, '#e0b982'); font(c, fonts.ui, 20);
       y = paragraph(c, bullet, 22, y, 686, 26.4, '#cdd1c4') + 9;

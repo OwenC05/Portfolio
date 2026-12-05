@@ -36,6 +36,7 @@ export default async function WritingDetail({
       <div className={styles.inner}>
         <nav className={styles.nav} aria-label="Portfolio">
           <Link href="/writing">All writing</Link>
+          <Link href="/research">Research</Link>
           <Link href="/work">Work</Link>
           <Link href="/ask">Ask the portfolio</Link>
         </nav>

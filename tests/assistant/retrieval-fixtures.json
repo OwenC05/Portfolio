@@ -84,6 +84,27 @@
       "kind": "supported-topic"
     },
     {
+      "id": "dissertation-question",
+      "question": "What is Owen's dissertation research question?",
+      "expectedSource": "dissertation",
+      "expectedChunkIds": ["dissertation:dissertation-question:0"],
+      "kind": "supported-topic"
+    },
+    {
+      "id": "dissertation-plan",
+      "question": "How will Owen's dissertation be tested?",
+      "expectedSource": "dissertation",
+      "expectedChunkIds": ["dissertation:dissertation-plan:0"],
+      "kind": "supported-topic"
+    },
+    {
+      "id": "dissertation-practice",
+      "question": "What did the dissertation practice run find with and without retrieval?",
+      "expectedSource": "dissertation",
+      "expectedChunkIds": ["dissertation:dissertation-practice:0"],
+      "kind": "supported-topic"
+    },
+    {
       "id": "copilot",
       "question": "How does Application Copilot handle durable jobs?",
       "expectedSource": "copilot",

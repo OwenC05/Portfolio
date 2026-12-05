@@ -23,6 +23,7 @@ export default function WorkPage() {
           <Link href="/">Home</Link>
           <Link href="/ask">Ask the portfolio</Link>
           <Link href="/writing">Writing</Link>
+          <Link href="/research">Research</Link>
         </nav>
         <p className={styles.eyebrow}>Owen Cheung / Public sources</p>
         <h1 className={styles.title}>Work, with the evidence.</h1>

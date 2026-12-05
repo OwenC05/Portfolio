@@ -1,6 +1,7 @@
 // From the repository root, set ORCA_BIN=./scripts/studio-browser-chrome.mjs and STUDIO_BASE to a local production server.
 // node scripts/verify-studio-screens.mjs [evidence-directory] [--baseline]
 import assert from 'node:assert/strict'
+import { RESEARCH_DESTINATION } from '../lib/studio-contract.ts'
 import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { resolve, join } from 'node:path'
@@ -490,7 +491,7 @@ async function interaction(page,name,w,h,dpr) {
     dialog:!!document.querySelector('dialog:modal'),hash:location.hash,pose:['studioYaw','studioPitch','studioFov'].map(key=>${roomCanvas}.dataset[key])
   }},{once:true})`)
   await nativeClick(page,target,name==='phone')
-  await page.until("location.pathname==='/writing'")
+  await page.until('location.pathname === ' + JSON.stringify(RESEARCH_DESTINATION))
   const leaving=await page.evaluate('researchBeforeLeave')
   check(name+' raised activation uses same-document Next navigation with no sheet or camera move',leaving && !leaving.dialog && !leaving.hash && same(leaving.pose,pose),leaving)
   await page.send('Page.navigate',{url:base+'/'})
@@ -518,7 +519,8 @@ async function comparePreview(browser,page) {
   check('preview comparison uses its Hanken Grotesk and IBM Plex Mono faces',
     ['Hanken Grotesk','IBM Plex Mono'].every(f=>previewFonts.some(x=>x[0]===f)),previewFonts)
   const diffs={}
-  for (const id of ids) {
+  // The raised screen now follows the approved research cards instead of the 3 December preview.
+  for (const id of ids.filter(id => id !== 'studio')) {
     const landscape=id==='studio'||id==='dissertation', w=landscape?768:400, h=landscape?432:640
     const replaced=await page.evaluate(`(async(id,data,w,h)=>{
       document.getElementById('paired-review')?.remove()

@@ -35,6 +35,7 @@ export default function WritingPage() {
         <nav className={styles.nav} aria-label="Portfolio">
           <Link href="/">Home</Link>
           <Link href="/work">Work & background</Link>
+          <Link href="/research">Research</Link>
           <Link href="/ask">Ask the portfolio</Link>
         </nav>
         <p className={styles.eyebrow}>Owen Cheung / Writing</p>

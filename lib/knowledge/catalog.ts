@@ -2,7 +2,7 @@ import type { KnowledgeRecord } from './types'
 
 // An explicit publication allowlist. Local editorial drafts are never imported.
 // Bump this version when published passages change; keep passage IDs stable.
-export const knowledgeVersion = '2026-11-15.2'
+export const knowledgeVersion = '2026-12-05.1'
 
 export const publishedKnowledge: readonly KnowledgeRecord[] = [
   {
@@ -99,17 +99,20 @@ export const publishedKnowledge: readonly KnowledgeRecord[] = [
   {
     id: 'dissertation',
     slug: 'dissertation',
-    title: 'Dissertation preparation: plain versus RAG',
+    title: 'Dissertation: paraphrased documents in retrieval-augmented generation',
     summary:
-      'A preparatory teaching benchmark using self-hosted Qwen and fictional equipment-hire documents.',
+      'A final-year dissertation at the University of Bath, in progress: what reworded copies of one source do to a retrieval system’s evidence and to the answers that come out of it.',
     category: 'research',
     publication: 'published',
-    status: 'Preparatory benchmark completed; research in progress',
-    updatedAt: '2026-11-15',
+    status: 'In progress; practice run completed',
+    updatedAt: '2026-12-05',
     evidenceKind: 'owner-reported',
     tags: [
       'dissertation',
       'research',
+      'paraphrase',
+      'HotpotQA',
+      'multi-hop',
       'Qwen',
       'TF-IDF',
       'retrieval',
@@ -118,6 +121,21 @@ export const publishedKnowledge: readonly KnowledgeRecord[] = [
       'GPU',
     ],
     sections: [
+      {
+        id: 'dissertation-question',
+        heading: 'The research question',
+        text: 'Under a fixed retrieved-evidence token budget, how does increasing the number of paraphrased documents from a parent source affect the performance of a RAG system? Some questions need two paragraphs. To say where a film’s director was born, a system needs the film’s credits and the director’s biography. If the collection also holds reworded copies of the credits, they can rank highly enough to take the space the biography needed. The hypothesis is that as copies are added, fewer questions get both paragraphs to the model than when the same number of unrelated paragraphs is added. Whether the answers get worse as well is left open.',
+      },
+      {
+        id: 'dissertation-plan',
+        heading: 'How it will be tested',
+        text: 'Stage 1, from December to February, is a baseline: a random sample of HotpotQA’s 7,405 development questions, each needing two Wikipedia paragraphs. Qwen2.5-1.5B-Instruct answers under a fixed token budget, and again with no retrieval at all. This stage is written up before any copies are added. Stage 2, from February to March, adds copies: rewordings of one of each question’s two paragraphs, each checked to keep the same facts, join the collection, first two copies and then five. A control adds the same number of unrelated paragraphs instead. The measures are exact match and F1 on the answers, whether both paragraphs reached the model, and each question compared with itself across versions, with 95% intervals. A progress demonstration follows in February 2027, analysis and writing in April, and the dissertation is handed in on 30 April 2027.',
+      },
+      {
+        id: 'dissertation-practice',
+        heading: 'The practice run’s figures',
+        text: 'In November 2026, to test the setup, Owen compared one model with and without retrieval: 20 made-up questions about a fictional company, TF-IDF retrieval and Qwen2.5-1.5B on one university GPU. With retrieval, 11 of 16 answerable questions had every fact they needed, against 1 of 16 without; four more questions had no answer in the documents. Of 43 citations, 8 supported their claim, although all 43 pointed to passages the model had been given. It is a practice set, not a result of the dissertation.',
+      },
       {
         id: 'dissertation-scope',
         heading: 'Teaching scope',
@@ -139,7 +157,10 @@ export const publishedKnowledge: readonly KnowledgeRecord[] = [
         text: 'The current public evidence is Owen’s curated project account in the Studio. The underlying research materials and assessment submissions are not published here. Findings concern a small fictional fixture and its scoring protocol; ambiguous abstentions depend on interpretation of the scoring rules. No dissertation novelty, general performance uplift or final research outcome is claimed.',
       },
     ],
-    links: [{ label: 'Studio project overview', href: '/' }],
+    links: [
+      { label: 'Research page', href: '/research' },
+      { label: 'Studio project overview', href: '/' },
+    ],
   },
   {
     id: 'copilot',
@@ -318,7 +339,8 @@ export function findPublishedKnowledge(
 
 export function knowledgeHref(
   record: KnowledgeRecord
-): `/writing/${string}` | `/work/${string}` {
+): '/research' | `/writing/${string}` | `/work/${string}` {
+  if (record.id === 'dissertation') return '/research'
   return record.category === 'writing'
     ? `/writing/${record.slug}`
     : `/work/${record.slug}`

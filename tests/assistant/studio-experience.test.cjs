@@ -1070,12 +1070,12 @@ test('G4: setup-cleanup-setup creates one live owner and one listener set, then 
   assert.deepEqual(m.listenerCounts(), { popstate: 0, hashchange: 0, media: 0 })
 })
 
-test('the research monitor pushes Writing once without a project sheet or camera command', t => {
+test('the research monitor pushes Research once without a project sheet or camera command', t => {
   const m = mount(t)
   const camera = m.scene.viewCommand
   m.scene.onOpenResearch()
   m.flush()
-  assert.deepEqual(m.routerPushes, ['/writing'])
+  assert.deepEqual(m.routerPushes, ['/research'])
   assert.equal(m.props.selectedProjectId, null)
   assert.equal(m.dialog.open, false)
   assert.equal(m.scene.viewCommand, camera)

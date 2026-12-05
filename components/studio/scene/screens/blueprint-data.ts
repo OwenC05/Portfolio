@@ -17,7 +17,7 @@ export function researchRows(lines: readonly ResearchLine[], publishedDate: stri
 export const blueprintRows: Record<ScreenId, readonly BlueprintRow[]> = {
   studio: researchRows(researchLog, findPublishedKnowledge('dissertation')!.updatedAt),
   dissertation: [
-    ['STATUS', 'Preparatory benchmark completed'],
+    ['STATUS', 'Practice run completed'],
     ['SCALE', '20 questions, 40 primary outputs, a university GPU'],
     ['EVIDENCE', 'Owner-reported; materials not published'],
   ],

@@ -70,6 +70,7 @@ The coordinator mocked this on the live room on 3 December and showed it on the 
   - The footnote comes from a committed record of the live test, with its date.
 - **On a phone.** While the trace is open, the panel rises to just under the source cards, through the holo layout's `--chat-y` and `--chat-max-h`. It settles back when the trace closes.
   - The panel holds still while it is open. The cards keep floating above it, and the panel sits 10 px below the lowest point any card reaches as it floats. Text that someone is reading never moves. (Added 5 December, after `r3-trace` made the panel follow the cards; `r3-trace2` builds it.)
+  - While the trace is open, the cards keep the places they take around the robot's still pose. They still float and follow the robot's bob, but a turn of its head no longer moves a card to another row or changes a card's width. This applies only on phones and only while the trace is open. (Decided 5 December, when `r3-trace2` found that a head turn moved passage 03 down a row, which left the panel no room to rise.)
 - **The reading view.** `/ask` gets the same link under each answer.
 - **The model is never named.** The server already sends only "an AI model" as the writer, and the trace must never show anything else.
 - **Wording changed from the preview.** The trace claims only what the site checks:

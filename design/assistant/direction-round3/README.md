@@ -369,3 +369,30 @@ Merged locally as 795b1ae, from the lane's commits 228db05 to 4020117. The repor
   - The desktop showed no consistent difference across three paired samples, so `r3-trace`'s 2.79 ms there was noise.
 - **Checks.** 283 studio and 305 assistant tests pass, as do retrieval, typecheck, lint, the build, the script budget, 113 controller checks and 142 trace checks. Its baseline was the first run of the corner and trace lanes together, and it passed.
 - **Running the trace verifier** now takes `STUDIO_TRACE_PORT` and `STUDIO_TRACE_DEBUG_PORT`. The answer stand-in takes the port above the site.
+
+### `r3-inspect2` merged, 5 December
+
+Merged locally as ea6dc62, from the lane's commits 3c99b86 to aba07e6. The report is `r3-inspect2-report.md`.
+
+- **No open note covers a screen** at any of the 23 sizes measured, across a full robot beat. The smallest gap to a screen is 0.99 px. That meets the rule, and the coordinator judged it fine in the stills.
+- **Folding**, at the sizes measured:
+  - The build block alone folds at 1024 × 768, 667 × 375 and 320 × 844.
+  - The build block and Projects fold at 320 × 480, 320 × 500, 320 × 568, 375 × 667 and 568 × 320.
+  - The single **Notes** heading takes over at 320 × 400, 320 × 360 and 480 × 270. At 320 px wide it takes over below 464 px tall; at 480 px wide, below 412 px.
+- **Tags:**
+  - All three show at 1440, 1920 and 2560 wide.
+  - Music and keyboards show at 1280 and 1366, and keyboards alone at 1024.
+  - Music shows on landscape phones, and none show on portrait phones.
+  - A tag that is left out stays in the accessibility tree.
+- **Other clearances:** labels and controls stay at least 0.99 px from a tagged object and 5 px from each other. They stay 13.38 px from the visor and 5 px from the bottom-bar button.
+- **Folded headings** measure one line at every size.
+- **The approved bounds capture:**
+  - `build-studio.ts` reads the mug's, keyboard's and headphones' bounds before batching.
+  - `types.ts` and `lib/studio-contract.ts` carry them.
+- **Frame cost at rest, desktop:** CPU 2.23 → 1.50 ms and GPU 6.30 → 5.81 ms mean. The phone submits no frames at rest. Draw calls and triangles are unchanged.
+- **Checks:** all of these pass:
+  - 283 studio, 310 assistant and 17 retrieval;
+  - typecheck, lint, the build and the script budget;
+  - 113 controller, 64 reading, 314 inspect and 120 trace.
+
+  The lane's base was 741a432, so `r3-trace2` was not in it. `r3-join` runs everything together.

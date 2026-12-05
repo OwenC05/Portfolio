@@ -235,3 +235,17 @@ The coordinator ran CI's checks on the branch at 13626b3, with all three lanes m
   - Browsers without container style queries show all three rows, as before this lane.
 - **Checks.** 282 studio and 300 assistant tests pass, with retrieval, typecheck, lint, the build, the script budget and 64 browser checks. The merged tree differs from the lane's tested tree only in this README.
 - **Left for the next change to the header.** At 320 × 844 the wrapped Study row ends with the single word "year" on its second line. `text-wrap: pretty` would even out the two lines.
+
+### `r3-corners` merged, 5 December
+
+Merged locally as 83f03d3, from the lane's code and test commits c5a9f52 and b4a0b43. The report is `r3-corners-report.md`.
+
+- **The radius.** The coordinator chose 0.014 world units from close-ups at 0.008, 0.014 and 0.020 (`r3-corners/corner-comparison.webp`). Every housing is built at its final size with that one radius, so all four monitors curve alike.
+  - The centre screen's corners went from 0.136 by 0.078 to 0.014.
+  - Rays through all sixteen bronze corners and sixteen screen corners hit the housing.
+- **The draw stays one.** The four housings join the hinges and feet in the existing black draw as one static mesh, built when the room is built.
+  - The room's draw calls are unchanged: 129 on desktop and 109 on a phone.
+  - The batch keeps its 5,700 triangles. Its buffers take 547,200 bytes, where the shared instanced box took 1,216.
+- **Frame cost.** No full-room redraws in any sample. The desktop GPU mean measured 8.19 and 7.51 ms after, against 6.78 before, on the same Intel UHD graphics. The spread between runs is too wide to pin it on this change. Handset timings remain open.
+- **Checks.** 283 studio tests (282 before, plus the new geometry test) and 300 assistant tests pass. Retrieval, typecheck, lint, the build, the script budget and 64 browser checks also pass. The merged tree is the lane's tested tree.
+- **Captures re-encoded.** The lane stored its captures losslessly, 9.8 MB in all. The coordinator re-encoded them as lossy WebP, 712 KB in all, and committed the report with them instead of the lane's docs commit 6cdeddd.

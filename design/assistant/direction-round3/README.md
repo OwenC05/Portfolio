@@ -498,8 +498,9 @@ Merged locally as fd19862, from the lane's commits 01954ff to 2af792b. The merge
   - On upright tablets, header contrast is at least 5.37:1, and the copy clears every screen face by at least 17.79 px.
   - The PASSING record still holds, since its three suites kept their totals.
 - **Open, and older than this lane:**
-  - In near-square landscape windows (880 to 960 px wide, and 960 × 940), the Before and Study lines sit on the raised screen, by up to 49 × 20 px.
-  - On wide landscape windows the lamp's light bar sits behind the name. Measured against its brightest pixel, the name reaches 2.70:1 at 1440 × 900 and 2.99:1 at 1366 × 1024.
+  - In landscape windows 880 to 960 px wide (at 800 px high, and at 960 × 940), the Before and Study lines sit on the raised screen, by up to 49 × 20 px.
+  - From 880 to 1180 px wide in landscape, the lamp's light bar reaches the role line. Against the bar's brightest pixel the role reads 4.14:1 to 4.25:1, under the 4.5:1 target for text of its size.
+  - At 1280 px and wider, the end of the bar sits just above the name, inside its line box. The strict test reads 2.70:1 at 1440 × 900 and 2.99:1 at 1366 × 1024. In the 1440 × 900 still, the letters themselves sit on the dark wall.
   - After a rotation the camera settles at a different heading than on a fresh load: yaw −4° and pitch −6°, against −13° and −8°. Both pass the new checks.
 
 ## Live, 5 December

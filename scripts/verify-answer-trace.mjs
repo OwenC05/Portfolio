@@ -9,12 +9,15 @@ import net from 'node:net'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { createStubServer } from './assistant-stub-claude.mjs'
+import { observeScene } from './studio-browser-helpers.mjs'
 import { connect, newPage, navigate, evaluate, sleep, waitFor } from '../design/studio-refinement/build-v01/render/method/studio-cdp.mjs'
 import { createLoader } from '../tests/helpers/assistant-loader.cjs'
 const { publishedKnowledge } = createLoader()(resolve('lib/knowledge/catalog.ts'))
-const base = 'http://127.0.0.1:4360'
-const fixture = 'http://127.0.0.1:4361'
-const debug = 'http://127.0.0.1:9371'
+const sitePort = Number(process.env.STUDIO_TRACE_PORT ?? 4360)
+const fixturePort = sitePort + 1
+const debugPort = Number(process.env.STUDIO_TRACE_DEBUG_PORT ?? 9371)
+const loopback = port => 'http://127.0.0.1:' + port
+const base = loopback(sitePort), fixture = loopback(fixturePort), debug = loopback(debugPort)
 const baseline = process.argv.includes('--baseline')
 const directory = resolve(process.argv.slice(2).find(arg => !arg.startsWith('--')) ?? join(tmpdir(), 'portfolio-trace-captures'))
 const chromePath = process.env.STUDIO_CHROME_BIN ?? [
@@ -24,7 +27,7 @@ const chromePath = process.env.STUDIO_CHROME_BIN ?? [
 const question = 'What has Owen worked on at LexisNexis?'
 const studioSizes = baseline ? [[1440, 900], [390, 844]] :
   [[1440, 900], [1280, 720], [1024, 768], [390, 844], [360, 800]]
-const report = { checks: [], frames: [], layout: [] }
+const report = { checks: [], frames: [], layout: [], settledSheets: [] }
 const check = (name, condition) => { assert.ok(condition, name); report.checks.push(name) }
 const read = (page, fn, arg = null) => evaluate(page, '(' + fn + ')(' + JSON.stringify(arg) + ')')
 const until = (page, fn) => waitFor(page, '(' + fn + ')()', 45000)
@@ -113,6 +116,9 @@ async function frameSample(page, size, state) {
   report.frames.push(sample)
   console.log('Frame sample', JSON.stringify(sample))
 }
+async function frameSamples(page, size, state) {
+  for (let i = 0; i < 3; i++) await frameSample(page, size, state)
+}
 async function screenshot(page, name) {
   await page.s('Page.bringToFront')
   const {data} = await page.s('Page.captureScreenshot', { format: 'webp', quality: 85 })
@@ -131,10 +137,65 @@ function geometry() {
   return {
     panelTop: chat ? top(chat) : null,
     cardsBottom: cards.length ? Math.max(...cards.map(bottom)) : null,
-    titleBottom: cards.length ? Math.max(...cards.map(card => bottom(card.querySelector('[class*="cardTitle"]')))) : null,
+    titleBottom: cards.length ? Math.max(...cards.flatMap(card =>
+      [...card.querySelectorAll('[class*="numeral"], [class*="cardTitle"]')].map(bottom))) : null,
     linkOffset: button ? top(button) - (area ? top(area) : 0) : null,
     viewport: [innerWidth, innerHeight],
   }
+}
+async function checkSettledSheet(page, label, reducedMotion, riseStart) {
+  await until(page, () => !!window.__studioView?.('dissertation', true)?.headBounds)
+  const sample = await read(page, () => new Promise(done => {
+    const panel = document.querySelector('[data-holo-chat]')
+    const cards = [...document.querySelectorAll('[data-holo-card]')]
+    const slots = cards.map(() => ({ minWidth: Infinity, maxWidth: -Infinity, minY: Infinity, maxY: -Infinity }))
+    const rowLimit = Math.min(...cards.map(card => card.offsetHeight)) / 2
+    let first, frames = 0
+    let minTop = Infinity, maxTop = -Infinity, minHeight = Infinity, maxHeight = -Infinity
+    let minGap = Infinity, maxGap = -Infinity, minHeadGap = Infinity
+    function sampleFrame(t) {
+      first ??= t
+      frames++
+      const { top, height } = panel.getBoundingClientRect()
+      const { headBounds: head, tray } = window.__studioView('dissertation', true)
+      const rects = cards.map(card => card.getBoundingClientRect())
+      const gap = top - Math.max(...rects.map(rect => rect.bottom))
+      rects.forEach((rect, i) => {
+        const dx = Math.max(head.left - rect.right, rect.left - head.right)
+        const dy = Math.max(head.top - rect.bottom, rect.top - head.bottom)
+        const separation = dx < 0 && dy < 0 ? Math.max(dx, dy) : Math.hypot(Math.max(0, dx), Math.max(0, dy))
+        minHeadGap = Math.min(minHeadGap, separation)
+        const y = rect.top - tray.y
+        const slot = slots[i]
+        slot.minWidth = Math.min(slot.minWidth, rect.width)
+        slot.maxWidth = Math.max(slot.maxWidth, rect.width)
+        slot.minY = Math.min(slot.minY, y)
+        slot.maxY = Math.max(slot.maxY, y)
+      })
+      minTop = Math.min(minTop, top)
+      maxTop = Math.max(maxTop, top)
+      minHeight = Math.min(minHeight, height)
+      maxHeight = Math.max(maxHeight, height)
+      minGap = Math.min(minGap, gap)
+      maxGap = Math.max(maxGap, gap)
+      if (t - first >= 8000) done({ frames, elapsedMs: t - first, minTop, maxTop, minHeight, maxHeight,
+        minGap, maxGap, minHeadGap, rowLimit, slots })
+      else requestAnimationFrame(sampleFrame)
+    }
+    requestAnimationFrame(sampleFrame)
+  }))
+  const result = { label, ...riseStart, rise: riseStart.closedTop - sample.maxTop, ...sample }
+  report.settledSheets.push(result)
+  console.log('Settled sheet', label, JSON.stringify(result))
+  check(label + ' stationary top and height for eight seconds',
+    sample.frames > 1 && sample.maxTop - sample.minTop <= 0.5 && sample.maxHeight - sample.minHeight <= 0.5)
+  check(label + ' ten pixels clear of the painted card edges', sample.minGap >= 9.5)
+  check(label + ' cards clear the projected head and visor on every frame', sample.minHeadGap >= 0)
+  check(label + ' steady card widths and rows', sample.slots.every(slot =>
+    slot.maxWidth - slot.minWidth <= 0.05 && slot.maxY - slot.minY < sample.rowLimit))
+  check(label + ' card float respects motion preference', reducedMotion
+    ? sample.maxGap <= 10.5 && sample.maxGap - sample.minGap <= 0.5
+    : sample.maxGap - sample.minGap > 0.5)
 }
 async function activate(page, touch, keyboard = false) {
   await read(page, () => window.traceToggle().scrollIntoView({block: 'nearest', behavior: 'instant'}))
@@ -274,7 +335,7 @@ async function checkPage(cdp, width, height, studio, reducedMotion = false) {
     if (touch) await page.s('Emulation.setTouchEmulationEnabled', {enabled:true, maxTouchPoints:5})
     await page.s('Page.bringToFront')
     await visit(page, studio)
-    if (timed) await frameSample(page, size, 'written answer')
+    if (timed) await frameSamples(page, size, 'written answer')
     if (baseline) return
     if (studio) await until(page, () => document.querySelector('canvas')?.dataset.studioAssistantView === '1.000')
     await until(page, () => window.traceToggle()?.ariaExpanded === 'false')
@@ -316,20 +377,21 @@ async function checkPage(cdp, width, height, studio, reducedMotion = false) {
     }))
     if (studio && touch) {
       const samples = await evaluate(page, 'window.traceRise')
-      check(label + ' panel directly under cards', opened.panelTop < before.panelTop && Math.abs(opened.panelTop - opened.cardsBottom - 10) <= 1)
+      check(label + ' panel rises above its resting top', opened.panelTop < before.panelTop)
       check(label + ' number and title clear throughout rise', samples.length > 1 && samples.every(s => s.panelTop >= s.titleBottom))
       const durations = await read(page, () => getComputedStyle(document.querySelector('[data-holo-chat]')).transitionDuration)
       check(label + ' motion preference', reducedMotion ? durations.split(',').every(s => parseFloat(s) === 0) :
         samples.some(s => s.panelTop > opened.panelTop + 15 && s.panelTop < before.panelTop - 15))
     }
     if (!reducedMotion) await screenshot(page, label + '-open')
-    if (timed) await frameSample(page, size, 'open trace')
+    if (timed) await frameSamples(page, size, 'open trace')
     if (studio && touch) {
       await read(page, () => document.querySelector('[data-holo-card][data-cited=true] > button').click())
       await until(page, () => !!document.querySelector('[data-holo-card][data-expanded=true] mark'))
       await sleep(700)
       const selected = await read(page, geometry)
       check(label + ' open passage title clears panel', selected.panelTop >= selected.titleBottom)
+      check(label + ' expanded passage keeps its ten-pixel gap', Math.abs(selected.panelTop - selected.cardsBottom - 10) <= 0.5)
       await read(page, () => document.querySelector('[data-holo-card][data-expanded=true] > button').click())
       await sleep(700)
       check(label + ' footnote reachable', await read(page, () => {
@@ -338,6 +400,19 @@ async function checkPage(cdp, width, height, studio, reducedMotion = false) {
         const panel = document.getElementById(window.traceToggle().getAttribute('aria-controls'))
         return panel.lastElementChild.getBoundingClientRect().bottom <= area.getBoundingClientRect().bottom + 1
       }))
+      if (width === 390 && !reducedMotion) {
+        const resize = async h => {
+          await page.s('Emulation.setDeviceMetricsOverride', { width, height: h, deviceScaleFactor: 1, mobile: false })
+          await twoPaints(page)
+          await sleep(700)
+          return read(page, geometry)
+        }
+        const original = await read(page, geometry)
+        const taller = await resize(height + 64)
+        check(label + ' open sheet adjusts to a taller viewport', Math.abs(taller.panelTop - original.panelTop) > 1 &&
+          taller.panelTop - taller.cardsBottom >= 9.5)
+        await resize(height)
+      }
     }
     await activate(page, false, true)
     await until(page, () => window.traceToggle()?.ariaExpanded === 'false')
@@ -359,24 +434,54 @@ async function checkPage(cdp, width, height, studio, reducedMotion = false) {
       await until(page, () => window.traceToggle()?.ariaExpanded === 'true')
       await verifyLifecycle(page, label)
     }
+    if (studio && touch) {
+      // Project the actual head vertices on a fresh visit, outside the cost measurements.
+      await page.s('Page.addScriptToEvaluateOnNewDocument', { source: '(' + observeScene + ')(); window.traceGeometry = ' + geometry })
+      await visit(page, true)
+      // Prefer a card springing into a low row. A full robot turn also covers
+      // layouts where all cards stay in the upper rows with the trace closed.
+      const riseStart = await read(page, reduced => new Promise(done => {
+        let first, opened, closedTop, startingCardBottom, previousBottom = 0, minTitleGap = Infinity
+        function sample(t) {
+          first ??= t
+          const { panelTop, cardsBottom, titleBottom } = window.traceGeometry()
+          if (opened === undefined && (reduced || t - first >= 7000 ||
+              (cardsBottom > panelTop - 18 && cardsBottom > previousBottom))) {
+            opened = t
+            closedTop = panelTop
+            startingCardBottom = cardsBottom
+            window.traceToggle().click()
+          }
+          previousBottom = cardsBottom
+          if (opened !== undefined) {
+            minTitleGap = Math.min(minTitleGap, panelTop - titleBottom)
+            if (t - opened >= 950) { done({ closedTop, startingCardBottom, minTitleGap }); return }
+          }
+          requestAnimationFrame(sample)
+        }
+        requestAnimationFrame(sample)
+      }), reducedMotion)
+      check(label + ' numbers and titles clear while entering the held rows', riseStart.minTitleGap >= 0)
+      await checkSettledSheet(page, label, reducedMotion, riseStart)
+    }
   } finally { await page.close() }
 }
 async function main() {
   assert.ok(chromePath, 'Set STUDIO_CHROME_BIN to Chromium')
   await mkdir(directory, { recursive: true })
-  await Promise.all([4360, 4361, 9371].map(ensureAvailable))
+  await Promise.all([sitePort, fixturePort, debugPort].map(ensureAvailable))
   const profile = await mkdtemp(join(tmpdir(), 'portfolio-r3-trace-chrome-'))
   const stub = createStubServer('layout-long')
   let server, chrome, cdp
   try {
-    await new Promise((ok, fail) => stub.once('error', fail).listen(4361, '127.0.0.1', ok))
-    server = spawn(process.execPath, [resolve('node_modules/next/dist/bin/next'), 'start', '-H', '127.0.0.1', '-p', '4360'], {
+    await new Promise((ok, fail) => stub.once('error', fail).listen(fixturePort, '127.0.0.1', ok))
+    server = spawn(process.execPath, [resolve('node_modules/next/dist/bin/next'), 'start', '-H', '127.0.0.1', '-p', String(sitePort)], {
       windowsHide: true, stdio: 'inherit', env: { ...process.env, VERCEL: '0', NEXT_TELEMETRY_DISABLED: '1',
         ASSISTANT_GENERATION_ENABLED: 'true', ASSISTANT_MODEL: 'claude-haiku-5-5',
         ANTHROPIC_API_KEY: 'local-fixture', ASSISTANT_CLAUDE_BASE_URL: fixture },
     })
     await ready(server, base + '/ask')
-    chrome = spawn(chromePath, ['--headless=new', '--remote-debugging-port=9371', '--remote-debugging-address=127.0.0.1',
+    chrome = spawn(chromePath, ['--headless=new', '--remote-debugging-port=' + debugPort, '--remote-debugging-address=127.0.0.1',
       '--user-data-dir=' + profile, '--no-first-run', '--no-default-browser-check', '--disable-extensions',
       '--disable-background-networking', '--disable-background-timer-throttling', '--disable-renderer-backgrounding',
       '--disable-backgrounding-occluded-windows', '--window-size=1600,1000', 'about:blank'], { windowsHide: true, stdio: 'ignore' })

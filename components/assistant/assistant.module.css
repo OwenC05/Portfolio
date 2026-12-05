@@ -226,6 +226,24 @@
 
 /* Answer sheet */
 .sheet {
+  --trace-link: var(--terra-ink);
+  --trace-underline: var(--terra);
+  --trace-accent: var(--terra-ink);
+  --trace-line: var(--muted);
+  --trace-ring: var(--terra-ink);
+  --trace-text: var(--ink);
+  --trace-title: var(--ink);
+  --trace-heading: var(--ink);
+  --trace-score: var(--ink-soft);
+  --trace-row: #e9dfcf;
+  --trace-chip: var(--terra-ink);
+  --trace-chip-ink: var(--paper);
+  --trace-uncited: var(--terra-ink);
+  --trace-outline: var(--terra-ink);
+  --trace-rule: var(--muted);
+  --trace-record: var(--ink-soft);
+  --trace-record-title: var(--ink);
+  --trace-mono: var(--mono);
   position: relative;
   padding: clamp(1.25rem, 4vw, 2.25rem);
   border-radius: 2px;
@@ -327,15 +345,13 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  counter-reset: cite;
 }
 .citation {
   position: relative;
   padding-left: 2rem;
-  counter-increment: cite;
 }
 .citation::before {
-  content: counter(cite, decimal-leading-zero);
+  content: attr(data-rank);
   position: absolute;
   top: 0.2rem;
   left: 0;
@@ -346,6 +362,22 @@
   margin: 0 0 0.35rem;
   font-style: italic;
   line-height: 1.55;
+}
+.traceNote {
+  margin: 1rem 0 0.25rem;
+  color: var(--ink-soft);
+  font-size: 0.92rem;
+}
+.sheetBody[data-trace-open='true'] {
+  max-height: min(32rem, calc(100dvh - 6rem));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: var(--ink-soft) var(--paper);
+  scrollbar-width: thin;
+}
+.passageText mark {
+  background: var(--amber);
+  color: var(--ink);
 }
 .citeMeta {
   display: flex;

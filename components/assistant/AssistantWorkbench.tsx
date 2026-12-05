@@ -4,6 +4,7 @@ import {
   useLayoutEffect,
   useId,
   useMemo,
+  useRef,
   useState,
   type FormEvent,
   type KeyboardEvent,
@@ -15,6 +16,7 @@ import {
   type Phase,
 } from '@/lib/assistant/run-state'
 import { useAssistantRun } from './useAssistantRun'
+import AnswerTrace, { useAnswerTrace } from '@/components/studio/assistant/AnswerTrace'
 import styles from './assistant.module.css'
 
 type StepState = 'pending' | 'active' | 'complete' | 'skipped' | 'stopped'
@@ -322,6 +324,12 @@ export default function AssistantWorkbench({
 
   const busy = BUSY.includes(run.phase)
   const a = run.answer
+  const trace = useAnswerTrace(run, generationEnabled)
+  const answerArea = useRef<HTMLDivElement>(null)
+  const traceOpen = trace?.open
+  useLayoutEffect(() => {
+    if (traceOpen) answerArea.current?.parentElement?.scrollIntoView({ block: 'nearest', behavior: 'instant' })
+  }, [traceOpen])
   const cited = useMemo(
     () => new Set((run.answer?.citations ?? []).map(keyOf)),
     [run.answer]
@@ -442,88 +450,95 @@ export default function AssistantWorkbench({
                 ? 'Results'
                 : 'Answer'}
             </h2>
-            {run.question && (
-              <p className={styles.asked}>
-                <span className={styles.meta}>You asked</span>
-                {run.question}
-              </p>
-            )}
-            {!a && run.phase === 'idle' && (
-              <p className={styles.placeholder}>
-                Your answer will appear here, with links to the exact passages
-                it draws on.
-              </p>
-            )}
-            {!a && busy && (
-              <p className={styles.placeholder}>
-                No answer yet. Progress is shown in the panel alongside.
-              </p>
-            )}
-            {(run.phase === 'error' || run.phase === 'cancelled') && (
-              <div className={styles.notice}>
-                <p>{statusText(run)}</p>
-                <button
-                  type="button"
-                  className={styles.linkButton}
-                  onClick={() => void ask(question)}
-                  disabled={!question.trim()}
-                >
-                  Try again
-                </button>
-              </div>
-            )}
-            {a && (
-              <>
-                <p className={`${styles.banner} ${MODE_CLASS[a.mode]}`}>
-                  <span className={styles.meta}>
-                    {MODE_LABEL[a.mode]}
-                    {a.model ? ` · ${a.model}` : ''}
-                  </span>
-                  {MODE_NOTE[a.mode]}
+            <div ref={answerArea} className={styles.sheetBody} data-trace-open={traceOpen}>
+              {run.question && (
+                <p className={styles.asked}>
+                  <span className={styles.meta}>You asked</span>
+                  {run.question}
                 </p>
-                {a.text && a.mode !== 'sources' && (
-                  <p className={styles.answerText}>{a.text}</p>
-                )}
-                {a.mode !== 'generated' && (
-                  <p className={styles.contact}>
-                    For anything not covered here, email Owen at{' '}
-                    <a href={`mailto:${CONTACT}`}>{CONTACT}</a>.
+              )}
+              {!a && run.phase === 'idle' && (
+                <p className={styles.placeholder}>
+                  Your answer will appear here, with links to the exact passages
+                  it draws on.
+                </p>
+              )}
+              {!a && busy && (
+                <p className={styles.placeholder}>
+                  No answer yet. Progress is shown in the panel alongside.
+                </p>
+              )}
+              {(run.phase === 'error' || run.phase === 'cancelled') && (
+                <div className={styles.notice}>
+                  <p>{statusText(run)}</p>
+                  <button
+                    type="button"
+                    className={styles.linkButton}
+                    onClick={() => void ask(question)}
+                    disabled={!question.trim()}
+                  >
+                    Try again
+                  </button>
+                </div>
+              )}
+              {a && (
+                <>
+                  <p className={`${styles.banner} ${MODE_CLASS[a.mode]}`}>
+                    <span className={styles.meta}>
+                      {MODE_LABEL[a.mode]}
+                      {a.model ? ` · ${a.model}` : ''}
+                    </span>
+                    {MODE_NOTE[a.mode]}
                   </p>
-                )}
-                {a.citations.length > 0 && (
-                  <>
-                    <h3 className={styles.subTitle}>Cited passages</h3>
-                    <ol className={styles.citations}>
-                      {a.citations.map((c, i) => {
-                        const rank = rankOf.get(keyOf(c))
-                        return (
-                          <li
-                            key={`${keyOf(c)}-${i}`}
-                            className={styles.citation}
-                          >
-                            <blockquote className={styles.quote}>
-                              {c.quote}
-                            </blockquote>
-                            <p className={styles.citeMeta}>
-                              <a href={c.href}>{c.title}</a>
-                              {rank && (
-                                <button
-                                  type="button"
-                                  className={styles.linkButton}
-                                  onClick={() => reveal(keyOf(c))}
-                                >
-                                  Show passage {rank}
-                                </button>
-                              )}
-                            </p>
-                          </li>
-                        )
-                      })}
-                    </ol>
-                  </>
-                )}
-              </>
-            )}
+                  {a.text && a.mode !== 'sources' && (
+                    <p className={styles.answerText}>{a.text}</p>
+                  )}
+                  {a.mode !== 'generated' && (
+                    <p className={styles.contact}>
+                      For anything not covered here, email Owen at{' '}
+                      <a href={`mailto:${CONTACT}`}>{CONTACT}</a>.
+                    </p>
+                  )}
+                  {a.citations.length > 0 && (
+                    <>
+                      <h3 className={styles.subTitle}>Cited passages</h3>
+                      <ol className={styles.citations}>
+                        {a.citations.map((c, i) => {
+                          const rank = rankOf.get(keyOf(c))
+                          return (
+                            <li
+                              key={`${keyOf(c)}-${i}`}
+                              className={styles.citation}
+                              data-rank={rank && String(rank).padStart(2, '0')}
+                            >
+                              <blockquote className={styles.quote}>
+                                {c.quote}
+                              </blockquote>
+                              <p className={styles.citeMeta}>
+                                <a href={c.href}>{c.title}</a>
+                                {rank && (
+                                  <button
+                                    type="button"
+                                    className={styles.linkButton}
+                                    onClick={() => reveal(keyOf(c))}
+                                  >
+                                    Show passage {rank}
+                                  </button>
+                                )}
+                              </p>
+                            </li>
+                          )
+                        })}
+                      </ol>
+                    </>
+                  )}
+                  {trace && <>
+                    <p className={styles.traceNote}>Check each claim against the numbered passages.</p>
+                    <AnswerTrace {...trace} scrollArea={answerArea} />
+                  </>}
+                </>
+              )}
+            </div>
           </article>
         </div>
 
@@ -566,6 +581,8 @@ export default function AssistantWorkbench({
                 {run.hits.map(({ hit: h, key: k }, i) => {
                   const open = k === selected
                   const pid = `${uid}-p-${i + 1}`
+                  const quote = open && a?.mode === 'generated' ? a.citations.find(c => keyOf(c) === k)?.quote : undefined
+                  const quoteStart = quote ? h.text.indexOf(quote) : -1
                   return (
                     <li
                       key={k}
@@ -604,7 +621,9 @@ export default function AssistantWorkbench({
                           Passage {i + 1} · {h.heading} · relevance score{' '}
                           {h.score.toFixed(2)}
                         </span>
-                        <p className={styles.passageText}>{h.text}</p>
+                        <p className={styles.passageText}>{quote && quoteStart >= 0 ? <>
+                          {h.text.slice(0, quoteStart)}<mark>{quote}</mark>{h.text.slice(quoteStart + quote.length)}
+                        </> : h.text}</p>
                         <a className={styles.sourceLink} href={h.href}>
                           Open “{h.title}”
                         </a>
